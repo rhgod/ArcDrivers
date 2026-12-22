@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#080d14" />
+    <meta name="description" content="ArcDrivers — neon ışıkların altında trafikten kaç." />
+    <title>ArcDrivers — Gece sürüşü</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas" aria-label="ArcDrivers 3D oyun alanı"></canvas>
+      <div class="vignette"></div>
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="ArcDrivers ana sayfa"><span class="brand-mark">A</span><span>ARC<span class="brand-light">DRIVERS</span></span></a>
+        <div class="live-indicator"><i></i> NIGHT RUN <span>•</span> ISTANBUL</div>
+        <button id="sound-toggle" class="icon-button" aria-label="Sesi aç veya kapat" title="Sesi aç/kapat"><span id="sound-icon">♫</span></button>
+      </header>
+
+      <section id="hud" class="hud hidden" aria-live="polite">
+        <div class="hud-score">
+          <span class="eyebrow" id="hud-driver">MESAFE</span>
+          <strong id="score">000000</strong>
+          <span class="hud-unit">M</span>
+        </div>
+        <div class="hud-center-wrap">
+          <div class="hud-center"><span class="speed-label">HIZ</span><strong id="speed">124</strong><span>KM/H</span></div>
+          <div id="powerup-hud" class="powerup-hud hidden">
+            <span id="powerup-name">GÜÇLENDİRME</span>
+            <div class="powerup-bar"><div id="powerup-fill"></div></div>
+          </div>
+        </div>
+        <div class="hud-right">
+          <span class="eyebrow">EN İYİ</span>
+          <strong id="best-score">000000</strong>
+          <div id="lives-hud" class="lives-hud" aria-label="Kalan çarpma hakkı">
+            <span class="life-pip active"></span>
+            <span class="life-pip active"></span>
+            <span class="life-pip active"></span>
+          </div>
+          <span id="police-badge" class="police-badge hidden">POLİS PEŞİNDE</span>
+        </div>
+      </section>
+
+      <div id="speech-layer" class="speech-layer"></div>
+      <div id="cinema-bars" class="cinema-bars"><div></div><div></div></div>
+      <div id="cinema-caption" class="cinema-caption"><span class="caption-name"></span><span class="caption-line"></span></div>
+
+      <section id="welcome-screen" class="screen welcome-screen">
+        <div class="hero-kicker"><span class="kicker-line"></span> ŞEHRİN UYUMADIĞI SAATLERDE</div>
+        <h1>GECEYE<br /><span>MEYDAN</span> OKU.</h1>
+        <p class="hero-copy">Takma adını yaz, skor tablosuna gir ve gece sürüşüne hazırlan.</p>
+
+        <form id="nickname-form" class="nickname-form">
+          <label for="nickname-input">TAKMA ADIN</label>
+          <div class="nickname-row">
+            <input id="nickname-input" name="nickname" type="text" maxlength="18" autocomplete="nickname" placeholder="Takma adını gir" />
+            <button type="submit" class="primary-button"><span>KARAKTER SEÇ</span><b>→</b></button>
+          </div>
+          <span id="nickname-error" class="nickname-error" hidden>Devam etmek için takma adını yaz.</span>
+        </form>
+
+        <div class="leaderboard-box welcome-leaderboard">
+          <span class="eyebrow">SKOR TABLOSU</span>
+          <ol id="welcome-leaderboard-list" class="leaderboard-list"></ol>
+        </div>
+      </section>
+
+      <section id="start-screen" class="screen start-screen hidden" aria-label="Karakter ve araç seçimi">
+        <div id="character-grid" class="character-grid"></div>
+        <div class="start-actions">
+          <button id="start-button" class="primary-button"><span>SÜRÜŞE BAŞLA</span><b>→</b></button>
+        </div>
+      </section>
+
+      <section id="game-over-screen" class="screen game-over-screen hidden">
+        <div class="hero-kicker"><span class="kicker-line"></span> BU GECE BURAYA KADAR</div>
+        <h2>SÜRÜŞ<br /><span>BİTTİ.</span></h2>
+        <div class="result-card"><span>MESAFE</span><strong id="final-score">0 M</strong><small id="record-note">YENİ REKOR</small></div>
+        <div class="leaderboard-box">
+          <span class="eyebrow">SKOR TABLOSU</span>
+          <ol id="leaderboard-list" class="leaderboard-list"></ol>
+        </div>
+        <div class="gameover-actions">
+          <button id="restart-button" class="primary-button"><span>TEKRAR DENE</span><b>↻</b></button>
+          <button id="change-char-button" class="secondary-button"><span>SÜRÜCÜ DEĞİŞTİR</span></button>
+        </div>
+      </section>
+
+      <div id="toast" class="toast"></div>
+      <div id="controls-toast" class="controls-toast" aria-live="polite">
+        <span class="controls-title">KONTROLLER</span>
+        <span class="keycap">A</span><span class="keycap">D</span>
+        <span class="controls-label">ŞERİT DEĞİŞTİR</span>
+        <span class="controls-divider">•</span>
+        <span class="controls-label">← / →</span>
+      </div>
+      <div class="mobile-controls"><button id="left-control" aria-label="Sola git">‹</button><button id="right-control" aria-label="Sağa git">›</button></div>
+      <div class="loading-screen" id="loading-screen"><span class="loading-mark">A</span><span>ŞEHİR UYANIYOR</span></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
