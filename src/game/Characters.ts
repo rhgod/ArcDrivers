@@ -124,7 +124,7 @@ export const CHARACTERS: Character[] = [
       'Rahat ol, kontrol bende.',
       'Şehir ışıkları çok güzel görünüyor.',
       'Aynada saçım güzel duruyor.',
-      'Sinyal verdim, verdim say.',
+      'Bugün sinyal vermeye gerek yok.',
       'Bu şarkının sesini açın!',
       'Şu yol bitince bir mola.',
       'Acelem yok ama önümden çekilin.',

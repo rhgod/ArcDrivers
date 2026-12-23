@@ -40,6 +40,8 @@ Kapsamı kullanıcı belirliyor.
 - [x] Tüm arayüz ve sinematikler poster dilinde. Oyunun kendisi siyah-beyaz (`--brand` / `BRAND_COLOR`), ana ekran dört sürücünün rengini taşır (`--crew` / `CREW_COLORS`); `--stage` seçili karakterin rengini taşır. Sinematik başlıkları `shotTitle`, bitiş replikleri `loseLines`.
 - [x] Gündüz haritası: `World.setMap('day' | 'night')`, görünüm değerleri `looks` içinde. Karakterden sonraki `#map-screen` ekranında seçilir, kart görselleri `drawPreview` ile çizilir.
 
+- [x] Skor: mesafe metre başına 0,5 puan; yakın geçiş ve güçle vurma kombo yapar (x8'e kadar), puanlar havuzda birikir, kombo kazasız biterse eklenir, çarpınca tamamı yanar (`landTrick`, `updateCombo`, `burnCombo`). Süre 5 sn'den x8'de 2,5 sn'ye iner; yoksa yoğun trafikte kombo hiç bitmez. Trafik yoğunluğu skora değil mesafeye bağlı. Sonuç ekranında S/A/B/C notu (`GRADES`). Kombo ekranın ortasında, çarpanla (`--heat`) büyüyen alevlerle durur (`.combo`). Yerel tablo anahtarı v2.
+
 Küçük kusurlar giderildi: skor birimi hizası, çift font yüklemesi, depolama kapalıyken çökme.
 
 Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23). Mevcut dokunmatik kontroller duruyor.

@@ -1,4 +1,5 @@
-const STORAGE_KEY = 'arcdrivers.leaderboard.v1';
+// v2: scores before combos were mostly distance and cannot be compared
+const STORAGE_KEY = 'arcdrivers.leaderboard.v2';
 
 /**
  * Storage adapter kept deliberately clean so Supabase can be plugged in from this single file.

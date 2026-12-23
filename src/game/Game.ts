@@ -31,6 +31,21 @@ const POWERUP_DURATION = 6.2;
 const START_SPEED = 20;
 const TOP_SPEED = 59; // ~330 km/h on the HUD
 const SPEED_RAMP_SECONDS = 71;
+const KMH_PER_SPEED = 5.6;
+const POINTS_PER_METER = 0.5;
+const PICKUP_POINTS = 100;
+const MAX_COMBO = 8;
+// Time to land the next trick; it tightens with the multiplier so that big pools do get banked
+const COMBO_SECONDS = 5;
+const MAX_COMBO_SECONDS = 2.5;
+// Near misses risk a life, so they pay more than anything a power-up does for free
+const TRICKS = {
+  nearMiss: { label: 'YAKIN GEÇİŞ', points: 100 },
+  smash: { label: 'YOLDAN ÇIKTI', points: 80 },
+  crush: { label: 'EZİLDİ', points: 60 },
+  crushObstacle: { label: 'ENGEL EZİLDİ', points: 40 },
+};
+const GRADES: [string, number][] = [['S', 25000], ['A', 12000], ['B', 5000], ['C', 0]];
 const POLICE_CHASE_DURATION = 10;
 const MAX_HITS = 3; // 2 survivable crashes (1: angry shout, 2: police chase), 3: game over
 const ANGRY_LINES = [
@@ -142,6 +157,14 @@ export class Game {
   lane: number;
   targetLane: number;
   score: number;
+  shownScore: number; // The HUD counts up to the real score
+  distance: number; // Metres
+  combo: number; // Multiplier of the latest trick, 0 when no combo is running
+  comboPool: number; // Points not banked yet; a hit burns them
+  comboTimer: number;
+  comboWindow: number;
+  bestCombo: number;
+  nearMisses: number;
   elapsed: number;
   totalTime: number;
   speed: number;
@@ -186,6 +209,11 @@ export class Game {
   obstacles: Obstacles;
   cinematics: Cinematics;
   scoreEl: HTMLElement;
+  comboEl: HTMLElement;
+  comboTrickEl: HTMLElement;
+  comboMultEl: HTMLElement;
+  comboPoolEl: HTMLElement;
+  comboFillEl: HTMLElement;
   speedEl: HTMLElement;
   powerHudEl: HTMLElement;
   powerFrameEl: HTMLElement;
@@ -237,6 +265,14 @@ export class Game {
     this.lane = 1;
     this.targetLane = 1;
     this.score = 0;
+    this.shownScore = 0;
+    this.distance = 0;
+    this.combo = 0;
+    this.comboPool = 0;
+    this.comboTimer = 0;
+    this.comboWindow = COMBO_SECONDS;
+    this.bestCombo = 0;
+    this.nearMisses = 0;
     this.elapsed = 0;
     this.totalTime = 0;
     this.speed = START_SPEED;
@@ -301,17 +337,14 @@ export class Game {
           voice: gender,
         });
       },
-      onPassed: () => { this.score += 12; },
       onSmash: (pos) => {
-        this.score += 150;
         this.audio.drift();
-        this.showToast('YOLDAN ÇIKTI  +150');
+        this.landTrick('smash');
         this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.9, 0)), count: 14, color: 0xffb347, speed: 6, size: 0.14, life: 0.55, gravity: 3 });
       },
       onCrush: (pos) => {
-        this.score += 180;
         this.audio.tankBlast();
-        this.showToast('EZİLDİ  +180');
+        this.landTrick('crush');
         this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.6, 0)), count: 18, color: 0xff8c3d, speed: 7, size: 0.16, life: 0.65, gravity: 3.5 });
       },
     });
@@ -324,9 +357,8 @@ export class Game {
         voice: 'male',
       }),
       onCrush: (pos) => {
-        this.score += 90;
         this.audio.tankBlast();
-        this.showToast('ENGEL EZİLDİ  +90');
+        this.landTrick('crushObstacle');
         this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.4, 0)), count: 12, color: 0xff8c3d, speed: 6, size: 0.13, life: 0.5, gravity: 3 });
       },
     });
@@ -338,6 +370,14 @@ export class Game {
     });
 
     this.scoreEl = getElement('#score');
+    this.comboEl = getElement('#combo');
+    this.comboTrickEl = getElement('#combo-trick');
+    this.comboMultEl = getElement('#combo-mult');
+    this.comboPoolEl = getElement('#combo-pool');
+    this.comboFillEl = getElement('#combo-fill');
+    this.comboEl.addEventListener('animationend', (event) => {
+      if (event.target === this.comboEl) this.comboEl.className = 'combo';
+    });
     this.speedEl = getElement('#speed');
     this.powerHudEl = getElement('#powerup-hud');
     this.powerFrameEl = getElement('#power-frame');
@@ -860,7 +900,7 @@ export class Game {
     this.shakeAmount = 0;
     this.updateLivesHud();
     this.state = 'playing';
-    this.score = 0;
+    this.resetScore();
     this.elapsed = 0;
     this.speed = START_SPEED;
     this.lateralSpeed = 0;
@@ -1063,7 +1103,7 @@ export class Game {
       const dx = Math.abs(p.mesh.position.x - player.position.x);
       if (dz < 2.25 && dx < 1.9) {
         this.audio.pickup();
-        this.score += 120;
+        this.score += PICKUP_POINTS;
         this.effects.burst({
           position: p.mesh.position.clone().add(new THREE.Vector3(0, 0.8, 0)),
           count: 14,
@@ -1110,14 +1150,75 @@ export class Game {
     this.speechTimer = SPEECH_INTERVAL - 1.3;
   }
 
+  resetScore(): void {
+    this.score = 0;
+    this.shownScore = 0;
+    this.distance = 0;
+    this.combo = 0;
+    this.comboPool = 0;
+    this.comboTimer = 0;
+    this.bestCombo = 0;
+    this.nearMisses = 0;
+    this.comboEl.className = 'combo';
+  }
+
+  /** Each trick raises the multiplier and adds its points to the pool, which is banked only once the combo ends clean. */
+  landTrick(kind: keyof typeof TRICKS): void {
+    const { label, points } = TRICKS[kind];
+    this.combo = Math.min(MAX_COMBO, this.combo + 1);
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+    const heat = (this.combo - 1) / (MAX_COMBO - 1);
+    this.comboWindow = THREE.MathUtils.lerp(COMBO_SECONDS, MAX_COMBO_SECONDS, heat);
+    this.comboTimer = this.comboWindow;
+    const gained = points * this.combo;
+    this.comboPool += gained;
+    this.audio.comboStep(this.combo);
+    this.shakeAmount = Math.max(this.shakeAmount, heat * 0.13);
+    this.comboTrickEl.textContent = `${label}  +${gained}`;
+
+    this.comboMultEl.textContent = `x${this.combo}`;
+    this.comboPoolEl.textContent = `+${this.comboPool.toLocaleString('tr-TR')}`;
+    this.comboEl.style.setProperty('--heat', String(heat));
+    this.comboEl.className = 'combo';
+    void this.comboEl.offsetWidth; // Restart the pop for every trick
+    this.comboEl.className = `combo active${this.combo === MAX_COMBO ? ' maxed' : ''}`;
+  }
+
+  updateCombo(dt: number): void {
+    if (!this.combo) return;
+    this.comboTimer -= dt;
+    this.comboFillEl.style.transform = `scaleX(${Math.max(0, this.comboTimer / this.comboWindow)})`;
+    if (this.comboTimer > 0) return;
+    this.score += this.comboPool;
+    this.audio.comboBank(this.combo);
+    this.closeCombo('banked');
+    // Lands together with the flying combo
+    this.scoreEl.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 320, delay: 620, easing: 'ease-out' });
+  }
+
+  burnCombo(): void {
+    if (!this.combo) return;
+    this.comboMultEl.textContent = 'YANDI!';
+    this.comboPoolEl.textContent = `−${this.comboPool.toLocaleString('tr-TR')}`;
+    this.audio.comboBurn();
+    this.closeCombo('burned');
+  }
+
+  closeCombo(outcome: 'banked' | 'burned'): void {
+    this.combo = 0;
+    this.comboPool = 0;
+    this.comboTimer = 0;
+    this.comboEl.className = `combo ${outcome}`;
+  }
+
   nearMiss(position: THREE.Vector3): void {
+    if (this.invulnTimer > 0) return; // No risk, no reward
     const now = this.elapsed;
     if (now - this.lastNearMissAt < 0.8) return;
     this.lastNearMissAt = now;
-    this.score += 85;
-    this.audio.nearMiss();
+    this.nearMisses++;
     this.bubbles.dismissNormalTraffic();
-    this.showToast('YAKIN GEÇİŞ  +85');
+    this.landTrick('nearMiss');
     // Only now and then, so the praise stays special
     if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
     const point = new THREE.Vector3(position.x, 1.05, position.z + 1.5);
@@ -1193,6 +1294,7 @@ export class Game {
     if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
 
     this.hits++;
+    this.burnCombo();
     this.updateLivesHud();
     this.audio.crash();
     this.shakeAmount = 0.36;
@@ -1218,6 +1320,7 @@ export class Game {
     if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
 
     this.hits++;
+    this.burnCombo();
     this.updateLivesHud();
     this.audio.crash();
     this.shakeAmount = 0.42;
@@ -1300,7 +1403,11 @@ export class Game {
     const result = Math.floor(this.score);
     const isRecord = result > this.leaderboard.getBest();
     await this.leaderboard.submit(result, this.playerName || 'Sürücü', char.name);
-    getElement('#final-score').textContent = `${result.toLocaleString('tr-TR')} M`;
+    getElement('#final-score').textContent = result.toLocaleString('tr-TR');
+    getElement('#final-grade').textContent = GRADES.find(([, min]) => result >= min)![0];
+    getElement('#final-distance').textContent = `${Math.floor(this.distance).toLocaleString('tr-TR')} M`;
+    getElement('#final-combo').textContent = this.bestCombo ? `x${this.bestCombo}` : '—';
+    getElement('#final-near').textContent = String(this.nearMisses);
     getElement('#record-note').textContent = isRecord ? 'YENİ REKOR' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
     this.setMenu('over');
     this.updateBest();
@@ -1336,7 +1443,7 @@ export class Game {
       player.className = 'lb-name';
       player.textContent = entry.player ?? 'Sürücü';
       const score = document.createElement('strong');
-      score.textContent = `${Number(entry.score).toLocaleString('tr-TR')} M`;
+      score.textContent = Number(entry.score).toLocaleString('tr-TR');
       row.append(rank, player, score);
       list.append(row);
     });
@@ -1388,7 +1495,10 @@ export class Game {
       // ALPER POWER-UP: significantly faster speed!
       const effectiveSpeed = this.powerUp === 'alper' ? baseSpeed * 1.5 : baseSpeed;
       this.speed = effectiveSpeed;
-      this.score += simDt * effectiveSpeed * 2.7;
+      const meters = simDt * effectiveSpeed * KMH_PER_SPEED / 3.6;
+      this.distance += meters;
+      this.score += meters * POINTS_PER_METER;
+      this.updateCombo(simDt);
       this.lane = this.targetLane;
 
       const targetX = LANE_X[this.targetLane];
@@ -1578,7 +1688,7 @@ export class Game {
         effectiveSpeed,
         this.player.position.x,
         this.player.position.z,
-        this.score,
+        this.distance,
         this.powerUp,
         isInvuln,
       );
@@ -1595,7 +1705,7 @@ export class Game {
       );
       if (this.livesSpent()) return this.renderFrame(timestamp);
       this.updatePickups(simDt, effectiveSpeed);
-      this.audio.update(effectiveSpeed * 5.6, rawDt);
+      this.audio.update(effectiveSpeed * KMH_PER_SPEED, rawDt);
 
       this.speechTimer += rawDt;
       if (this.speechTimer > SPEECH_INTERVAL && !this.cinematics.active && (!this.powerUp || this.complainNext)) {
@@ -1605,12 +1715,14 @@ export class Game {
         this.complainNext = false;
       }
 
-      const scoreText = formatScore(this.score);
+      this.shownScore += (this.score - this.shownScore) * (1 - Math.exp(-rawDt * 7));
+      if (this.score - this.shownScore < 1) this.shownScore = this.score;
+      const scoreText = formatScore(this.shownScore);
       if (scoreText !== this.lastScoreText) {
         this.lastScoreText = scoreText;
         this.scoreEl.textContent = scoreText;
       }
-      const speedText = String(Math.round(effectiveSpeed * 5.6));
+      const speedText = String(Math.round(effectiveSpeed * KMH_PER_SPEED));
       if (speedText !== this.lastSpeedText) {
         this.lastSpeedText = speedText;
         this.speedEl.textContent = speedText;

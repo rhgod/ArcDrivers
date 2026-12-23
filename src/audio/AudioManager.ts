@@ -663,8 +663,23 @@ export class AudioManager {
     this.noiseBurst({ duration: 0.82, filterType: 'lowpass', frequency: 1600, endFreq: 140, q: 0.9, volume: 0.2 });
   }
 
-  nearMiss() {
-    this.blip({ frequency: 570, slide: 360, duration: 0.2, type: 'sine', volume: 0.085 });
+  /** Climbs a pentatonic scale, so a growing combo sounds like it is going somewhere. */
+  comboStep(step: number) {
+    const semitones = [0, 2, 4, 7, 9, 12, 14, 16];
+    const frequency = 440 * 2 ** (semitones[Math.min(step, semitones.length) - 1] / 12);
+    this.blip({ frequency, slide: 40, duration: 0.16, type: 'triangle', volume: 0.1 });
+    this.blip({ frequency: frequency * 1.5, slide: 60, duration: 0.24, type: 'sine', volume: 0.06 });
+    if (step >= 5) this.noiseBurst({ duration: 0.3, filterType: 'bandpass', frequency: 700, endFreq: 2400, q: 0.8, volume: 0.05 });
+  }
+
+  /** A longer run-up for a bigger combo. */
+  comboBank(step: number) {
+    const notes = [523, 659, 784, 1047, 1319].slice(0, 2 + Math.ceil(step / 3));
+    notes.forEach((frequency, i) => setTimeout(() => this.blip({ frequency, slide: 20, duration: 0.18, type: 'triangle', volume: 0.1 }), i * 70));
+  }
+
+  comboBurn() {
+    this.blip({ frequency: 420, slide: -330, duration: 0.55, type: 'sawtooth', volume: 0.07 });
   }
 
   speakAnimalese(text: string, voice = 'random'): void {

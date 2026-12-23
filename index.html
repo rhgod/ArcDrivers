@@ -46,9 +46,9 @@
 
       <section id="hud" class="hud hidden" aria-live="polite">
         <div class="hud-score">
-          <span class="eyebrow" id="hud-driver">MESAFE</span>
+          <span class="eyebrow" id="hud-driver">SKOR</span>
           <strong id="score">000000</strong>
-          <span class="hud-unit">M</span>
+          <span class="hud-unit">PUAN</span>
         </div>
         <div class="hud-center-wrap">
           <div class="hud-center"><span class="speed-label">HIZ</span><strong id="speed">124</strong><span>KM/H</span></div>
@@ -124,7 +124,15 @@
 
       <section id="game-over-screen" class="screen game-over-screen hidden">
         <h2 class="headline"><span>SÜRÜŞ</span> <span>BİTTİ!</span></h2>
-        <div class="result-card"><span>MESAFE</span><strong id="final-score">0 M</strong><small id="record-note">YENİ REKOR</small></div>
+        <div class="result-row">
+          <div class="result-card"><span>SKOR</span><strong id="final-score">0</strong><small id="record-note">YENİ REKOR</small></div>
+          <div id="final-grade" class="result-grade">C</div>
+        </div>
+        <dl class="result-stats">
+          <div><dt>MESAFE</dt><dd id="final-distance">0 M</dd></div>
+          <div><dt>EN İYİ KOMBO</dt><dd id="final-combo">—</dd></div>
+          <div><dt>YAKIN GEÇİŞ</dt><dd id="final-near">0</dd></div>
+        </dl>
         <div class="leaderboard-box">
           <span class="eyebrow">SKOR TABLOSU</span>
           <ol id="leaderboard-list" class="leaderboard-list"></ol>
@@ -144,6 +152,13 @@
       </section>
       <button id="skip-button" class="secondary-button skip-button" type="button" hidden><span>GEÇ</span></button>
 
+      <div id="combo" class="combo" aria-hidden="true">
+        <div class="combo-flames"><i></i><i></i><i></i></div>
+        <small id="combo-trick"></small>
+        <strong id="combo-mult"></strong>
+        <span id="combo-pool"></span>
+        <div class="combo-bar"><div id="combo-fill"></div></div>
+      </div>
       <div id="toast" class="toast"></div>
       <div id="controls-toast" class="controls-toast" aria-live="polite">
         <span class="controls-title">KONTROLLER</span>

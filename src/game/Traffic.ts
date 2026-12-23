@@ -22,6 +22,9 @@ const KNOCKED_LINES = ['Yoldan çıktık!', 'Nasıl drift bu?!', 'O hareket öyl
 const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest must still be dodged
 const CRUSHED_LINES = ['Ezildim!', 'Tank geçti üstümden!', 'Arabam dümdüz oldu!'];
 
+/** Traffic thickens with distance, never score, so a big combo does not flood the road. */
+const TRAFFIC_RAMP_METERS = 2800;
+
 type TrafficOptions = {
   onCollision?: (vehicle: THREE.Group, gender: string) => void;
   onNearMiss?: (position: THREE.Vector3) => void;
@@ -33,7 +36,6 @@ type TrafficOptions = {
     voice: string | null,
     variant: 'normal' | 'reaction',
   ) => void;
-  onPassed?: () => void;
   onSmash?: (position: THREE.Vector3) => void;
   onCrush?: (position: THREE.Vector3) => void;
 };
@@ -64,7 +66,6 @@ export class Traffic {
   onCollision?: TrafficOptions['onCollision'];
   onNearMiss?: TrafficOptions['onNearMiss'];
   onBubble?: TrafficOptions['onBubble'];
-  onPassed?: TrafficOptions['onPassed'];
   onSmash?: TrafficOptions['onSmash'];
   onCrush?: TrafficOptions['onCrush'];
   vehicles: TrafficEntry[];
@@ -73,12 +74,11 @@ export class Traffic {
   panicQuota: number;
   lastTrafficVoiceAt: number;
 
-  constructor(scene: THREE.Scene, { onCollision, onNearMiss, onBubble, onPassed, onSmash, onCrush }: TrafficOptions = {}) {
+  constructor(scene: THREE.Scene, { onCollision, onNearMiss, onBubble, onSmash, onCrush }: TrafficOptions = {}) {
     this.scene = scene;
     this.onCollision = onCollision;
     this.onNearMiss = onNearMiss;
     this.onBubble = onBubble;
-    this.onPassed = onPassed;
     this.onSmash = onSmash;
     this.onCrush = onCrush;
     this.vehicles = [];
@@ -133,10 +133,10 @@ export class Traffic {
     return true;
   }
 
-  update(dt: number, worldSpeed: number, playerX: number, playerZ: number, score: number, powerUp: CharacterId | null = null, invulnerable = false): void {
+  update(dt: number, worldSpeed: number, playerX: number, playerZ: number, distance: number, powerUp: CharacterId | null = null, invulnerable = false): void {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.vehicles.length < 9) {
-      this.spawnTimer = Math.max(0.42, 1.38 - score / 5500) + Math.random() * 0.25;
+      this.spawnTimer = Math.max(0.42, 1.38 - distance / TRAFFIC_RAMP_METERS) + Math.random() * 0.25;
       const occupied = new Set();
       for (const item of this.vehicles) {
         if (item.vehicle.position.z < -55) occupied.add(item.lane);
@@ -287,7 +287,6 @@ export class Traffic {
       }
       if (!item.passed && vehicle.position.z > playerZ + 4) {
         item.passed = true;
-        this.onPassed?.();
       }
       if (vehicle.position.z > 18 || Math.abs(vehicle.position.x) > 22) {
         this.scene.remove(vehicle);
