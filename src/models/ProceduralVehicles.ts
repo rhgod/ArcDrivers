@@ -127,6 +127,11 @@ function addShadow(parent: THREE.Group, w: number, l: number): void {
   parent.add(s);
 }
 
+/** Beams are pointless in daylight. */
+export function setHeadlightBeams(on: boolean): void {
+  BEAM_MAT.visible = on;
+}
+
 function addHeadlightBeam(parent: THREE.Group, z: number): void {
   const b = new THREE.Mesh(BEAM_GEOM, BEAM_MAT);
   b.name = 'headlight-beam';

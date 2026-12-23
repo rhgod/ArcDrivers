@@ -46,7 +46,7 @@ export const CHARACTERS: Character[] = [
       'Abone olmadan binmek yok!',
       'Kask tamam, kamera tamam, akıl yok.',
       'Ön teker süs, bana arka yeter.',
-      'Bu gece trend oluyoruz!',
+      'Bugün trend oluyoruz!',
     ],
     startLines: [
       'Kayıt başladı, gidiyoruz!',

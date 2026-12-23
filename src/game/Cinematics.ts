@@ -123,7 +123,7 @@ export class Cinematics {
     this.active = event;
 
     this.beginShot('police');
-    this.onSpeech?.(officer, 'POLİS', 'Bu gece cezan kesildi!', POLICE_FINE_DURATION, {
+    this.onSpeech?.(officer, 'POLİS', 'Ceza yazıldı, geçmiş olsun!', POLICE_FINE_DURATION, {
       role: 'character',
       variant: 'normal',
       accent: '#d90429',

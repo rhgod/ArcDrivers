@@ -24,7 +24,7 @@ button { cursor: pointer; }
   position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(0deg, rgba(5, 8, 13, .45), transparent 40%, rgba(5, 8, 13, .35)), radial-gradient(ellipse at 50% 55%, transparent 45%, rgba(3, 5, 10, .5) 100%);
 }
-#game-root.in-menu .vignette, #game-root.in-shot .vignette { opacity: 0; }
+#game-root:is(.in-menu, .in-shot, .day) .vignette { opacity: 0; }
 .slash-wipe {
   position: absolute; inset: 0 -30%; z-index: 1; pointer-events: none;
   background: linear-gradient(90deg, var(--paper) 0 3%, var(--ink) 3% 93%, var(--stage) 93% 97%, var(--paper) 97%);
@@ -36,10 +36,11 @@ button { cursor: pointer; }
   display: flex; align-items: center; justify-content: space-between; pointer-events: none;
 }
 .topbar > * { pointer-events: auto; }
-.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--paper); font: 900 20px/1 var(--display); letter-spacing: .02em; transform: skewX(-10deg); }
+.brand { display: flex; align-items: center; gap: 8px; padding: 3px 14px 3px 4px; background: var(--ink); text-decoration: none; color: var(--paper); font: 900 20px/1 var(--display); letter-spacing: .02em; transform: skewX(-10deg); }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; color: var(--ink); background: var(--brand); font-size: 21px; clip-path: polygon(8% 0, 100% 8%, 92% 100%, 0 90%); }
 .brand-light { margin-left: 3px; color: var(--brand); }
 .live-indicator { display: none; }
+#game-root:has(.welcome-screen:not(.hidden)) .brand { visibility: hidden; } /* The headline is the logo there */
 .audio-tools { display: flex; align-items: center; gap: 7px; }
 .icon-button, .audio-settings-close {
   width: 40px; height: 36px; border: 0; color: var(--paper); background: var(--ink); font-size: 17px;
@@ -157,7 +158,11 @@ button { cursor: pointer; }
 }
 .start-screen.hidden .select-start { pointer-events: none; }
 .select-start:hover, .select-start:focus-visible { outline: none; color: var(--paper); background: var(--ink); transform: scale(1.07) rotate(-2deg); }
-.select-hint { left: 4vw; bottom: 2.6vh; margin: 0; display: flex; align-items: center; gap: 6px; font: 800 13px 'Barlow Condensed', sans-serif; letter-spacing: .1em; color: var(--paper); }
+#start-screen .map-picker { position: static; display: flex; gap: 4px; margin: 8px 6px 8px 0; transform: rotate(-1deg); }
+.map-picker button { border: 0; padding: 7px 20px 8px; color: var(--paper); background: var(--ink); font: 900 19px/1 var(--display); clip-path: polygon(5% 0, 100% 8%, 95% 100%, 0 92%); transition: transform .15s; }
+.map-picker button[aria-pressed='true'] { color: var(--ink); background: var(--paper); transform: scale(1.08); }
+.map-picker button:focus-visible { outline: none; text-decoration: underline; }
+.select-hint { left: 3vw; bottom: 2vh; margin: 0; padding: 6px 18px 6px 12px; background: var(--ink); clip-path: polygon(0 0, 100% 6%, 97% 100%, 0 96%); display: flex; align-items: center; gap: 6px; font: 800 13px 'Barlow Condensed', sans-serif; letter-spacing: .1em; color: var(--paper); }
 
 
 /* Driving HUD: scraps of paper tinted with the driver's colour */

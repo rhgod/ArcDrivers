@@ -5,7 +5,7 @@ import type { CharacterId } from './Characters.ts';
 const LANES = [-4.15, 0, 4.15];
 const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
 const MALE_LINES = [
-  'Bu gece trafik hiç bitmiyor!',
+  'Bu trafik hiç bitmiyor!',
   'Dikkat et kardeşim, solun boş!',
   'Aynaya baksana be!',
   'Vay be, az daha gidiyorduk.',
@@ -15,7 +15,7 @@ const FEMALE_LINES = [
   'Dikkat etsene biraz!',
   'Çok hızlı gidiyorsun!',
   'İyi sıyırdın valla!',
-  'Gece sürüşü bu kadar olur!',
+  'Şehir sürüşü bu kadar olur!',
   'Önüne bak, aman!',
 ];
 const KNOCKED_LINES = ['Yoldan çıktık!', 'Nasıl drift bu?!', 'O hareket öyle yapılmaz!'];

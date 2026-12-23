@@ -1,18 +1,33 @@
 import * as THREE from 'three';
+import { setHeadlightBeams } from '../models/ProceduralVehicles.ts';
 
-function makeRoadTexture() {
+export type MapId = 'night' | 'day';
+
+type MapLook = {
+  sky: THREE.CanvasTexture;
+  road: THREE.CanvasTexture;
+  facades: THREE.CanvasTexture[];
+  fog: number;
+  fogDensity: number;
+  ground: number;
+  curb: number;
+  hemi: [sky: number, ground: number, intensity: number];
+  sun: [color: number, intensity: number];
+};
+
+function makeRoadTexture(day = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
   // Rich night asphalt base
-  ctx.fillStyle = '#242b33';
+  ctx.fillStyle = day ? '#6d7278' : '#242b33';
   ctx.fillRect(0, 0, 512, 512);
 
   // Fast asphalt grain
   for (let i = 0; i < 4500; i++) {
-    const shade = 28 + Math.floor(Math.random() * 28);
+    const shade = (day ? 94 : 28) + Math.floor(Math.random() * 28);
     ctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 6})`;
     ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
   }
@@ -46,18 +61,18 @@ function makeRoadTexture() {
   return tex;
 }
 
-function makeBuildingTexture(seed: number) {
+function makeBuildingTexture(seed: number, day = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  const bases = ['#1a222e', '#1f2632', '#232934', '#17202b', '#262d38'];
+  const bases = day ? ['#e9b872', '#d98b73', '#efe3c8'] : ['#1a222e', '#1f2632', '#232934'];
   ctx.fillStyle = bases[seed % bases.length];
   ctx.fillRect(0, 0, 128, 256);
 
   // Subtle horizontal floor bands
-  ctx.fillStyle = 'rgba(8,12,18,0.35)';
+  ctx.fillStyle = day ? 'rgba(255,255,255,0.4)' : 'rgba(8,12,18,0.35)';
   for (let y = 0; y < 256; y += 22) ctx.fillRect(0, y, 128, 3);
 
   const warm = '#ffcf86';
@@ -66,7 +81,12 @@ function makeBuildingTexture(seed: number) {
   for (let row = 0; row < 11; row++) {
     for (let col = 0; col < 5; col++) {
       const h = (row * 31 + col * 17 + seed * 13) % 10;
-      if (h < 3) {
+      if (day) {
+        // Shutters around plain glass, a few of them open
+        ctx.fillStyle = h < 4 ? '#f7f2e4' : '#5d7f86';
+        ctx.fillRect(7 + col * 23, 8 + row * 22, 19, 12);
+        ctx.fillStyle = h % 3 ? '#4f7187' : '#8fb8c9';
+      } else if (h < 3) {
         ctx.fillStyle = '#0f151e';
       } else if (h === 9) {
         ctx.fillStyle = cool;
@@ -116,7 +136,38 @@ function makeSkyTexture() {
   return tex;
 }
 
-const FOG_COLOR = 0x16202c;
+function makeDaySkyTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 0, 0, 300);
+  g.addColorStop(0, '#2f93d8');
+  g.addColorStop(1, '#bfe4ee');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  ctx.fillStyle = '#fff6d2';
+  ctx.beginPath();
+  ctx.arc(630, 70, 34, 0, Math.PI * 2);
+  ctx.fill();
+  // Flat, hard-edged clouds to match the low-poly city
+  for (const [x, y, size] of [[380, 60, 1], [505, 128, 0.7], [760, 110, 0.9], [170, 100, 1.1], [900, 50, 0.8]]) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    for (const [dx, dy, r] of [[-34, 0, 17], [-8, -12, 25], [24, -4, 19], [44, 4, 11]]) {
+      ctx.moveTo(x + (dx + r) * size, y + dy * size);
+      ctx.arc(x + dx * size, y + dy * size, r * size, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.fillStyle = '#d9ecf3';
+    ctx.fillRect(x - 46 * size, y + 8 * size, 98 * size, 7 * size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 
 /** Poster-like backdrop: flat colour, hard rays behind the character, halftone dots and torn black shapes. */
 function makeStageTexture(color: string, shot = false): THREE.CanvasTexture {
@@ -187,7 +238,7 @@ function makeStageTexture(color: string, shot = false): THREE.CanvasTexture {
 }
 
 /**
- * Ultra-fast night city world:
+ * Ultra-fast city world with a night and a day look (same geometry, swapped textures and colours):
  * - Zero dynamic PointLights (no shader recompilation stutter, 10-30x faster shading)
  * - Zero post-processing BloomPass / ShadowMap (direct renderer.render + baked decals)
  * - Procedural building facade textures (1 draw call per building instead of 40+)
@@ -198,21 +249,51 @@ export class World {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   environment: THREE.Group;
-  skyTexture: THREE.CanvasTexture;
+  map: MapId = 'night';
+  looks: Record<MapId, MapLook>;
+  hemi!: THREE.HemisphereLight;
+  sun!: THREE.DirectionalLight;
+  roadMat!: THREE.MeshLambertMaterial;
+  curbMat!: THREE.MeshLambertMaterial;
+  groundMat!: THREE.MeshBasicMaterial;
+  facadeMats!: THREE.MeshLambertMaterial[];
+  nightProps: THREE.Object3D[] = [];
+  dayProps: THREE.Object3D[] = [];
   stageTextures: Map<string, THREE.CanvasTexture>;
-  roadTexture!: THREE.CanvasTexture;
   cityGroup!: THREE.Group;
   city!: THREE.Mesh[];
   lamps!: THREE.Group[];
 
   constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
-    this.skyTexture = makeSkyTexture();
-    this.scene.background = this.skyTexture;
+    this.looks = {
+      night: {
+        sky: makeSkyTexture(),
+        road: makeRoadTexture(),
+        facades: [0, 1, 2].map((seed) => makeBuildingTexture(seed)),
+        fog: 0x16202c,
+        fogDensity: 0.0082,
+        ground: 0x0f1620,
+        curb: 0x353f49,
+        hemi: [0xbcd8f0, 0x2a3340, 1.45],
+        sun: [0xffe7cb, 1.55],
+      },
+      day: {
+        sky: makeDaySkyTexture(),
+        road: makeRoadTexture(true),
+        facades: [0, 1, 2].map((seed) => makeBuildingTexture(seed, true)),
+        fog: 0xbfe4ee,
+        fogDensity: 0.0055,
+        ground: 0x7fa653,
+        curb: 0xc9c4b6,
+        hemi: [0xe6f5ff, 0x8a8f76, 2.1],
+        sun: [0xfff0cf, 2.7],
+      },
+    };
     this.stageTextures = new Map();
     this.environment = new THREE.Group();
     this.scene.add(this.environment);
-    this.scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0082);
+    this.scene.fog = new THREE.FogExp2(0, 0);
 
     this.camera = new THREE.PerspectiveCamera(57, window.innerWidth / window.innerHeight, 0.2, 210);
     this.camera.position.set(0, 5.2, 11.5);
@@ -236,6 +317,7 @@ export class World {
     this.addLighting();
     this.addRoad();
     this.addCity();
+    this.setMap('night');
 
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
@@ -243,10 +325,11 @@ export class World {
 
   addLighting() {
     // Only 2 ultra-cheap global lights total in the entire scene!
-    this.scene.add(new THREE.HemisphereLight(0xbcd8f0, 0x2a3340, 1.45));
-    const sun = new THREE.DirectionalLight(0xffe7cb, 1.55);
-    sun.position.set(-10, 18, 12);
-    this.scene.add(sun);
+    this.hemi = new THREE.HemisphereLight();
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight();
+    this.sun.position.set(-10, 18, 12);
+    this.scene.add(this.sun);
     // Subtle opposite rim fill (very cheap directional) so cars & drivers pop cleanly
     const rim = new THREE.DirectionalLight(0x6fa8dc, 0.65);
     rim.position.set(12, 8, -14);
@@ -254,23 +337,23 @@ export class World {
   }
 
   addRoad() {
-    this.roadTexture = makeRoadTexture();
+    this.roadMat = new THREE.MeshLambertMaterial({ map: this.looks.night.road });
     const asphalt = new THREE.Mesh(
       new THREE.PlaneGeometry(13.2, 200),
-      new THREE.MeshLambertMaterial({ map: this.roadTexture }),
+      this.roadMat,
     );
     asphalt.rotation.x = -Math.PI / 2;
     asphalt.position.set(0, -0.02, -62);
     this.environment.add(asphalt);
 
     // Curbs & guardrails (shared material & geometry)
-    const curbMat = new THREE.MeshLambertMaterial({ color: 0x353f49 });
+    this.curbMat = new THREE.MeshLambertMaterial();
     const railMat = new THREE.MeshBasicMaterial({ color: 0xffd60a, transparent: true, opacity: 0.55 });
     const curbGeom = new THREE.BoxGeometry(1.1, 0.24, 200);
     const railGeom = new THREE.BoxGeometry(0.12, 0.08, 200);
 
     for (const side of [-1, 1]) {
-      const curb = new THREE.Mesh(curbGeom, curbMat);
+      const curb = new THREE.Mesh(curbGeom, this.curbMat);
       curb.position.set(side * 7.1, 0.02, -62);
       this.environment.add(curb);
 
@@ -279,10 +362,11 @@ export class World {
       this.environment.add(rail);
     }
 
-    // Flat surrounding night ground
+    // Flat surrounding ground
+    this.groundMat = new THREE.MeshBasicMaterial();
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(420, 320),
-      new THREE.MeshBasicMaterial({ color: 0x0f1620 }),
+      this.groundMat,
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.18, -70);
@@ -294,8 +378,12 @@ export class World {
     this.cityGroup = new THREE.Group();
     this.environment.add(this.cityGroup);
     // Only 3 shared procedural building textures!
-    const facadeMats = [0, 1, 2].map((seed: number) => new THREE.MeshLambertMaterial({ map: makeBuildingTexture(seed) }));
+    this.facadeMats = this.looks.night.facades.map((map) => new THREE.MeshLambertMaterial({ map }));
+    const { facadeMats } = this;
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
+    const roofGeom = new THREE.ConeGeometry(Math.SQRT1_2 * 1.12, 1, 4);
+    roofGeom.rotateY(Math.PI / 4);
+    const roofMat = new THREE.MeshLambertMaterial({ color: 0xc4553a, flatShading: true });
 
     for (let i = 0; i < 12; i++) {
       const z = 34 - i * 16;
@@ -306,6 +394,11 @@ export class World {
         const building = new THREE.Mesh(unitBox, facadeMats[(i + (side > 0 ? 1 : 0)) % facadeMats.length]);
         building.scale.set(w, h, d);
         building.position.set(side * (13.8 + (i % 3) * 2.5), h / 2 - 0.15, z);
+        const roof = new THREE.Mesh(roofGeom, roofMat);
+        roof.scale.y = 3 / h; // The parent is stretched to the building's height
+        roof.position.y = 0.5 + 1.5 / h;
+        building.add(roof);
+        this.dayProps.push(roof);
         this.cityGroup.add(building);
         this.city.push(building);
       }
@@ -326,6 +419,9 @@ export class World {
     const armGeom = new THREE.BoxGeometry(1.15, 0.08, 0.1);
     const bulbGeom = new THREE.BoxGeometry(0.45, 0.12, 0.28);
     const poolGeom = new THREE.PlaneGeometry(5.6, 5.6);
+    const leafGeom = new THREE.IcosahedronGeometry(1, 0);
+    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x7a5236 });
+    const leafMats = [0x5f9c3f, 0x7fb04a].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true }));
 
     for (let i = 0; i < 7; i++) {
       for (const side of [-1, 1]) {
@@ -346,6 +442,23 @@ export class World {
         pool.rotation.x = -Math.PI / 2;
         pool.position.set(-side * 2.4, 0.015, 0);
         lamp.add(pool);
+        this.nightProps.push(pool);
+
+        // Daytime greenery beside each lamp
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(poleGeom, trunkMat);
+        trunk.scale.set(2.2, 0.4, 2.2);
+        trunk.position.y = 1.08;
+        tree.add(trunk);
+        for (const [y, size] of [[2.7, 1.35], [3.9, 0.95]]) {
+          const leaves = new THREE.Mesh(leafGeom, leafMats[(i + (side > 0 ? 1 : 0)) % 2]);
+          leaves.scale.setScalar(size);
+          leaves.position.y = y;
+          tree.add(leaves);
+        }
+        tree.position.set(side * 0.9, 0, 9);
+        lamp.add(tree);
+        this.dayProps.push(tree);
 
         lamp.position.set(side * 8.1, 0, 26 - i * 26);
         this.cityGroup.add(lamp);
@@ -354,17 +467,47 @@ export class World {
     }
   }
 
+  setMap(map: MapId): void {
+    this.map = map;
+    const look = this.looks[map];
+    this.roadMat.map = look.road;
+    this.facadeMats.forEach((material, i) => { material.map = look.facades[i]; });
+    this.groundMat.color.set(look.ground);
+    this.curbMat.color.set(look.curb);
+    for (const prop of this.nightProps) prop.visible = map === 'night';
+    for (const prop of this.dayProps) prop.visible = map === 'day';
+    setHeadlightBeams(map === 'night');
+    this.setStage(null);
+  }
+
+  setLights(map: MapId): void {
+    const { hemi, sun } = this.looks[map];
+    this.hemi.color.set(hemi[0]);
+    this.hemi.groundColor.set(hemi[1]);
+    this.hemi.intensity = hemi[2];
+    this.sun.color.set(sun[0]);
+    this.sun.intensity = sun[1];
+  }
+
+  setFog(color: string | null): void {
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.color.set(color ?? this.looks[this.map].fog);
+    fog.density = this.looks[this.map].fogDensity;
+  }
+
   /** Swaps the city for a flat graphic backdrop on the selection screen; `null` brings the city back. */
   setStage(color: string | null): void {
     this.environment.visible = !color;
-    this.scene.background = color ? this.getBackdrop(color, false) : this.skyTexture;
+    this.scene.background = color ? this.getBackdrop(color, false) : this.looks[this.map].sky;
+    this.setLights(color ? 'night' : this.map); // The poster stage keeps one light on both maps
+    this.setFog(null);
   }
 
   /** Cinematic look: the road stays, the city gives way to a flat sky in the driver's colour. */
   setShot(color: string | null): void {
     this.cityGroup.visible = !color;
-    this.scene.background = color ? this.getBackdrop(color, true) : this.skyTexture;
-    (this.scene.fog as THREE.FogExp2).color.set(color ?? FOG_COLOR);
+    this.scene.background = color ? this.getBackdrop(color, true) : this.looks[this.map].sky;
+    this.setFog(color);
   }
 
   getBackdrop(color: string, shot: boolean): THREE.CanvasTexture {
@@ -380,7 +523,7 @@ export class World {
   update(dt: number, speed: number): void {
     const movement = speed * dt;
     // Scroll road texture smoothly (200m / 10 repeats = 20m per UV cycle)
-    this.roadTexture.offset.y += movement / 20;
+    this.roadMat.map!.offset.y += movement / 20;
 
     for (const building of this.city) {
       building.position.z += movement * 0.7;

@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#0a0a0c" />
-    <meta name="description" content="ArcDrivers — neon ışıkların altında trafikten kaç." />
-    <title>ArcDrivers — Gece sürüşü</title>
+    <meta name="description" content="ArcDrivers — sürücünü seç, trafikten kaç." />
+    <title>ArcDrivers — Şehir sürüşü</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -76,8 +76,8 @@
       </div>
 
       <section id="welcome-screen" class="screen welcome-screen">
-        <h1 class="headline"><span>GECEYE</span> <span>MEYDAN</span> <span>OKU!</span></h1>
-        <p class="hero-copy">Takma adını yaz, skor tablosuna gir ve gece sürüşüne hazırlan.</p>
+        <h1 class="headline"><span>ARC</span> <span>DRIVERS</span></h1>
+        <p class="hero-copy">Takma adını yaz, sürücünü seç ve skor tablosuna gir.</p>
 
         <form id="nickname-form" class="nickname-form">
           <label for="nickname-input">TAKMA ADIN</label>
@@ -104,9 +104,13 @@
             <div><dt>EŞYA</dt><dd id="select-item"></dd></div>
             <div><dt>GÜÇ</dt><dd id="select-power"></dd></div>
           </dl>
+          <div id="map-picker" class="map-picker" role="group" aria-label="Harita">
+            <button type="button" data-map="night" aria-pressed="true">☾ GECE</button>
+            <button type="button" data-map="day" aria-pressed="false">☀ GÜNDÜZ</button>
+          </div>
           <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
         </div>
-        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> BAŞLA</p>
+        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SÜRÜCÜ <span class="keycap">←</span><span class="keycap">→</span> HARİTA <span class="keycap">↵</span> BAŞLA</p>
       </section>
 
       <section id="game-over-screen" class="screen game-over-screen hidden">

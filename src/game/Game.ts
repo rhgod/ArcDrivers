@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { sharedBox, sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from '../models/SharedGeometry.ts';
-import { World } from './World.ts';
+import { World, type MapId } from './World.ts';
 import { Traffic } from './Traffic.ts';
 import { Obstacles } from './Obstacles.ts';
 import { Effects } from './Effects.ts';
@@ -19,6 +19,8 @@ const LANE_X = [-4.15, 0, 4.15];
 const PLAYER_Z = 2.0; // Moved further forward so the ENTIRE vehicle & driver are clearly visible!
 const CHAR_STORAGE_KEY = 'arcdrivers.character.v1';
 const PLAYER_NAME_STORAGE_KEY = 'arcdrivers.playerName.v1';
+const MAP_STORAGE_KEY = 'arcdrivers.map.v1';
+const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in daylight
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
 type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
@@ -366,6 +368,7 @@ export class Game {
     this.updateBest();
     this.renderLeaderboard();
     this.selectCharacter(this.selectedCharacterId, { playVoice: false });
+    this.selectMap(this.loadMap());
     this.setMenu('welcome');
 
     this.animate = this.animate.bind(this);
@@ -656,6 +659,20 @@ export class Game {
     this.menuTalkTimer = this.menu === 'over' ? Infinity : typing + (this.menu === 'welcome' ? 3 : 5);
   }
 
+  selectMap(map: MapId): void {
+    this.world.setMap(map);
+    if (this.menu) this.world.setStage(this.menu === 'welcome' ? BRAND_COLOR : getCharacter(this.selectedCharacterId).stageColor);
+    getElement('#game-root').classList.toggle('day', map === 'day');
+    document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.map === map));
+    });
+    try { localStorage.setItem(MAP_STORAGE_KEY, map); } catch { /* ignore */ }
+  }
+
+  loadMap(): MapId {
+    try { return localStorage.getItem(MAP_STORAGE_KEY) === 'day' ? 'day' : 'night'; } catch { return 'night'; }
+  }
+
   stepSelection(direction: number): void {
     const index = CHARACTERS.findIndex((char) => char.id === this.selectedCharacterId);
     const next = CHARACTERS[(index + direction + CHARACTERS.length) % CHARACTERS.length];
@@ -666,6 +683,9 @@ export class Game {
     getElement('#nickname-form').addEventListener('submit', (event) => {
       event.preventDefault();
       this.showCharacterSelection();
+    });
+    document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
+      button.addEventListener('click', () => this.selectMap(button.dataset.map as MapId));
     });
     getElement('#start-button').addEventListener('click', () => this.start());
     getElement('#restart-button').addEventListener('click', () => this.start());
@@ -699,6 +719,8 @@ export class Game {
         const key = event.key.toLowerCase();
         if (key === 'arrowup' || key === 'w') this.stepSelection(-1);
         else if (key === 'arrowdown' || key === 's') this.stepSelection(1);
+        else if (key === 'arrowleft' || key === 'a') this.selectMap('night');
+        else if (key === 'arrowright' || key === 'd') this.selectMap('day');
         // Enter confirms the highlighted driver even while a roster strip has focus
         const focused = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.char-card') : null;
         if (event.key === 'Enter' && focused?.dataset.char === this.selectedCharacterId) {
@@ -1026,7 +1048,7 @@ export class Game {
   }
 
   pickLine(lines: string[]): string {
-    const fresh = lines.filter((line) => line !== this.lastLine);
+    const fresh = lines.filter((line) => line !== this.lastLine && !(this.world.map === 'day' && NIGHT_WORDS.test(line)));
     this.lastLine = fresh[Math.floor(Math.random() * fresh.length)];
     return this.lastLine;
   }
