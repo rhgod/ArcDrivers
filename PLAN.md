@@ -55,12 +55,10 @@ Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23)
 
 ## Faz 4 — Ortak skor tablosu
 
-Skorlar şu an `localStorage`'da; herkes yalnız kendi skorunu görür.
-
-- [ ] Supabase `scores` tablosu; değişiklik `LeaderboardService.ts` içinde kalsın. `getScores`/`getBest` async olacak, `Game.ts` çağrıları uyarlanacak.
-- [ ] RLS: herkese okuma ve ekleme, güncelleme/silme yok; isim uzunluğu ve skor aralığı kısıtı. İstemci skoru yine de taklit edilebilir; arkadaş grubu için kabul edilebilir.
-- [ ] Ağ yoksa yerel tabloya dön. Karakter ve haftalık filtre ekle.
-- Kullanıcının yapacağı: Supabase projesi açıp URL ve anon anahtarı `.env.local` ile barındırma ayarlarına girmek.
+- [x] `supabase/schema.sql`: `scores` tablosu ve oyuncu başına en iyi koşuyu veren `leaderboard` görünümü. Tarayıcı yalnız okur ve ekler; isim, sürücü ve skor aralığı kısıtlı. İstemci skoru yine de taklit edilebilir; arkadaş grubu için kabul edilebilir.
+- [x] `LeaderboardService.ts` REST ile bağlanır (ek paket yok). `.env` boşsa veya ağ yoksa bu cihazın skorları gösterilir; kişisel rekor hep yereldir.
+- [x] Supabase projesi açıldı; URL ve publishable anahtar `.env` içinde. İkisi de herkese açık değerlerdir; gizli anahtar asla yazılmaz.
+- [ ] Canlıda doğrula. İsteğe bağlı: sürücü ve haftalık filtre.
 
 ## Faz 5 — Birlikte canlı yarış (karara bağlı)
 

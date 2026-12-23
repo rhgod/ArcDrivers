@@ -45,6 +45,7 @@ const TRICKS = {
   crush: { label: 'EZİLDİ', points: 60 },
   crushObstacle: { label: 'ENGEL EZİLDİ', points: 40 },
 };
+const LEADERBOARD_ROWS = 5;
 const GRADES: [string, number][] = [['S', 25000], ['A', 12000], ['B', 5000], ['C', 0]];
 const POLICE_CHASE_DURATION = 10;
 const MAX_HITS = 3; // 2 survivable crashes (1: angry shout, 2: police chase), 3: game over
@@ -145,6 +146,7 @@ export class Game {
   audio: AudioManager;
   audioVolumes: Record<AudioCategory, number>;
   leaderboard: LeaderboardService;
+  leaderboardRequest: number; // Only the latest request may draw
   bubbles: SpeechBubbles;
   selectedCharacterId: CharacterId;
   playerName: string;
@@ -246,6 +248,7 @@ export class Game {
       this.audio.setCategoryVolume(category, volume);
     }
     this.leaderboard = new LeaderboardService();
+    this.leaderboardRequest = 0;
     this.bubbles = new SpeechBubbles(getElement('#speech-layer'), this.world.camera, {
       speakAnimalese: (text, voice) => this.audio.speakAnimalese(text, voice),
     });
@@ -1402,40 +1405,59 @@ export class Game {
     const char = getCharacter(this.selectedCharacterId);
     const result = Math.floor(this.score);
     const isRecord = result > this.leaderboard.getBest();
-    await this.leaderboard.submit(result, this.playerName || 'Sürücü', char.name);
+    const entry: ScoreEntry = { player: this.playerName || 'Sürücü', character: char.name, score: result };
+    this.leaderboard.saveLocal(entry);
     getElement('#final-score').textContent = result.toLocaleString('tr-TR');
     getElement('#final-grade').textContent = GRADES.find(([, min]) => result >= min)![0];
     getElement('#final-distance').textContent = `${Math.floor(this.distance).toLocaleString('tr-TR')} M`;
     getElement('#final-combo').textContent = this.bestCombo ? `x${this.bestCombo}` : '—';
     getElement('#final-near').textContent = String(this.nearMisses);
-    getElement('#record-note').textContent = isRecord ? 'YENİ REKOR' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
+    getElement('#record-note').textContent = isRecord ? 'KENDİ REKORUN!' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
     this.setMenu('over');
     this.updateBest();
-    this.renderLeaderboard();
+    this.renderLeaderboard(entry);
   }
 
   updateBest(): void {
     getElement('#best-score').textContent = formatScore(this.leaderboard.getBest());
   }
 
-  renderLeaderboard(): void {
-    const scores = this.leaderboard.getScores().slice(0, 5);
-    this.renderLeaderboardList(document.querySelector('#leaderboard-list'), scores);
-    this.renderLeaderboardList(document.querySelector('#welcome-leaderboard-list'), scores);
+  /** Shares the finished run first, if there is one, so the table that comes back includes it. */
+  async renderLeaderboard(finished?: ScoreEntry): Promise<void> {
+    const local = this.leaderboard.getScores().slice(0, LEADERBOARD_ROWS);
+    if (!this.leaderboard.isShared) return this.drawLeaderboard(local, 'SKOR TABLOSU');
+
+    const request = ++this.leaderboardRequest;
+    this.drawLeaderboard([], 'SKOR TABLOSU', 'Yükleniyor…');
+    try {
+      if (finished) await this.leaderboard.submitShared(finished);
+      const shared = await this.leaderboard.getShared(LEADERBOARD_ROWS);
+      if (request === this.leaderboardRequest) this.drawLeaderboard(shared, 'SKOR TABLOSU');
+    } catch (error) {
+      console.warn('Shared leaderboard unavailable, showing this device:', error);
+      if (request === this.leaderboardRequest) this.drawLeaderboard(local, 'BAĞLANTI YOK • BU CİHAZIN SKORLARI');
+    }
   }
 
-  renderLeaderboardList(list: HTMLElement | null, scores: ScoreEntry[]): void {
+  drawLeaderboard(scores: ScoreEntry[], title: string, emptyText = 'Henüz kayıt yok — ilk rekoru sen kır!'): void {
+    document.querySelectorAll('.leaderboard-box .eyebrow').forEach((el) => { el.textContent = title; });
+    this.renderLeaderboardList(document.querySelector('#leaderboard-list'), scores, emptyText);
+    this.renderLeaderboardList(document.querySelector('#welcome-leaderboard-list'), scores, emptyText);
+  }
+
+  renderLeaderboardList(list: HTMLElement | null, scores: ScoreEntry[], emptyText: string): void {
     if (!list) return;
     list.replaceChildren();
     if (!scores.length) {
       const empty = document.createElement('li');
       empty.className = 'lb-empty';
-      empty.textContent = 'Henüz kayıt yok — ilk rekoru sen kır!';
+      empty.textContent = emptyText;
       list.append(empty);
       return;
     }
     scores.forEach((entry, idx) => {
       const row = document.createElement('li');
+      if (entry.player === this.playerName) row.className = 'lb-me';
       const rank = document.createElement('span');
       rank.className = 'lb-rank';
       rank.textContent = `0${idx + 1}`;

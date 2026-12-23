@@ -100,6 +100,7 @@ button { cursor: pointer; }
 .leaderboard-list li:last-child { border: 0; }
 .leaderboard-list li:first-child:not(.lb-empty) { font-size: 25px; font-weight: 900; }
 .lb-rank { width: 28px; color: var(--stage); font-weight: 900; }
+.leaderboard-list .lb-me { margin-left: -10px; padding-left: 10px; box-shadow: inset 5px 0 0 var(--stage); }
 .lb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .gameover-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

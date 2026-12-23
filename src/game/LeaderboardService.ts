@@ -1,21 +1,21 @@
 // v2: scores before combos were mostly distance and cannot be compared
 const STORAGE_KEY = 'arcdrivers.leaderboard.v2';
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '').trim();
+const REQUEST_TIMEOUT_MS = 6000;
 
-/**
- * Storage adapter kept deliberately clean so Supabase can be plugged in from this single file.
- * To connect Supabase later:
- *   1. Install `@supabase/supabase-js` and create a client with VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY.
- *   2. Replace `getScores()` and `submit()` below with queries to a `scores` table.
- */
 export type ScoreEntry = {
-  id: string;
   player: string;
   character: string;
   score: number;
-  date: string;
 };
 
+/**
+ * Every run is kept on this device, which also gives the personal best.
+ * When Supabase is configured in `.env`, runs are shared and `getShared()` returns everyone's best.
+ */
 export class LeaderboardService {
+  readonly isShared = Boolean(SUPABASE_URL && SUPABASE_KEY);
   /** Used when the browser blocks storage or it is full, so scores still last for this visit. */
   sessionScores: ScoreEntry[] | null = null;
 
@@ -33,20 +33,32 @@ export class LeaderboardService {
     return this.getScores()[0]?.score ?? 0;
   }
 
-  async submit(score: number, player = 'Sürücü', character = 'ALPER') {
-    const entry: ScoreEntry = {
-      id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-      player,
-      character,
-      score: Math.max(0, Math.floor(score)),
-      date: new Date().toISOString(),
-    };
+  saveLocal(entry: ScoreEntry): void {
     const scores = [entry, ...this.getScores()].sort((a, b) => b.score - a.score).slice(0, 10);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
     } catch {
       this.sessionScores = scores;
     }
-    return entry;
+  }
+
+  /** Everyone's best run, one row per player. Throws when the server cannot be reached. */
+  async getShared(limit: number): Promise<ScoreEntry[]> {
+    const response = await this.request(`leaderboard?select=player,character,score&order=score.desc,created_at.asc&limit=${limit}`);
+    return response.json();
+  }
+
+  async submitShared(entry: ScoreEntry): Promise<void> {
+    await this.request('scores', { method: 'POST', body: JSON.stringify(entry) });
+  }
+
+  async request(path: string, init: RequestInit = {}): Promise<Response> {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+      ...init,
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`Leaderboard request failed: ${response.status}`);
+    return response;
   }
 }
