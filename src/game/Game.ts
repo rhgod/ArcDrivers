@@ -48,7 +48,8 @@ TRAIL_GEOM.rotateX(-Math.PI / 2);
 const TRAIL_MAT = new THREE.MeshBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.62, depthWrite: false });
 
 const SPEECH_INTERVAL = 7; // Seconds between remarks while driving
-const BRAND_COLOR = '#ffd60a'; // Matches --brand in style.css
+const BRAND_COLOR = '#f6f4ee'; // Matches --brand in style.css
+const CREW_COLORS = CHARACTERS.map((char) => char.stageColor); // Matches --crew in style.css
 const POLICE_COLOR = '#d90429';
 const POWERUP_WARNING = 1.5; // Seconds left when the screen frame starts to flicker
 const TANK_SCALE = 0.92;
@@ -555,8 +556,14 @@ export class Game {
     }
     const color = menu === 'welcome' ? BRAND_COLOR : char.stageColor;
     this.setStageColor(color);
-    this.world.setStage(menu ? color : null);
+    this.world.setStage(...this.getStageColors());
     if (menu !== 'welcome') this.playWipe();
+  }
+
+  /** The title screen belongs to all four drivers, the other menus to the chosen one. */
+  getStageColors(): string[] {
+    if (!this.menu) return [];
+    return this.menu === 'welcome' ? CREW_COLORS : [getCharacter(this.selectedCharacterId).stageColor];
   }
 
   setStageColor(color: string): void {
@@ -661,7 +668,7 @@ export class Game {
 
   selectMap(map: MapId): void {
     this.world.setMap(map);
-    if (this.menu) this.world.setStage(this.menu === 'welcome' ? BRAND_COLOR : getCharacter(this.selectedCharacterId).stageColor);
+    this.world.setStage(...this.getStageColors());
     getElement('#game-root').classList.toggle('day', map === 'day');
     document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
       button.setAttribute('aria-pressed', String(button.dataset.map === map));

@@ -170,7 +170,7 @@ function makeDaySkyTexture() {
 
 
 /** Poster-like backdrop: flat colour, hard rays behind the character, halftone dots and torn black shapes. */
-function makeStageTexture(color: string, shot = false): THREE.CanvasTexture {
+function makeStageTexture(colors: string[], shot = false): THREE.CanvasTexture {
   const w = 1280;
   const h = 720;
   const canvas = document.createElement('canvas');
@@ -184,8 +184,14 @@ function makeStageTexture(color: string, shot = false): THREE.CanvasTexture {
     ctx.fill();
   };
 
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, w, h);
+  // One slanted band per colour, spread across the part the characters stand in
+  const paintBands = (): void => {
+    colors.forEach((color, i) => {
+      const left = i ? 520 + i * 185 : -h;
+      polygon(color, [[left + 90, 0], [w + h, 0], [w + h, h], [left - 90, h]]);
+    });
+  };
+  paintBands();
 
   // Uneven rays from behind the character
   const cx = shot ? 640 : 860;
@@ -224,7 +230,12 @@ function makeStageTexture(color: string, shot = false): THREE.CanvasTexture {
     });
     polygon('#0a0a0c', burst(1.1));
     polygon('#f6f4ee', burst(1));
-    polygon(color, burst(0.86));
+    ctx.save();
+    ctx.beginPath();
+    burst(0.86).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.clip();
+    paintBands();
+    ctx.restore();
 
     // Torn black slab behind the roster and a floor wedge
     polygon('#f6f4ee', [[0, 0], [566, 0], [418, 330], [472, 344], [300, 720], [0, 720]]);
@@ -477,7 +488,7 @@ export class World {
     for (const prop of this.nightProps) prop.visible = map === 'night';
     for (const prop of this.dayProps) prop.visible = map === 'day';
     setHeadlightBeams(map === 'night');
-    this.setStage(null);
+    this.setStage();
   }
 
   setLights(map: MapId): void {
@@ -495,26 +506,27 @@ export class World {
     fog.density = this.looks[this.map].fogDensity;
   }
 
-  /** Swaps the city for a flat graphic backdrop on the selection screen; `null` brings the city back. */
-  setStage(color: string | null): void {
-    this.environment.visible = !color;
-    this.scene.background = color ? this.getBackdrop(color, false) : this.looks[this.map].sky;
-    this.setLights(color ? 'night' : this.map); // The poster stage keeps one light on both maps
+  /** Swaps the city for a flat graphic backdrop in the menus; no colours brings the city back. */
+  setStage(...colors: string[]): void {
+    const staged = colors.length > 0;
+    this.environment.visible = !staged;
+    this.scene.background = staged ? this.getBackdrop(colors, false) : this.looks[this.map].sky;
+    this.setLights(staged ? 'night' : this.map); // The poster stage keeps one light on both maps
     this.setFog(null);
   }
 
   /** Cinematic look: the road stays, the city gives way to a flat sky in the driver's colour. */
   setShot(color: string | null): void {
     this.cityGroup.visible = !color;
-    this.scene.background = color ? this.getBackdrop(color, true) : this.looks[this.map].sky;
+    this.scene.background = color ? this.getBackdrop([color], true) : this.looks[this.map].sky;
     this.setFog(color);
   }
 
-  getBackdrop(color: string, shot: boolean): THREE.CanvasTexture {
-    const key = `${color}:${shot}`;
+  getBackdrop(colors: string[], shot: boolean): THREE.CanvasTexture {
+    const key = `${colors.join()}:${shot}`;
     let texture = this.stageTextures.get(key);
     if (!texture) {
-      texture = makeStageTexture(color, shot);
+      texture = makeStageTexture(colors, shot);
       this.stageTextures.set(key, texture);
     }
     return texture;
