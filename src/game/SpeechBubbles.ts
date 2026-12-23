@@ -6,6 +6,8 @@ const TYPEWRITER_INTERVAL = 28;
 const FADE_DURATION = 200;
 const CINEMA_BAR_RATIO = 0.1; // Matches .cinema-bars in style.css
 const NEARBY_MARGIN = 34; // Room for the name tag
+const TAIL_LENGTH = 27; // The bubble's pointer hangs below its box
+const CROWN_HEIGHT = 0.38; // From the neck to the top of the hair
 const TRAFFIC_EDGE_LINGER = 3500;
 const VOWELS = /[aeıioöuü]/i;
 
@@ -26,7 +28,8 @@ type BubbleEntry = {
   nextCharAt: number;
   expires: number;
   removeAt: number;
-  offsetY: number;
+  head: THREE.Object3D | null;
+  roof: number; // Lowest height that clears the bodywork
   role: 'traffic' | 'character' | 'cinematic';
   variant: 'normal' | 'reaction' | 'cinematic';
   voice?: string | null;
@@ -42,6 +45,15 @@ type BubbleEntry = {
 /** Seconds until a line has been fully typed out. */
 export function getLineDuration(text: string): number {
   return (TYPEWRITER_DELAY + Array.from(text).length * TYPEWRITER_INTERVAL) / 1000;
+}
+
+/** Bubbles hang over the speaker's head, or over the roof when the head is inside a car. */
+function findAnchor(object: THREE.Object3D): { head: THREE.Object3D | null; roof: number } {
+  const driver = object.userData.driver as THREE.Object3D | null | undefined;
+  const head = (driver ?? object).userData.headPivot as THREE.Object3D | undefined ?? null;
+  const inTheOpen = head && (!driver || driver.userData.pose === 'bike' || driver.userData.tankHatch);
+  const roof = inTheOpen ? 0 : new THREE.Box3().setFromObject(object).max.y - object.getWorldPosition(new THREE.Vector3()).y;
+  return { head, roof };
 }
 
 export class SpeechBubbles {
@@ -119,7 +131,7 @@ export class SpeechBubbles {
       nextCharAt: now + TYPEWRITER_DELAY,
       expires: now + duration,
       removeAt: 0,
-      offsetY: options.nearby ? 2.1 : 2.75,
+      ...findAnchor(object),
       role,
       variant,
       voice: options.voice,
@@ -135,12 +147,16 @@ export class SpeechBubbles {
     return entry;
   }
 
+  /** Clears a speaker's earlier line so two never stack up. */
+  dismiss(object: THREE.Object3D): void {
+    for (const entry of this.entries) if (entry.object === object && !entry.removing) this.fadeOut(entry);
+  }
+
   /** Keeps a bubble on its speaker when the speaker's model is swapped. */
-  retarget(from: THREE.Object3D, to: THREE.Object3D, nearbyOffsetY: number): void {
+  retarget(from: THREE.Object3D, to: THREE.Object3D): void {
     for (const entry of this.entries) {
       if (entry.object !== from) continue;
-      entry.object = to;
-      if (entry.nearby) entry.offsetY = nearbyOffsetY;
+      Object.assign(entry, { object: to }, findAnchor(to));
     }
   }
 
@@ -181,11 +197,16 @@ export class SpeechBubbles {
       }
 
       entry.object.getWorldPosition(this.worldPosition);
-      this.projected.copy(this.worldPosition);
-      this.projected.y += entry.offsetY;
+      if (entry.head) entry.head.localToWorld(this.projected.set(0, CROWN_HEIGHT, 0));
+      else this.projected.copy(this.worldPosition);
+      this.projected.y = Math.max(this.projected.y, this.worldPosition.y + entry.roof);
       this.projected.project(this.camera);
       let x = (this.projected.x * 0.5 + 0.5) * this.w;
       let y = (-this.projected.y * 0.5 + 0.5) * this.h;
+      this.camera.getWorldPosition(this.cameraPosition);
+      const distance = this.cameraPosition.distanceTo(this.worldPosition);
+      const depth = THREE.MathUtils.clamp(1 - (distance - 14) / 88 * 0.45, 0.55, 1);
+      y -= TAIL_LENGTH * depth;
       const halfWidth = entry.element.offsetWidth / 2;
       const height = entry.element.offsetHeight;
       const outsideDepth = !Number.isFinite(x)
@@ -219,9 +240,6 @@ export class SpeechBubbles {
       }
 
       this.setHidden(entry, false);
-      this.camera.getWorldPosition(this.cameraPosition);
-      const distance = this.cameraPosition.distanceTo(this.worldPosition);
-      const depth = THREE.MathUtils.clamp(1 - (distance - 14) / 88 * 0.45, 0.55, 1);
       const opacity = THREE.MathUtils.clamp(1 - Math.max(0, distance - 38) / 100 * 0.48, 0.52, 1);
       entry.lastPosition = { x, y };
       entry.lastScale = depth;

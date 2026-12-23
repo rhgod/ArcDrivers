@@ -16,10 +16,12 @@ export type Character = {
   stageColor: string; // Backdrop of the selection screen
   power: string;
   selectLines: string[];
-  startLine: string;
-  loseLine: string;
+  startLines: string[];
+  loseLines: string[];
   shotTitle: string; // Shouted across the power-up cut-in
   ambientLines: string[];
+  hitLines: string[]; // Right after losing a life
+  nearMissLines: string[];
 };
 
 export const CHARACTERS: Character[] = [
@@ -42,15 +44,41 @@ export const CHARACTERS: Character[] = [
       'Tek teker mi? Hep tek teker!',
       'Beni seç, videoda sen de çıkarsın.',
       'Abone olmadan binmek yok!',
+      'Kask tamam, kamera tamam, akıl yok.',
+      'Ön teker süs, bana arka yeter.',
+      'Bu gece trend oluyoruz!',
     ],
-    startLine: 'Kayıt başladı, gidiyoruz!',
-    loseLine: 'Bu kısmı videodan keseriz...',
+    startLines: [
+      'Kayıt başladı, gidiyoruz!',
+      'Üç, iki, bir... Aksiyon!',
+      'Beğen, abone ol, tutun!',
+    ],
+    loseLines: [
+      'Bu kısmı videodan keseriz...',
+      'Kamera hâlâ kayıtta mı?',
+      'Başlık hazır: Polise yakalandım!',
+    ],
     shotTitle: 'TEK TEKER!',
     ambientLines: [
       'Tek tekerde şehir bir başka!',
       'Kameram kayıtta, devam!',
       'Bu viraj benim işim.',
       'Rüzgârı hissediyor musun?',
+      'Yorumlara yazın, sağ mı sol mu?',
+      'Ön teker nerede? Yukarıda!',
+      'Kanka bunu ağır çekimde izle.',
+      'Duke bugün çok istekli.',
+      'Şarj yüzde on, gaz yüzde yüz!',
+    ],
+    hitLines: [
+      'Bunu da çektim ha!',
+      'Tamam, bu montajda çıkar.',
+      'Boya gitti ama görüntü efsane!',
+    ],
+    nearMissLines: [
+      'Milim vardı, milim!',
+      'Gördünüz mü onu?',
+      'İşte kapak fotoğrafı!',
     ],
   },
   {
@@ -72,15 +100,41 @@ export const CHARACTERS: Character[] = [
       'Acele yok, önce camı aralayalım.',
       'Ben gelince yol açılıyor. Tesadüf mü?',
       'Direksiyon bende, rahat ol.',
+      'Makyaj tamam, gaz da tamam.',
+      'Beni bekletme, yol bekler.',
+      'Kornaya basmam, bakışım yeter.',
     ],
-    startLine: 'Hadi, şehir bizi bekliyor.',
-    loseLine: 'Ehliyeti de aldılar, iyi mi?',
+    startLines: [
+      'Hadi, şehir bizi bekliyor.',
+      'Emniyet kemeri, müzik, gaz!',
+      'Geç kaldık, ama şık geç kaldık.',
+    ],
+    loseLines: [
+      'Ehliyeti de aldılar, iyi mi?',
+      'Memur bey, bir dinleseniz...',
+      'Zaten mola verecektim.',
+    ],
     shotTitle: 'PANİK!',
     ambientLines: [
       'Camı biraz aralayalım.',
       'Bu gece müzik de harika.',
       'Rahat ol, kontrol bende.',
       'Şehir ışıkları çok güzel görünüyor.',
+      'Aynada saçım güzel duruyor.',
+      'Sinyal verdim, verdim say.',
+      'Bu şarkının sesini açın!',
+      'Şu yol bitince bir mola.',
+      'Acelem yok ama önümden çekilin.',
+    ],
+    hitLines: [
+      'Ay! O nereden çıktı?',
+      'Saçım bozuldu ya!',
+      'Park sensörü çalışmıyor herhâlde.',
+    ],
+    nearMissLines: [
+      'Kıl payı, ama şık!',
+      'Ojem bile bozulmadı.',
+      'Sakin, hesapladım.',
     ],
   },
   {
@@ -102,15 +156,41 @@ export const CHARACTERS: Character[] = [
       'Önce ısınma, sonra drift.',
       'Polo küçük, kaslar büyük.',
       'Bir set daha, sonra çıkarız.',
+      'Protein içildi, depo dolduruldu.',
+      'Bacak günü mü? Gaz günü!',
+      'Formun bozuk, direksiyonu ver.',
     ],
-    startLine: 'Kemerini bağla kardeşim!',
-    loseLine: 'Demek o hareket öyle yapılmazmış...',
+    startLines: [
+      'Kemerini bağla kardeşim!',
+      'Isınma bitti, sete giriyoruz!',
+      'Üç set drift, ara yok!',
+    ],
+    loseLines: [
+      'Demek o hareket öyle yapılmazmış...',
+      'Bugünlük set bitti kardeşim.',
+      'Memur bey, siz kaç basıyorsunuz?',
+    ],
     shotTitle: 'DRİFT!',
     ambientLines: [
       'Cam tavan açık, keyif tam!',
       'O şeride öyle girilmez kardeşim!',
       'Bugün göğüs-omuz günüydü.',
       'Polo asfaltı seviyor.',
+      'Direksiyon da bir ağırlık sonuçta.',
+      'Son tekrar, bırakma!',
+      'Nefes al, vites ver.',
+      'Şu viraj tam omuz çalıştırıyor.',
+      'Dinlenme günü diye bir şey yok!',
+    ],
+    hitLines: [
+      'Acı yoksa gelişim yok!',
+      'Kaporta da kas yapıyor.',
+      'Form bozuldu, toparlıyorum!',
+    ],
+    nearMissLines: [
+      'Temiz tekrar!',
+      'İşte form bu kardeşim!',
+      'Karın içeri, geçtik!',
     ],
   },
   {
@@ -132,15 +212,41 @@ export const CHARACTERS: Character[] = [
       'Askerlik mi? Tankımla gelirim!',
       'Para bende, benzin senden.',
       'Fiesta deyip geçme, içinde tank var.',
+      'Bedelli mi? Tank daha ucuz.',
+      'Hesabı böleriz, tankı bölmem.',
+      'Celp geldi, ben çoktan gittim.',
     ],
-    startLine: 'Bas gaza, askerler geliyor!',
-    loseLine: 'Cezayı kim ödeyecek şimdi?',
+    startLines: [
+      'Bas gaza, askerler geliyor!',
+      'Beni görmediniz, tamam mı?',
+      'Fiesta hazır, cüzdan hazır!',
+    ],
+    loseLines: [
+      'Cezayı kim ödeyecek şimdi?',
+      'Taksit yapıyor musunuz memur bey?',
+      'Şubeye değil, eve gidelim!',
+    ],
     shotTitle: 'TANK!',
     ambientLines: [
       'Hazır ol, tank modu yakın!',
       'Bu akşam bereketli geçecek.',
       'Fiesta küçük ama iş görür.',
       'Askere gitmeyen kalmasın!',
+      'Benzine zam gelmeden bas!',
+      'Adresimi soran olursa taşındım.',
+      'Şu askerler beni mi arıyor?',
+      'Bozuk param var, bozuk yolum yok.',
+      'Tankın muayenesi var mı acaba?',
+    ],
+    hitLines: [
+      'Sigorta bunu öder mi?',
+      'Gitti bizim depozito!',
+      'Bunu hesaba yazın!',
+    ],
+    nearMissLines: [
+      'Bir boya parası kurtardık!',
+      'Kasko dua etsin!',
+      'Ucuz atlattık, severim ucuzu!',
     ],
   },
 ];

@@ -45,6 +45,7 @@ const TRAIL_GEOM = new THREE.PlaneGeometry(0.16, 1.15);
 TRAIL_GEOM.rotateX(-Math.PI / 2);
 const TRAIL_MAT = new THREE.MeshBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.62, depthWrite: false });
 
+const SPEECH_INTERVAL = 7; // Seconds between remarks while driving
 const BRAND_COLOR = '#ffd60a'; // Matches --brand in style.css
 const POLICE_COLOR = '#d90429';
 const POWERUP_WARNING = 1.5; // Seconds left when the screen frame starts to flicker
@@ -150,6 +151,8 @@ export class Game {
   powerUpsThisRun: number;
   lastNearMissAt: number;
   speechTimer: number;
+  complainNext: boolean; // The driver reacts to a hit once the other driver has shouted
+  lastLine: string;
   playerSpeakingUntil: number;
   menu: MenuScreen | null;
   menuTalkTimer: number;
@@ -243,6 +246,8 @@ export class Game {
     this.powerUpsThisRun = 0;
     this.lastNearMissAt = -5;
     this.speechTimer = 0;
+    this.complainNext = false;
+    this.lastLine = '';
     this.playerSpeakingUntil = 0;
     this.menu = null;
     this.menuTalkTimer = 0;
@@ -636,7 +641,7 @@ export class Game {
       speaker = this.crew.children[index];
       line = char.selectLines[Math.floor(turn / CHARACTERS.length) % char.selectLines.length];
     } else if (this.menu === 'over') {
-      line = char.loseLine;
+      line = this.pickLine(char.loseLines);
     }
     if (!speaker) return;
     const typing = getLineDuration(line);
@@ -803,7 +808,7 @@ export class Game {
     this.lane = 1;
     this.targetLane = 1;
     this.lastNearMissAt = -5;
-    this.speechTimer = 3.0;
+    this.complainNext = false;
     this.pickupTimer = 4.0;
     this.traffic.clear();
     this.obstacles.clear();
@@ -830,11 +835,8 @@ export class Game {
     this.updateBest();
     this.showToast(`${char.item.toLocaleUpperCase('tr-TR')} TOPLA!`);
     this.showControlsHint();
-    this.bubbles.show(player, char.name, char.startLine, 2600, {
-      role: 'character',
-      accent: char.stageColor,
-      voice: char.voice,
-    });
+    this.sayWhileDriving(char.startLines);
+    this.speechTimer = 3.0;
     this.pauseButtonEl.hidden = false;
     if (document.hidden) this.setPaused(true);
   }
@@ -851,7 +853,7 @@ export class Game {
     this.player.rotation.copy(rot);
     this.isTankForm = isTank;
     this.world.scene.add(this.player);
-    this.bubbles.retarget(player, this.player, isTank ? 2.75 : 2.1);
+    this.bubbles.retarget(player, this.player);
     this.cinematics.setTarget(this.player);
   }
 
@@ -1023,6 +1025,31 @@ export class Game {
     }
   }
 
+  pickLine(lines: string[]): string {
+    const fresh = lines.filter((line) => line !== this.lastLine);
+    this.lastLine = fresh[Math.floor(Math.random() * fresh.length)];
+    return this.lastLine;
+  }
+
+  sayWhileDriving(lines: string[]): void {
+    if (!this.player) return;
+    const char = getCharacter(this.selectedCharacterId);
+    const line = this.pickLine(lines);
+    this.speechTimer = 0;
+    this.bubbles.dismiss(this.player);
+    this.bubbles.show(this.player, char.name, line, 3200, {
+      role: 'character',
+      accent: char.stageColor,
+      voice: char.voice,
+    });
+    this.playerSpeakingUntil = this.totalTime + getLineDuration(line);
+  }
+
+  complainSoon(): void {
+    this.complainNext = true;
+    this.speechTimer = SPEECH_INTERVAL - 1.3;
+  }
+
   nearMiss(position: THREE.Vector3): void {
     const now = this.elapsed;
     if (now - this.lastNearMissAt < 0.8) return;
@@ -1031,6 +1058,8 @@ export class Game {
     this.audio.nearMiss();
     this.bubbles.dismissNormalTraffic();
     this.showToast('YAKIN GEÇİŞ  +85');
+    // Only now and then, so the praise stays special
+    if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
     const point = new THREE.Vector3(position.x, 1.05, position.z + 1.5);
     this.effects.burst({ position: point, count: 8, color: 0x74dfff, speed: 2.8, size: 0.08, life: 0.4, gravity: 0.7 });
   }
@@ -1107,6 +1136,7 @@ export class Game {
     this.updateLivesHud();
     this.audio.crash();
     this.shakeAmount = 0.36;
+    this.complainSoon();
     this.effects.burst({
       position: pos.clone().add(new THREE.Vector3(0, 0.7, 0)),
       count: 14, color: 0xff8d3a, speed: 5.5, size: 0.13, life: 0.5, gravity: 2.8,
@@ -1131,6 +1161,7 @@ export class Game {
     this.updateLivesHud();
     this.audio.crash();
     this.shakeAmount = 0.42;
+    this.complainSoon();
 
     if (hitVehicle) {
       this.effects.burst({
@@ -1507,17 +1538,11 @@ export class Game {
       this.audio.update(effectiveSpeed * 5.6, rawDt);
 
       this.speechTimer += rawDt;
-      if (this.speechTimer > 8.5 && !this.cinematics.active && !this.powerUp) {
+      if (this.speechTimer > SPEECH_INTERVAL && !this.cinematics.active && (!this.powerUp || this.complainNext)) {
         this.speechTimer = 0;
         const char = getCharacter(this.selectedCharacterId);
-        const line = char.ambientLines[Math.floor(Math.random() * char.ambientLines.length)];
-        this.bubbles.show(this.player, char.name, line, 3200, {
-          role: 'character',
-          variant: 'normal',
-          accent: char.stageColor,
-          voice: char.voice,
-        });
-        this.playerSpeakingUntil = this.totalTime + 1.5;
+        this.sayWhileDriving(this.complainNext ? char.hitLines : char.ambientLines);
+        this.complainNext = false;
       }
 
       const scoreText = formatScore(this.score);
