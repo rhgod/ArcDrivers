@@ -11,7 +11,7 @@ const VOWELS = /[aeıioöuü]/i;
 
 type BubbleOptions = {
   role?: 'traffic' | 'character' | 'cinematic';
-  variant?: 'normal' | 'reaction' | 'cinematic';
+  variant?: 'normal' | 'reaction' | 'cinematic' | 'select';
   accent?: string;
   voice?: string | null;
   nearby?: boolean;
@@ -28,7 +28,7 @@ type BubbleEntry = {
   removeAt: number;
   offsetY: number;
   role: 'traffic' | 'character' | 'cinematic';
-  variant: 'normal' | 'reaction' | 'cinematic';
+  variant: 'normal' | 'reaction' | 'cinematic' | 'select';
   voice?: string | null;
   nearby: boolean;
   lastPosition: { x: number; y: number } | null;

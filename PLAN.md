@@ -36,6 +36,7 @@ Kapsamı kullanıcı belirliyor.
 - [x] Umut: tank dönüşümü sinematikte (replik bitince); askerler (`Obstacles.ts`) tankta kovalar, ezilmez, can götürür.
 - [x] İlk 60 sn'de engeller ~9/dk (`EARLY_GAME_SECONDS`); sonrası seyrek, zorluk trafikten gelir.
 - [x] Güç açıkken ekran kenarı karakter rengiyle parlar (`.power-frame`), son 1,5 sn yanıp söner.
+- [x] Seçim ekranı: karakter renginde poster fonu (`makeStageTexture`), yüz şeritleri, kesik harfler, konuşan karakterler. Replikler `Characters.ts` içinde (`selectLines`, `startLine`).
 
 Küçük kusurlar giderildi: skor birimi hizası, çift font yüklemesi, depolama kapalıyken çökme.
 

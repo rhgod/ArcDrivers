@@ -5,7 +5,7 @@ import { Traffic } from './Traffic.ts';
 import { Obstacles } from './Obstacles.ts';
 import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
-import { SpeechBubbles } from './SpeechBubbles.ts';
+import { getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
@@ -147,6 +147,9 @@ export class Game {
   lastNearMissAt: number;
   speechTimer: number;
   playerSpeakingUntil: number;
+  selecting: boolean;
+  selectTalkTimer: number;
+  selectLineIndex: number;
   hits: number;
   invulnTimer: number;
   shakeAmount: number;
@@ -232,6 +235,9 @@ export class Game {
     this.lastNearMissAt = -5;
     this.speechTimer = 0;
     this.playerSpeakingUntil = 0;
+    this.selecting = false;
+    this.selectTalkTimer = 0;
+    this.selectLineIndex = 0;
 
     // 3-strike crash system + police chase car
     this.hits = 0;
@@ -440,15 +446,11 @@ export class Game {
       card.type = 'button';
       card.className = 'char-card';
       card.dataset.char = char.id;
-      card.style.setProperty('--char-accent', char.accent);
+      card.style.setProperty('--char-stage', char.stageColor);
       card.innerHTML = `
-        <div class="char-preview-wrap">
-          <canvas data-preview="${char.id}" aria-label="${char.displayName} 3D önizleme"></canvas>
-        </div>
-        <div class="char-info">
-          <strong>${char.displayName}</strong>
-          <small>${char.vehicleName}</small>
-        </div>
+        <canvas data-preview="${char.id}" aria-hidden="true"></canvas>
+        <span class="char-number" aria-hidden="true">${CHARACTERS.indexOf(char) + 1}</span>
+        <strong>${char.name}</strong>
       `;
       card.addEventListener('click', () => this.selectCharacter(char.id, { playVoice: true }));
       container.appendChild(card);
@@ -464,11 +466,11 @@ export class Game {
     if (this.showroomVehicle) this.showroomGroup.remove(this.showroomVehicle);
     if (this.showroomDriver) this.showroomGroup.remove(this.showroomDriver);
     this.showroomVehicle = createCharacterVehicle(char.id, { withDriver: false });
-    this.showroomVehicle.position.set(char.id === 'alper' ? -0.58 : -0.45, 0, -0.05);
+    this.showroomVehicle.position.set(char.id === 'alper' ? -0.4 : -0.5, 0, -0.5);
     this.showroomGroup.add(this.showroomVehicle);
 
     this.showroomDriver = createDriver(char.id, { pose: 'standing' });
-    this.showroomDriver.position.set(char.id === 'alper' ? 0.92 : 1.38, 0, 0.62);
+    this.showroomDriver.position.set(1.05, 0, 1.5);
     this.showroomDriver.rotation.y = -0.25;
     this.showroomGroup.add(this.showroomDriver);
 
@@ -491,12 +493,78 @@ export class Game {
     }
     document.querySelectorAll<HTMLElement>('.char-card').forEach((btn) => {
       btn.classList.toggle('selected', btn.dataset.char === char.id);
+      btn.setAttribute('aria-pressed', String(btn.dataset.char === char.id));
     });
+    if (this.selecting) this.showProfile(char);
     if (playVoice) {
+      this.bubbles.clear();
       await this.audio.start();
-      this.audio.animalese(char.line, char.voice);
-      this.playerSpeakingUntil = this.totalTime + 1.4;
+      if (this.selecting && this.selectedCharacterId === char.id) this.talkOnSelect();
     }
+  }
+
+  /** Opens or closes the selection stage: graphic backdrop, close camera and chatting characters. */
+  setSelecting(selecting: boolean): void {
+    this.selecting = selecting;
+    getElement('#game-root').classList.toggle('selecting', selecting);
+    this.characterScreenEl.classList.toggle('hidden', !selecting);
+    this.previews.setActive(selecting);
+    this.world.camera.fov = selecting ? 40 : 57;
+    this.world.camera.updateProjectionMatrix();
+    if (selecting) {
+      this.showProfile(getCharacter(this.selectedCharacterId));
+      return;
+    }
+    this.world.setStage(null);
+    this.showroomPad.userData.ring.material.color.set(getCharacter(this.selectedCharacterId).accent);
+    this.bubbles.clear();
+  }
+
+  showProfile(char: Character): void {
+    this.world.setStage(char.stageColor);
+    this.showroomPad.userData.ring.material.color.set(0xf6f4ee);
+    getElement('#game-root').style.setProperty('--stage', char.stageColor);
+    const name = getElement('#select-name');
+    name.setAttribute('aria-label', char.name);
+    name.replaceChildren(...Array.from(char.name, (letter, i) => {
+      const span = document.createElement('span');
+      span.textContent = letter;
+      span.style.setProperty('--i', String(i));
+      return span;
+    }));
+    getElement('#select-vehicle').textContent = char.vehicleName;
+    getElement('#select-item').textContent = char.item;
+    getElement('#select-power').textContent = char.power;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    getElement('#select-wipe').animate(
+      [{ transform: 'translateX(-6%) skewX(-22deg)' }, { transform: 'translateX(130%) skewX(-22deg)' }],
+      { duration: 480, easing: 'cubic-bezier(.6, 0, .3, 1)' },
+    );
+  }
+
+  /** The selected character speaks, working through their lines so none repeats back to back. */
+  talkOnSelect(): void {
+    if (!this.showroomDriver) return;
+    const char = getCharacter(this.selectedCharacterId);
+    const lines = [char.line, ...char.selectLines];
+    const line = lines[this.selectLineIndex++ % lines.length];
+    const typing = getLineDuration(line);
+    this.bubbles.clear();
+    this.bubbles.show(this.showroomDriver, char.name, line, (typing + 2.4) * 1000, {
+      role: 'character',
+      variant: 'select',
+      accent: char.stageColor,
+      voice: char.voice,
+      nearby: true,
+    });
+    this.playerSpeakingUntil = this.totalTime + typing;
+    this.selectTalkTimer = typing + 5;
+  }
+
+  stepSelection(direction: number): void {
+    const index = CHARACTERS.findIndex((char) => char.id === this.selectedCharacterId);
+    const next = CHARACTERS[(index + direction + CHARACTERS.length) % CHARACTERS.length];
+    void this.selectCharacter(next.id, { playVoice: true });
   }
 
   bindUI(): void {
@@ -532,6 +600,18 @@ export class Game {
       if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.changeLane(-1);
       if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.changeLane(1);
       if (event.repeat) return;
+      if (this.selecting) {
+        const key = event.key.toLowerCase();
+        if (key === 'arrowup' || key === 'w') this.stepSelection(-1);
+        else if (key === 'arrowdown' || key === 's') this.stepSelection(1);
+        // Enter confirms the highlighted driver even while a roster strip has focus
+        const focused = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.char-card') : null;
+        if (event.key === 'Enter' && focused?.dataset.char === this.selectedCharacterId) {
+          event.preventDefault();
+          void this.start();
+          return;
+        }
+      }
       if ((event.key === 'Escape' || event.key.toLowerCase() === 'p') && !event.defaultPrevented) this.setPaused(!this.paused);
       // A focused button already turns Enter into its own click
       if (event.target instanceof HTMLButtonElement) return;
@@ -570,8 +650,8 @@ export class Game {
     this.nicknameErrorEl.hidden = true;
     try { localStorage.setItem(PLAYER_NAME_STORAGE_KEY, this.playerName); } catch { /* ignore */ }
     this.welcomeScreenEl.classList.add('hidden');
-    this.characterScreenEl.classList.remove('hidden');
-    this.previews?.setActive(true);
+    this.setSelecting(true);
+    void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
   }
 
   setPaused(paused: boolean): void {
@@ -608,12 +688,11 @@ export class Game {
     this.cinematics.finish();
     this.showroomPad.visible = true;
     this.showroomGroup.visible = true;
-    this.previews?.setActive(true);
-    this.selectCharacter(this.selectedCharacterId, { playVoice: false });
     getElement('#game-over-screen').classList.add('hidden');
     getElement('#hud').classList.add('hidden');
     this.welcomeScreenEl.classList.add('hidden');
-    this.characterScreenEl.classList.remove('hidden');
+    this.setSelecting(true);
+    void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
   }
 
   async start(): Promise<void> {
@@ -654,7 +733,7 @@ export class Game {
     this.cinematics.finish();
     this.showroomPad.visible = false;
     this.showroomGroup.visible = false;
-    this.previews?.setActive(false);
+    this.setSelecting(false);
 
     // Ensure clean hero vehicle (not leftover tank) & matching engine voice
     if (this.isTankForm) this.swapPlayerVehicle(createCharacterVehicle(char.id), false);
@@ -667,7 +746,6 @@ export class Game {
     this.world.camera.lookAt(0, 0.9, -9);
 
     this.welcomeScreenEl.classList.add('hidden');
-    this.characterScreenEl.classList.add('hidden');
     getElement('#game-over-screen').classList.add('hidden');
     getElement('#hud').classList.remove('hidden');
     const driverHud = document.querySelector('#hud-driver');
@@ -675,6 +753,11 @@ export class Game {
     this.updateBest();
     this.showToast(`${char.item.toLocaleUpperCase('tr-TR')} TOPLA!`);
     this.showControlsHint();
+    this.bubbles.show(player, char.name, char.startLine, 2600, {
+      role: 'character',
+      accent: char.accent,
+      voice: char.voice,
+    });
     this.pauseButtonEl.hidden = false;
     if (document.hidden) this.setPaused(true);
   }
@@ -1379,13 +1462,21 @@ export class Game {
         this.showroomPad.visible = true;
         this.showroomGroup.visible = true;
         this.player.visible = false;
-        this.showroomGroup.rotation.y = -0.15 + Math.sin(this.totalTime * 0.52) * 0.55;
+        this.showroomGroup.rotation.y = this.selecting
+          ? -0.12 + Math.sin(this.totalTime * 0.6) * 0.1
+          : -0.15 + Math.sin(this.totalTime * 0.52) * 0.55;
         animateDriver(this.showroomDriver, this.totalTime, {
           mode: 'showcase',
           speaking: this.totalTime < this.playerSpeakingUntil,
           wind: char.id === 'borta' ? 0.65 : 0.25,
         });
-        if (isMenu) this.previews?.render(this.totalTime);
+        if (this.selecting) {
+          const speaking = this.totalTime < this.playerSpeakingUntil;
+          this.previews.render(this.totalTime, speaking ? char.id : null);
+          this.selectTalkTimer -= rawDt;
+          if (this.selectTalkTimer <= 0) this.talkOnSelect();
+          this.frameSelection();
+        }
       } else {
         this.showroomPad.visible = false;
         this.showroomGroup.visible = false;
@@ -1402,6 +1493,8 @@ export class Game {
           wind: char.id === 'borta' ? 0.55 : 0.2,
         });
       }
+
+      if (this.selecting) return this.renderFrame(timestamp);
 
       const targetCamX = showShowroom ? 0.85 : 0;
       const targetCamY = showShowroom ? 2.85 : 4.9;
@@ -1423,6 +1516,18 @@ export class Game {
       }
     }
     this.renderFrame(timestamp);
+  }
+
+  /** Low, slightly tilted hero shot that keeps the character in the free right-hand part of the screen. */
+  frameSelection(): void {
+    const camera = this.world.camera;
+    const distance = 5.9;
+    const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * distance;
+    const shift = window.innerWidth > 820 ? halfWidth * 0.3 : 0;
+    const x = this.showroomGroup.position.x + 0.45 - shift + Math.sin(this.totalTime * 0.5) * 0.06;
+    camera.position.set(x, 1.2, this.showroomGroup.position.z + 1 + distance);
+    camera.lookAt(x, 0.55, this.showroomGroup.position.z + 1);
+    camera.rotateZ(0.05);
   }
 
   livesSpent(): boolean {

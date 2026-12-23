@@ -13,6 +13,10 @@ export type Character = {
   accent: string;
   colorHex: number;
   bodyLabel: string;
+  stageColor: string; // Backdrop of the selection screen
+  power: string;
+  selectLines: string[];
+  startLine: string;
   ambientLines: string[];
 };
 
@@ -30,6 +34,14 @@ export const CHARACTERS: Character[] = [
     accent: '#ff6b2c',
     colorHex: 0xff641f,
     bodyLabel: 'Normal • Kısa siyah saç',
+    stageColor: '#ff4a12',
+    power: 'Tek tekerde 1,5 kat hız',
+    selectLines: [
+      'Tek teker mi? Hep tek teker!',
+      'Beni seç, videoda sen de çıkarsın.',
+      'Abone olmadan binmek yok!',
+    ],
+    startLine: 'Kayıt başladı, gidiyoruz!',
     ambientLines: [
       'Tek tekerde şehir bir başka!',
       'Kameram kayıtta, devam!',
@@ -50,6 +62,14 @@ export const CHARACTERS: Character[] = [
     accent: '#c48cb3',
     colorHex: 0x8a9299,
     bodyLabel: 'Kadın • Uzun koyu kahve saç',
+    stageColor: '#e23d94',
+    power: 'Trafiğin yarısına yakını kaçar',
+    selectLines: [
+      'Acele yok, önce camı aralayalım.',
+      'Ben gelince yol açılıyor. Tesadüf mü?',
+      'Direksiyon bende, rahat ol.',
+    ],
+    startLine: 'Hadi, şehir bizi bekliyor.',
     ambientLines: [
       'Camı biraz aralayalım.',
       'Bu gece müzik de harika.',
@@ -70,6 +90,14 @@ export const CHARACTERS: Character[] = [
     accent: '#4a90e2',
     colorHex: 0x0f2d52,
     bodyLabel: 'Kaslı • Dalgalı siyah saç',
+    stageColor: '#1f66ff',
+    power: 'Driftte yandan vurduğunu uçurur',
+    selectLines: [
+      'Önce ısınma, sonra drift.',
+      'Polo küçük, kaslar büyük.',
+      'Bir set daha, sonra çıkarız.',
+    ],
+    startLine: 'Kemerini bağla kardeşim!',
     ambientLines: [
       'Cam tavan açık, keyif tam!',
       'O şeride öyle girilmez kardeşim!',
@@ -90,6 +118,14 @@ export const CHARACTERS: Character[] = [
     accent: '#8dc66c',
     colorHex: 0x7b848a,
     bodyLabel: 'İnce yapılı • Kısa siyah saç',
+    stageColor: '#43a81f',
+    power: 'Tanka dönüşür, araçları ezer',
+    selectLines: [
+      'Askerlik mi? Tankımla gelirim!',
+      'Para bende, benzin senden.',
+      'Fiesta deyip geçme, içinde tank var.',
+    ],
+    startLine: 'Bas gaza, askerler geliyor!',
     ambientLines: [
       'Hazır ol, tank modu yakın!',
       'Bu akşam bereketli geçecek.',

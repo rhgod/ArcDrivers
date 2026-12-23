@@ -1,97 +1,60 @@
 import * as THREE from 'three';
-import { createCharacterVehicle } from '../models/ProceduralVehicles.ts';
 import { createDriver, animateDriver } from '../models/DriverModels.ts';
 import { CHARACTERS } from './Characters.ts';
-import type { Character } from './Characters.ts';
+import type { CharacterId } from './Characters.ts';
 
 type PreviewEntry = {
-  char: Character;
-  canvas: HTMLCanvasElement;
+  id: CharacterId;
   ctx: CanvasRenderingContext2D;
   scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  turntable: THREE.Group;
-  vehicle: THREE.Group;
-  standingDriver: THREE.Group;
+  driver: THREE.Group;
+  headHeight: number;
   phase: number;
 };
 
-/**
- * Lightweight live rotating 3D previews for all 4 character cards:
- * Shows each character STANDING beside their vehicle holding their signature special item!
- */
+/** Live face close-ups for the roster strips on the character selection screen. */
 export class CharacterPreviews {
-  width: number;
-  height: number;
-  entries: PreviewEntry[];
-  active: boolean;
-  lastRenderAt: number;
-  renderer: THREE.WebGLRenderer | null;
+  width = 300;
+  height = 110;
+  entries: PreviewEntry[] = [];
+  active = false;
+  lastRenderAt = 0;
+  renderer: THREE.WebGLRenderer | null = null;
+  camera: THREE.PerspectiveCamera;
 
   constructor() {
-    this.width = 240;
-    this.height = 144;
-    this.entries = [];
-    this.active = true;
-    this.lastRenderAt = 0;
-    this.renderer = null;
+    this.camera = new THREE.PerspectiveCamera(20, this.width / this.height, 0.1, 10);
+    this.camera.position.set(0, 0, 1.25);
     this.init();
   }
 
-  init() {
+  init(): void {
     try {
       this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'default' });
-      this.renderer.setSize(this.width, this.height, false);
-      this.renderer.setPixelRatio(1);
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     } catch {
-      this.renderer = null;
       return;
     }
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(this.width, this.height, false);
 
-    CHARACTERS.forEach((char, idx) => {
+    CHARACTERS.forEach((char, index) => {
       const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-preview="${char.id}"]`);
-      if (!canvas) return;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx) return;
       canvas.width = this.width;
       canvas.height = this.height;
-      const ctx = canvas.getContext('2d')!;
 
       const scene = new THREE.Scene();
-      scene.add(new THREE.HemisphereLight(0xf0f6ff, 0x2c3642, 1.55));
-      const key = new THREE.DirectionalLight(0xfff2dc, 1.65);
-      key.position.set(3.5, 5.5, 5);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f4a, 1.7));
+      const key = new THREE.DirectionalLight(0xfff2dc, 2.1);
+      key.position.set(3, 3, 4);
       scene.add(key);
-      const rim = new THREE.DirectionalLight(new THREE.Color(char.accent), 1.15);
-      rim.position.set(-4, 2.5, -3);
-      scene.add(rim);
 
-      const turntable = new THREE.Group();
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(2.55, 0.04, 6, 28),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(char.accent) }),
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.02;
-      turntable.add(ring);
-
-      // Vehicle WITHOUT seated driver (no duplicate!)
-      const vehicle = createCharacterVehicle(char.id, { withDriver: false });
-      vehicle.position.set(char.id === 'alper' ? -0.55 : -0.45, 0, -0.05);
-      turntable.add(vehicle);
-
-      // Driver STANDING beside vehicle holding their signature special item!
-      const standingDriver = createDriver(char.id, { pose: 'standing' });
-      standingDriver.position.set(char.id === 'alper' ? 0.92 : 1.38, 0, 0.55);
-      standingDriver.rotation.y = -0.22;
-      turntable.add(standingDriver);
-
-      scene.add(turntable);
-
-      const camera = new THREE.PerspectiveCamera(35, this.width / this.height, 0.2, 30);
-      camera.position.set(0.25, 2.1, char.id === 'alper' ? 5.15 : 6.05);
-      camera.lookAt(0.18, 0.92, 0.15);
-
-      this.entries.push({ char, canvas, ctx, scene, camera, turntable, vehicle, standingDriver, phase: idx * 0.85 });
+      const driver = createDriver(char.id, { pose: 'standing' });
+      scene.add(driver);
+      const head = driver.userData.headPivot as THREE.Group;
+      const headHeight = head.getWorldPosition(new THREE.Vector3()).y + 0.19;
+      this.entries.push({ id: char.id, ctx, scene, driver, headHeight, phase: index * 0.85 });
     });
   }
 
@@ -99,24 +62,22 @@ export class CharacterPreviews {
     this.active = active;
   }
 
-  render(timeSec: number): void {
-    if (!this.active || !this.renderer || !this.entries.length) return;
+  render(timeSec: number, speakingId: CharacterId | null = null): void {
+    if (!this.active || !this.renderer) return;
     if (timeSec - this.lastRenderAt < 0.042) return;
     this.lastRenderAt = timeSec;
 
-    for (const entry of this.entries) {
-      entry.turntable.rotation.y = -0.18 + Math.sin(timeSec * 0.65 + entry.phase) * 0.55;
-      animateDriver(entry.standingDriver, timeSec + entry.phase, {
+    for (const { id, ctx, scene, driver, headHeight, phase } of this.entries) {
+      driver.rotation.y = 0.3 + Math.sin(timeSec * 0.7 + phase) * 0.18;
+      animateDriver(driver, timeSec + phase, {
         mode: 'showcase',
-        wind: entry.char.id === 'borta' ? 0.65 : 0.25,
+        speaking: id === speakingId,
+        wind: id === 'borta' ? 0.65 : 0.25,
       });
-      this.renderer.render(entry.scene, entry.camera);
-      entry.ctx.clearRect(0, 0, this.width, this.height);
-      entry.ctx.drawImage(this.renderer.domElement, 0, 0, this.width, this.height);
+      this.camera.position.y = headHeight;
+      this.renderer.render(scene, this.camera);
+      ctx.clearRect(0, 0, this.width, this.height);
+      ctx.drawImage(this.renderer.domElement, 0, 0);
     }
-  }
-
-  dispose() {
-    this.renderer?.dispose();
   }
 }

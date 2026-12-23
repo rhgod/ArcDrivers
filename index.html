@@ -91,10 +91,19 @@
       </section>
 
       <section id="start-screen" class="screen start-screen hidden" aria-label="Karakter ve araç seçimi">
-        <div id="character-grid" class="character-grid"></div>
-        <div class="start-actions">
-          <button id="start-button" class="primary-button"><span>SÜRÜŞE BAŞLA</span><b>→</b></button>
+        <div id="select-wipe" class="select-wipe" aria-hidden="true"></div>
+        <h2 class="select-title"><span>SÜRÜCÜNÜ</span> <span>SEÇ!</span></h2>
+        <div id="character-grid" class="roster"></div>
+        <div class="select-profile">
+          <div id="select-name" class="cutout-name"></div>
+          <dl class="select-facts">
+            <div><dt>ARAÇ</dt><dd id="select-vehicle"></dd></div>
+            <div><dt>EŞYA</dt><dd id="select-item"></dd></div>
+            <div><dt>GÜÇ</dt><dd id="select-power"></dd></div>
+          </dl>
+          <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
         </div>
+        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> BAŞLA</p>
       </section>
 
       <section id="game-over-screen" class="screen game-over-screen hidden">
