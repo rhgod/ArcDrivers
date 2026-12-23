@@ -1,5 +1,22 @@
 /** Shared metadata for the 4 playable characters. */
-export const CHARACTERS = [
+export type CharacterId = 'alper' | 'borta' | 'burak' | 'umut';
+export type Character = {
+  id: CharacterId;
+  name: string;
+  displayName: string;
+  vehicleName: string;
+  vehicleType: string;
+  item: string;
+  itemKey: string;
+  line: string;
+  voice: string;
+  accent: string;
+  colorHex: number;
+  bodyLabel: string;
+  ambientLines: string[];
+};
+
+export const CHARACTERS: Character[] = [
   {
     id: 'alper',
     name: 'ALPER',
@@ -82,6 +99,6 @@ export const CHARACTERS = [
   },
 ];
 
-export function getCharacter(id) {
+export function getCharacter(id: CharacterId): Character {
   return CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];
 }

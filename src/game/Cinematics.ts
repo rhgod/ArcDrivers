@@ -1,84 +1,118 @@
 import * as THREE from 'three';
-import { animateDriver, animatePoliceOfficer } from '../models/DriverModels.js';
+import { animateDriver, animatePoliceOfficer } from '../models/DriverModels.ts';
+import type { Character } from './Characters.ts';
+import type { World } from './World.ts';
+import type { AudioManager } from '../audio/AudioManager.ts';
 
 const CINEMATIC_DURATION = 2.1;
 const POLICE_FINE_DURATION = 5;
+
+type PowerUpEvent = {
+  type?: undefined;
+  profile: Character;
+  target: THREE.Group;
+  elapsed: number;
+  resolve?: () => void;
+};
+type PoliceFineEvent = {
+  type: 'police-fine';
+  target: THREE.Group;
+  policeCar: THREE.Group;
+  officer: THREE.Group;
+  character: THREE.Group;
+  elapsed: number;
+  resolve?: () => void;
+};
+type CinematicEvent = PowerUpEvent | PoliceFineEvent;
+type CinematicOptions = {
+  onSpeech?: (
+    actor: THREE.Group,
+    name: string,
+    line: string,
+    duration: number,
+    options: {
+      role: 'character';
+      variant: 'normal';
+      accent: string;
+      voice: string;
+      nearby: true;
+    },
+  ) => void;
+};
 
 /**
  * Power-up and endgame police citation cinematics.
  */
 export class Cinematics {
-  constructor(world, audio, { onSpeech } = {}) {
+  world: World;
+  audio: AudioManager;
+  onSpeech?: CinematicOptions['onSpeech'];
+  active: CinematicEvent | null;
+  bars: HTMLElement;
+  lookTarget: THREE.Vector3;
+  tempCamPos: THREE.Vector3;
+
+  constructor(world: World, audio: AudioManager, { onSpeech }: CinematicOptions = {}) {
     this.world = world;
     this.audio = audio;
     this.onSpeech = onSpeech;
     this.active = null;
-    this.bars = document.querySelector('#cinema-bars');
-    this.caption = document.querySelector('#cinema-caption');
-    this.captionName = this.caption.querySelector('.caption-name');
-    this.captionLine = this.caption.querySelector('.caption-line');
+    this.bars = document.querySelector<HTMLElement>('#cinema-bars')!;
     this.lookTarget = new THREE.Vector3();
     this.tempCamPos = new THREE.Vector3();
   }
 
-  start(profile, targetObject) {
+  start(profile: Character, targetObject: THREE.Group): boolean {
     if (!targetObject || !profile) return false;
     this.active = {
       profile,
       target: targetObject,
       elapsed: 0,
-      captionChars: Array.from(`“${profile.line}”`),
     };
 
     this.bars.classList.add('active');
-    this.captionName.textContent = `${profile.name} • ${profile.item.toLocaleUpperCase('tr-TR')}`;
-    this.caption.style.setProperty('--cinema-accent', profile.accent);
-    this.captionLine.textContent = '';
-    this.caption.classList.add('active');
 
     this.onSpeech?.(targetObject, profile.name, profile.line, 3200, {
-      role: 'cinematic',
-      variant: 'cinematic',
+      role: 'character',
+      variant: 'normal',
       accent: profile.accent,
       voice: profile.voice,
+      nearby: true,
     });
     return true;
   }
 
-  startPoliceFine(target, policeCar, officer, character) {
+  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group): Promise<void> {
     this.finish();
-    this.active = {
+    const event: PoliceFineEvent = {
       type: 'police-fine',
       target,
       policeCar,
       officer,
       character,
       elapsed: 0,
-      captionChars: Array.from('“Polis cezanı yazıyor. Bu gece sürüş sona erdi.”'),
     };
+    this.active = event;
 
     this.bars.classList.add('active');
-    this.captionName.textContent = 'POLİS • CEZA TUTANAĞI';
-    this.caption.style.setProperty('--cinema-accent', '#ef5264');
-    this.captionLine.textContent = '';
-    this.caption.classList.add('active');
     this.onSpeech?.(officer, 'POLİS', 'Bu gece cezan kesildi!', POLICE_FINE_DURATION, {
-      role: 'cinematic',
-      variant: 'cinematic',
+      role: 'character',
+      variant: 'normal',
       accent: '#ef5264',
       voice: 'male',
+      nearby: true,
     });
 
     return new Promise((resolve) => {
-      this.active.resolve = resolve;
+      event.resolve = resolve;
     });
   }
 
-  setTarget(targetObject) {
+  setTarget(targetObject: THREE.Group): void {
     if (this.active && targetObject) this.active.target = targetObject;
   }
 
-  update(dt) {
+  update(dt: number): void {
     const event = this.active;
     if (!event || !event.target) return;
 
@@ -88,7 +122,6 @@ export class Cinematics {
     }
 
     event.elapsed += dt;
-    this.updateCaption(event);
     const t = event.elapsed;
     const progress = THREE.MathUtils.clamp(t / CINEMATIC_DURATION, 0, 1);
     const { profile, target } = event;
@@ -141,7 +174,7 @@ export class Cinematics {
     if (t >= CINEMATIC_DURATION) this.finish();
   }
 
-  updatePoliceFine(event, dt) {
+  updatePoliceFine(event: PoliceFineEvent, dt: number): void {
     event.elapsed += dt;
     const { target, officer, character } = event;
     const midpointX = (target.position.x + officer.position.x + character.position.x) / 3;
@@ -158,21 +191,14 @@ export class Cinematics {
     animateDriver(target.userData.driver, event.elapsed, { mode: 'sad' });
     animateDriver(character, event.elapsed, { mode: 'sad' });
     animatePoliceOfficer(officer, event.elapsed);
-    this.updateCaption(event);
     if (event.elapsed >= POLICE_FINE_DURATION) this.finish();
   }
 
-  updateCaption(event) {
-    const visible = Math.min(event.captionChars.length, Math.max(0, Math.floor((event.elapsed - 0.24) / 0.032)));
-    this.captionLine.textContent = event.captionChars.slice(0, visible).join('');
-  }
-
-  finish() {
+  finish(): void {
     if (!this.active) return;
     const event = this.active;
     this.active = null;
     this.bars.classList.remove('active');
-    this.caption.classList.remove('active');
     this.world.camera.fov = 57;
     this.world.camera.rotation.z = 0;
     this.world.camera.updateProjectionMatrix();

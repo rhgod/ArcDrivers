@@ -3,7 +3,7 @@ import * as THREE from 'three';
 function puffTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 32;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   const gradient = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
   gradient.addColorStop(0, 'rgba(255,255,255,.82)');
   gradient.addColorStop(0.45, 'rgba(235,241,246,.42)');
@@ -18,18 +18,33 @@ const CONFETTI_GEOM = new THREE.PlaneGeometry(0.18, 0.1);
 const CONFETTI_COLORS = [0xff4b6e, 0xffd34d, 0x56d8ff, 0x7ef29d, 0xff8a3d, 0xf7f7f7];
 const MAX_ITEMS = 90;
 
+type ParticleBase = {
+  velocity: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  gravity: number;
+};
+type Particle = (ParticleBase & { kind: 'spark'; mesh: THREE.Mesh; startScale: number })
+  | (ParticleBase & { kind: 'confetti'; mesh: THREE.Mesh; spinX: number; spinY: number })
+  | (ParticleBase & { kind: 'smoke'; mesh: THREE.Sprite; startScale: number });
+
 /**
  * Zero-PointLight, shared-geometry particle system for stutter-free 60+ FPS gameplay.
  */
 export class Effects {
-  constructor(scene) {
+  scene: THREE.Scene;
+  items: Particle[];
+  smokeTexture: THREE.CanvasTexture;
+  matCache: Map<string, THREE.MeshBasicMaterial>;
+
+  constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.items = [];
     this.smokeTexture = puffTexture();
     this.matCache = new Map();
   }
 
-  getBasicMat(color, doubleSide = false) {
+  getBasicMat(color: THREE.ColorRepresentation, doubleSide = false): THREE.MeshBasicMaterial {
     const key = `${color}-${doubleSide ? 1 : 0}`;
     let m = this.matCache.get(key);
     if (!m) {
@@ -45,12 +60,21 @@ export class Effects {
   enforceCap() {
     while (this.items.length >= MAX_ITEMS) {
       const oldest = this.items.shift();
+      if (!oldest) return;
       this.scene.remove(oldest.mesh);
       if (oldest.kind === 'smoke') oldest.mesh.material.dispose();
     }
   }
 
-  burst({ position, count = 12, color = 0xffc36a, speed = 5, size = 0.14, life = 0.65, gravity = 3 }) {
+  burst({ position, count = 12, color = 0xffc36a, speed = 5, size = 0.14, life = 0.65, gravity = 3 }: {
+    position: THREE.Vector3;
+    count?: number;
+    color?: THREE.ColorRepresentation;
+    speed?: number;
+    size?: number;
+    life?: number;
+    gravity?: number;
+  }): void {
     const actual = Math.min(count, 22);
     const mat = this.getBasicMat(color);
     for (let i = 0; i < actual; i++) {
@@ -69,7 +93,7 @@ export class Effects {
     }
   }
 
-  confetti(position, count = 20) {
+  confetti(position: THREE.Vector3, count = 20): void {
     const actual = Math.min(count, 24);
     for (let i = 0; i < actual; i++) {
       this.enforceCap();
@@ -95,7 +119,13 @@ export class Effects {
     }
   }
 
-  smoke(position, { count = 2, color = 0xeef3f7, size = 1.25, life = 1.25, velocity = 1.15 } = {}) {
+  smoke(position: THREE.Vector3, { count = 2, color = 0xeef3f7, size = 1.25, life = 1.25, velocity = 1.15 }: {
+    count?: number;
+    color?: THREE.ColorRepresentation;
+    size?: number;
+    life?: number;
+    velocity?: number;
+  } = {}): void {
     const actual = Math.min(count, 4);
     for (let i = 0; i < actual; i++) {
       this.enforceCap();
@@ -129,7 +159,7 @@ export class Effects {
     }
   }
 
-  update(dt) {
+  update(dt: number): void {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const item = this.items[i];
       item.life -= dt;

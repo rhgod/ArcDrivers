@@ -1,4 +1,6 @@
-import { createTrafficVehicle } from '../models/ProceduralVehicles.js';
+import { createTrafficVehicle } from '../models/ProceduralVehicles.ts';
+import * as THREE from 'three';
+import type { CharacterId } from './Characters.ts';
 
 const LANES = [-4.15, 0, 4.15];
 const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
@@ -19,8 +21,55 @@ const FEMALE_LINES = [
 const KNOCKED_LINES = ['Yoldan çıktık!', 'Nasıl drift bu?!', 'O hareket öyle yapılmaz!'];
 const CRUSHED_LINES = ['Ezildim!', 'Tank geçti üstümden!', 'Arabam dümdüz oldu!'];
 
+type TrafficOptions = {
+  onCollision?: (vehicle: THREE.Group, gender: string) => void;
+  onNearMiss?: (position: THREE.Vector3) => void;
+  onBubble?: (
+    vehicle: THREE.Group,
+    name: string,
+    line: string,
+    duration: number,
+    voice: string | null,
+    variant: 'normal' | 'reaction',
+  ) => void;
+  onPassed?: () => void;
+  onSmash?: (position: THREE.Vector3) => void;
+  onCrush?: (position: THREE.Vector3) => void;
+};
+
+type TrafficEntry = {
+  vehicle: THREE.Group;
+  lane: number;
+  gender: 'female' | 'male';
+  speed: number;
+  near: boolean;
+  chatted: boolean;
+  passed: boolean;
+  fleeing: boolean;
+  fleeDir: number;
+  knocked: boolean;
+  knockVx: number;
+  knockSpin: number;
+  crushed: boolean;
+  crushT: number;
+  chatter: boolean;
+  line: string;
+};
+
 export class Traffic {
-  constructor(scene, { onCollision, onNearMiss, onBubble, onPassed, onSmash, onCrush } = {}) {
+  scene: THREE.Scene;
+  onCollision?: TrafficOptions['onCollision'];
+  onNearMiss?: TrafficOptions['onNearMiss'];
+  onBubble?: TrafficOptions['onBubble'];
+  onPassed?: TrafficOptions['onPassed'];
+  onSmash?: TrafficOptions['onSmash'];
+  onCrush?: TrafficOptions['onCrush'];
+  vehicles: TrafficEntry[];
+  spawnTimer: number;
+  lastPanicVoiceAt: number;
+  lastTrafficVoiceAt: number;
+
+  constructor(scene: THREE.Scene, { onCollision, onNearMiss, onBubble, onPassed, onSmash, onCrush }: TrafficOptions = {}) {
     this.scene = scene;
     this.onCollision = onCollision;
     this.onNearMiss = onNearMiss;
@@ -34,9 +83,14 @@ export class Traffic {
     this.lastTrafficVoiceAt = -Infinity;
   }
 
-  spawn({ lane, z = -115, kind = null, chatter = true } = {}) {
+  spawn({ lane, z = -115, kind = null, chatter = true }: {
+    lane?: number;
+    z?: number;
+    kind?: string | null;
+    chatter?: boolean;
+  } = {}): TrafficEntry {
     const chosenKind = kind ?? TRAFFIC_KINDS[Math.floor(Math.random() * TRAFFIC_KINDS.length)];
-    const gender = Math.random() > 0.5 ? 'female' : 'male';
+    const gender: TrafficEntry['gender'] = Math.random() > 0.5 ? 'female' : 'male';
     const pool = gender === 'female' ? FEMALE_LINES : MALE_LINES;
     const vehicle = createTrafficVehicle(chosenKind, gender);
     vehicle.position.set(LANES[lane ?? Math.floor(Math.random() * 3)], 0, z);
@@ -64,7 +118,7 @@ export class Traffic {
     return entry;
   }
 
-  update(dt, worldSpeed, playerX, playerZ, score, powerUp = null, invulnerable = false) {
+  update(dt: number, worldSpeed: number, playerX: number, playerZ: number, score: number, powerUp: CharacterId | null = null, invulnerable = false): void {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.vehicles.length < 9) {
       this.spawnTimer = Math.max(0.42, 1.38 - score / 5500) + Math.random() * 0.25;
@@ -222,8 +276,8 @@ export class Traffic {
     }
   }
 
-  getFarBlockedLanes() {
-    const blocked = new Set();
+  getFarBlockedLanes(): Set<number> {
+    const blocked = new Set<number>();
     for (const item of this.vehicles) {
       if (item.vehicle.position.z < -62) blocked.add(item.lane);
     }

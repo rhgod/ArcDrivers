@@ -1,13 +1,33 @@
 import * as THREE from 'three';
-import { createCharacterVehicle } from '../models/ProceduralVehicles.js';
-import { createDriver, animateDriver } from '../models/DriverModels.js';
-import { CHARACTERS } from './Characters.js';
+import { createCharacterVehicle } from '../models/ProceduralVehicles.ts';
+import { createDriver, animateDriver } from '../models/DriverModels.ts';
+import { CHARACTERS } from './Characters.ts';
+import type { Character } from './Characters.ts';
+
+type PreviewEntry = {
+  char: Character;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  turntable: THREE.Group;
+  vehicle: THREE.Group;
+  standingDriver: THREE.Group;
+  phase: number;
+};
 
 /**
  * Lightweight live rotating 3D previews for all 4 character cards:
  * Shows each character STANDING beside their vehicle holding their signature special item!
  */
 export class CharacterPreviews {
+  width: number;
+  height: number;
+  entries: PreviewEntry[];
+  active: boolean;
+  lastRenderAt: number;
+  renderer: THREE.WebGLRenderer | null;
+
   constructor() {
     this.width = 240;
     this.height = 144;
@@ -30,11 +50,11 @@ export class CharacterPreviews {
     }
 
     CHARACTERS.forEach((char, idx) => {
-      const canvas = document.querySelector(`canvas[data-preview="${char.id}"]`);
+      const canvas = document.querySelector<HTMLCanvasElement>(`canvas[data-preview="${char.id}"]`);
       if (!canvas) return;
       canvas.width = this.width;
       canvas.height = this.height;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d')!;
 
       const scene = new THREE.Scene();
       scene.add(new THREE.HemisphereLight(0xf0f6ff, 0x2c3642, 1.55));
@@ -75,11 +95,11 @@ export class CharacterPreviews {
     });
   }
 
-  setActive(active) {
+  setActive(active: boolean): void {
     this.active = active;
   }
 
-  render(timeSec) {
+  render(timeSec: number): void {
     if (!this.active || !this.renderer || !this.entries.length) return;
     if (timeSec - this.lastRenderAt < 0.042) return;
     this.lastRenderAt = timeSec;

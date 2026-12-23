@@ -1,21 +1,27 @@
 import * as THREE from 'three';
-import { World } from './World.js';
-import { Traffic } from './Traffic.js';
-import { Obstacles } from './Obstacles.js';
-import { Effects } from './Effects.js';
-import { Cinematics } from './Cinematics.js';
-import { SpeechBubbles } from './SpeechBubbles.js';
-import { CharacterPreviews } from './CharacterPreviews.js';
-import { AudioManager } from '../audio/AudioManager.js';
-import { LeaderboardService } from './LeaderboardService.js';
-import { createCharacterVehicle, createTank, createPoliceCar } from '../models/ProceduralVehicles.js';
-import { createDriver, animateDriver, createPoliceOfficer } from '../models/DriverModels.js';
-import { CHARACTERS, getCharacter } from './Characters.js';
+import { World } from './World.ts';
+import { Traffic } from './Traffic.ts';
+import { Obstacles } from './Obstacles.ts';
+import { Effects } from './Effects.ts';
+import { Cinematics } from './Cinematics.ts';
+import { SpeechBubbles } from './SpeechBubbles.ts';
+import { CharacterPreviews } from './CharacterPreviews.ts';
+import { AudioManager } from '../audio/AudioManager.ts';
+import { LeaderboardService } from './LeaderboardService.ts';
+import { createCharacterVehicle, createTank, createPoliceCar } from '../models/ProceduralVehicles.ts';
+import { createDriver, animateDriver, createPoliceOfficer } from '../models/DriverModels.ts';
+import { CHARACTERS, getCharacter } from './Characters.ts';
+import type { Character, CharacterId } from './Characters.ts';
 
 const LANE_X = [-4.15, 0, 4.15];
 const PLAYER_Z = 2.0; // Moved further forward so the ENTIRE vehicle & driver are clearly visible!
 const CHAR_STORAGE_KEY = 'arcdrivers.character.v1';
 const PLAYER_NAME_STORAGE_KEY = 'arcdrivers.playerName.v1';
+const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
+const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
+type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
+type GameState = 'ready' | 'playing' | 'ending' | 'over';
+type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
 const POLICE_CHASE_DURATION = 10;
 const MAX_HITS = 3; // 2 survivable crashes (1: angry shout, 2: police chase), 3: game over
@@ -27,20 +33,26 @@ const ANGRY_LINES = [
   'Kaza yaptık ya!',
   'Sigortayı arıyorum!',
 ];
-const formatScore = (score) => String(Math.floor(score)).padStart(6, '0');
+const formatScore = (score: number): string => String(Math.floor(score)).padStart(6, '0');
 
 const TRAIL_GEOM = new THREE.PlaneGeometry(0.16, 1.15);
 TRAIL_GEOM.rotateX(-Math.PI / 2);
 const TRAIL_MAT = new THREE.MeshBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.62, depthWrite: false });
 
-const POWERUP_LABELS = {
+const POWERUP_LABELS: Record<CharacterId, string> = {
   alper: 'TURBO TEK TEKER',
   borta: 'HERKES KAÇIYOR!',
   burak: 'DRİFT ÇARPMA',
   umut: 'TANK MODU — EZ GEÇ!',
 };
 
-function createPickupMesh(char) {
+function getElement<T extends HTMLElement = HTMLElement>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`Required UI element not found: ${selector}`);
+  return element;
+}
+
+function createPickupMesh(char: Character): THREE.Group {
   const g = new THREE.Group();
   const glowColor = new THREE.Color(char.accent);
   const ring = new THREE.Mesh(
@@ -97,13 +109,83 @@ function createPickupMesh(char) {
 }
 
 export class Game {
+  canvas: HTMLCanvasElement;
+  world: World;
+  effects: Effects;
+  audio: AudioManager;
+  audioVolumes: Record<AudioCategory, number>;
+  leaderboard: LeaderboardService;
+  bubbles: SpeechBubbles;
+  selectedCharacterId: CharacterId;
+  playerName: string;
+  player: THREE.Group | null;
+  isTankForm: boolean;
+  showroomPad: THREE.Group;
+  showroomGroup: THREE.Group;
+  showroomVehicle: THREE.Group | null;
+  showroomDriver: THREE.Group | null;
+  lane: number;
+  targetLane: number;
+  score: number;
+  elapsed: number;
+  totalTime: number;
+  speed: number;
+  state: GameState;
+  lastFrame: number;
+  lastNearMissAt: number;
+  speechTimer: number;
+  playerSpeakingUntil: number;
+  hits: number;
+  invulnTimer: number;
+  shakeAmount: number;
+  policeCar: THREE.Group | null;
+  policeOfficer: THREE.Group | null;
+  cinematicDriver: THREE.Group | null;
+  endSmokeTimer: number;
+  policeFlashTimer: number;
+  policeFlashState: boolean;
+  policeShoutTimer: number;
+  policeTimer: number;
+  powerUp: PowerUpId | null;
+  pendingPowerUp: Character | null;
+  powerUpRemaining: number;
+  powerUpFxTimer: number;
+  trailTimer: number;
+  trails: { mesh: THREE.Mesh; life: number }[];
+  pickups: { mesh: THREE.Group; char: Character; lane: number }[];
+  pickupTimer: number;
+  traffic: Traffic;
+  obstacles: Obstacles;
+  cinematics: Cinematics;
+  scoreEl: HTMLElement;
+  speedEl: HTMLElement;
+  powerHudEl: HTMLElement;
+  powerNameEl: HTMLElement;
+  powerFillEl: HTMLElement;
+  livesHudEl: HTMLElement;
+  welcomeScreenEl: HTMLElement;
+  characterScreenEl: HTMLElement;
+  nicknameInputEl: HTMLInputElement;
+  nicknameErrorEl: HTMLElement;
+  controlsToastEl: HTMLElement;
+  controlsToastTimeout: ReturnType<typeof setTimeout> | null;
+  toastTimeout: ReturnType<typeof setTimeout> | null;
+  lastScoreText: string;
+  lastSpeedText: string;
+  previews: CharacterPreviews;
+
   constructor() {
-    this.canvas = document.querySelector('#game-canvas');
+    this.canvas = getElement<HTMLCanvasElement>('#game-canvas');
     this.world = new World(this.canvas);
     this.effects = new Effects(this.world.scene);
     this.audio = new AudioManager();
+    this.audioVolumes = this.loadAudioVolumes();
+    for (const category of Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioCategory[]) {
+      const volume = this.audioVolumes[category];
+      this.audio.setCategoryVolume(category, volume);
+    }
     this.leaderboard = new LeaderboardService();
-    this.bubbles = new SpeechBubbles(document.querySelector('#speech-layer'), this.world.camera, {
+    this.bubbles = new SpeechBubbles(getElement('#speech-layer'), this.world.camera, {
       speakAnimalese: (text, voice) => this.audio.speakAnimalese(text, voice),
     });
 
@@ -146,6 +228,7 @@ export class Game {
 
     // Active character-specific power-up state
     this.powerUp = null; // 'alper' | 'borta' | 'burak' | 'umut' | null
+    this.pendingPowerUp = null;
     this.powerUpRemaining = 0;
     this.powerUpFxTimer = 0;
     this.trailTimer = 0;
@@ -199,19 +282,19 @@ export class Game {
       onSpeech: (actor, name, line, duration, options) => this.bubbles.show(actor, name, line, duration, options),
     });
 
-    this.scoreEl = document.querySelector('#score');
-    this.speedEl = document.querySelector('#speed');
-    this.powerHudEl = document.querySelector('#powerup-hud');
-    this.powerNameEl = document.querySelector('#powerup-name');
-    this.powerFillEl = document.querySelector('#powerup-fill');
-    this.livesHudEl = document.querySelector('#lives-hud');
-    this.policeBadgeEl = document.querySelector('#police-badge');
-    this.welcomeScreenEl = document.querySelector('#welcome-screen');
-    this.characterScreenEl = document.querySelector('#start-screen');
-    this.nicknameInputEl = document.querySelector('#nickname-input');
-    this.nicknameErrorEl = document.querySelector('#nickname-error');
-    this.controlsToastEl = document.querySelector('#controls-toast');
+    this.scoreEl = getElement('#score');
+    this.speedEl = getElement('#speed');
+    this.powerHudEl = getElement('#powerup-hud');
+    this.powerNameEl = getElement('#powerup-name');
+    this.powerFillEl = getElement('#powerup-fill');
+    this.livesHudEl = getElement('#lives-hud');
+    this.welcomeScreenEl = getElement('#welcome-screen');
+    this.characterScreenEl = getElement('#start-screen');
+    this.nicknameInputEl = getElement<HTMLInputElement>('#nickname-input');
+    this.nicknameErrorEl = getElement('#nickname-error');
+    this.controlsToastEl = getElement('#controls-toast');
     this.controlsToastTimeout = null;
+    this.toastTimeout = null;
     if (this.nicknameInputEl) this.nicknameInputEl.value = this.playerName;
     this.lastScoreText = '';
     this.lastSpeedText = '';
@@ -226,26 +309,84 @@ export class Game {
     this.animate = this.animate.bind(this);
     requestAnimationFrame(this.animate);
 
-    const loading = document.querySelector('#loading-screen');
+    const loading = getElement('#loading-screen');
     requestAnimationFrame(() => loading.classList.add('done'));
   }
 
-  loadSavedCharacter() {
+  loadSavedCharacter(): CharacterId {
     try {
       const id = localStorage.getItem(CHAR_STORAGE_KEY);
-      if (id && CHARACTERS.some((c) => c.id === id)) return id;
+      const character = CHARACTERS.find((entry) => entry.id === id);
+      if (character) return character.id;
     } catch { /* ignore */ }
     return 'alper';
   }
 
-  loadSavedPlayerName() {
+  loadSavedPlayerName(): string {
     try {
       return (localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || '').trim().slice(0, 18);
     } catch { /* ignore */ }
     return '';
   }
 
-  createShowroomPad() {
+  loadAudioVolumes(): Record<AudioCategory, number> {
+    try {
+        const saved = JSON.parse(localStorage.getItem(AUDIO_SETTINGS_KEY) || '{}') as Partial<Record<AudioCategory, unknown>>;
+        const volumes: Record<AudioCategory, number> = { ...DEFAULT_AUDIO_VOLUMES };
+        for (const category of Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioCategory[]) {
+          const fallback = DEFAULT_AUDIO_VOLUMES[category];
+          const volume = saved[category];
+          volumes[category] = typeof volume === 'number' && Number.isFinite(volume)
+            ? Math.min(1, Math.max(0, volume))
+            : fallback;
+        }
+        return volumes;
+    } catch {
+      return { ...DEFAULT_AUDIO_VOLUMES };
+    }
+  }
+
+  saveAudioVolumes(): void {
+    try {
+      localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(this.audioVolumes));
+    } catch { /* ignore unavailable storage */ }
+  }
+
+  bindAudioSettings(): void {
+    const panel = getElement('#audio-settings');
+    const toggle = getElement('#audio-settings-toggle');
+    const setOpen = (open: boolean): void => {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+
+    toggle.addEventListener('click', () => setOpen(panel.hidden));
+    getElement('#audio-settings-close').addEventListener('click', () => setOpen(false));
+    document.addEventListener('pointerdown', (event) => {
+      if (event.target instanceof Node && !panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !panel.hidden) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+
+    for (const category of Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioCategory[]) {
+      const slider = getElement<HTMLInputElement>(`#${category}-volume`);
+      const output = getElement<HTMLOutputElement>(`#${category}-volume-value`);
+      slider.value = String(this.audioVolumes[category]);
+      output.value = `${Math.round(this.audioVolumes[category] * 100)}%`;
+      slider.addEventListener('input', () => {
+        const volume = this.audio.setCategoryVolume(category, Number(slider.value));
+        this.audioVolumes[category] = volume;
+        output.value = `${Math.round(volume * 100)}%`;
+      });
+      slider.addEventListener('change', () => this.saveAudioVolumes());
+    }
+  }
+
+  createShowroomPad(): THREE.Group {
     const group = new THREE.Group();
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(3.05, 3.25, 0.14, 24),
@@ -267,9 +408,8 @@ export class Game {
     return group;
   }
 
-  buildCharacterSelector() {
-    const container = document.querySelector('#character-grid');
-    if (!container) return;
+  buildCharacterSelector(): void {
+    const container = getElement('#character-grid');
     container.innerHTML = '';
     for (const char of CHARACTERS) {
       const card = document.createElement('button');
@@ -291,7 +431,7 @@ export class Game {
     }
   }
 
-  async selectCharacter(id, { playVoice = false } = {}) {
+  async selectCharacter(id: CharacterId, { playVoice = false }: { playVoice?: boolean } = {}): Promise<void> {
     const char = getCharacter(id);
     this.selectedCharacterId = char.id;
     try { localStorage.setItem(CHAR_STORAGE_KEY, char.id); } catch { /* ignore */ }
@@ -325,7 +465,7 @@ export class Game {
     if (this.showroomPad?.userData?.ring) {
       this.showroomPad.userData.ring.material.color.set(char.accent);
     }
-    document.querySelectorAll('.char-card').forEach((btn) => {
+    document.querySelectorAll<HTMLElement>('.char-card').forEach((btn) => {
       btn.classList.toggle('selected', btn.dataset.char === char.id);
     });
     if (playVoice) {
@@ -335,20 +475,22 @@ export class Game {
     }
   }
 
-  bindUI() {
-    document.querySelector('#nickname-form').addEventListener('submit', (event) => {
+  bindUI(): void {
+    getElement('#nickname-form').addEventListener('submit', (event) => {
       event.preventDefault();
       this.showCharacterSelection();
     });
-    document.querySelector('#start-button').addEventListener('click', () => this.start());
-    document.querySelector('#restart-button').addEventListener('click', () => this.start());
+    getElement('#start-button').addEventListener('click', () => this.start());
+    getElement('#restart-button').addEventListener('click', () => this.start());
     document.querySelector('#change-char-button')?.addEventListener('click', () => this.returnToMenu());
-    document.querySelector('#sound-toggle').addEventListener('click', () => {
+    getElement('#sound-toggle').addEventListener('click', () => {
       this.audio.setEnabled(!this.audio.enabled);
-      document.querySelector('#sound-icon').textContent = this.audio.enabled ? '♫' : '×';
+      getElement('#sound-icon').textContent = this.audio.enabled ? '♫' : '×';
+      getElement('#sound-toggle').setAttribute('aria-pressed', String(this.audio.enabled));
     });
-    document.querySelector('#left-control').addEventListener('click', () => this.changeLane(-1));
-    document.querySelector('#right-control').addEventListener('click', () => this.changeLane(1));
+    this.bindAudioSettings();
+    getElement('#left-control').addEventListener('click', () => this.changeLane(-1));
+    getElement('#right-control').addEventListener('click', () => this.changeLane(1));
     window.addEventListener('keydown', (event) => {
       if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
       if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.changeLane(-1);
@@ -359,7 +501,7 @@ export class Game {
         this.start();
       }
     });
-    let touchStart = null;
+    let touchStart: number | null = null;
     this.canvas.addEventListener('touchstart', (event) => { touchStart = event.changedTouches[0].clientX; }, { passive: true });
     this.canvas.addEventListener('touchend', (event) => {
       if (touchStart === null) return;
@@ -369,7 +511,7 @@ export class Game {
     }, { passive: true });
   }
 
-  showCharacterSelection() {
+  showCharacterSelection(): void {
     const name = this.nicknameInputEl.value.trim();
     if (!name) {
       this.nicknameInputEl.setAttribute('aria-invalid', 'true');
@@ -388,7 +530,7 @@ export class Game {
     this.previews?.setActive(true);
   }
 
-  returnToMenu() {
+  returnToMenu(): void {
     this.endPowerUp();
     this.clearPolice();
     this.clearPoliceOfficer();
@@ -404,15 +546,17 @@ export class Game {
     this.showroomGroup.visible = true;
     this.previews?.setActive(true);
     this.selectCharacter(this.selectedCharacterId, { playVoice: false });
-    document.querySelector('#game-over-screen').classList.add('hidden');
-    document.querySelector('#hud').classList.add('hidden');
+    getElement('#game-over-screen').classList.add('hidden');
+    getElement('#hud').classList.add('hidden');
     this.welcomeScreenEl.classList.add('hidden');
     this.characterScreenEl.classList.remove('hidden');
   }
 
-  async start() {
-    if (!this.player) return;
+  async start(): Promise<void> {
+    const player = this.player;
+    if (!player) return;
     await this.audio.start();
+    this.audio.startGameplayAudio();
     const char = getCharacter(this.selectedCharacterId);
     this.endPowerUp();
     this.clearPolice();
@@ -444,16 +588,16 @@ export class Game {
     // Ensure clean hero vehicle (not leftover tank) & matching engine voice
     if (this.isTankForm) this.swapPlayerVehicle(createCharacterVehicle(char.id), false);
     this.audio.setVehicleType(char.id === 'alper' ? 'bike' : 'car');
-    this.player.visible = true;
-    this.player.position.set(0, 0, PLAYER_Z);
-    this.player.rotation.set(0, Math.PI, 0);
+    player.visible = true;
+    player.position.set(0, 0, PLAYER_Z);
+    player.rotation.set(0, Math.PI, 0);
     this.world.camera.position.set(0, 4.9, 12.2);
     this.world.camera.lookAt(0, 0.9, -9);
 
     this.welcomeScreenEl.classList.add('hidden');
     this.characterScreenEl.classList.add('hidden');
-    document.querySelector('#game-over-screen').classList.add('hidden');
-    document.querySelector('#hud').classList.remove('hidden');
+    getElement('#game-over-screen').classList.add('hidden');
+    getElement('#hud').classList.remove('hidden');
     const driverHud = document.querySelector('#hud-driver');
     if (driverHud) driverHud.textContent = `${char.name} • ${char.vehicleName}`;
     this.updateBest();
@@ -461,10 +605,12 @@ export class Game {
     this.showControlsHint();
   }
 
-  swapPlayerVehicle(newVehicle, isTank) {
-    const pos = this.player.position.clone();
-    const rot = this.player.rotation.clone();
-    this.world.scene.remove(this.player);
+  swapPlayerVehicle(newVehicle: THREE.Group, isTank: boolean): void {
+    const player = this.player;
+    if (!player) return;
+    const pos = player.position.clone();
+    const rot = player.rotation.clone();
+    this.world.scene.remove(player);
     this.player = newVehicle;
     this.player.rotation.order = 'YXZ';
     this.player.position.copy(pos);
@@ -474,11 +620,24 @@ export class Game {
     this.cinematics.setTarget(this.player);
   }
 
-  activatePowerUp(char) {
+  activatePowerUp(char: Character): void {
+    const player = this.player;
+    if (!player) return;
+    this.pendingPowerUp = char;
+    this.playerSpeakingUntil = this.totalTime + 2.2;
+
+    if (!this.cinematics.start(char, player)) {
+      this.pendingPowerUp = null;
+      this.beginPowerUp(char);
+    }
+  }
+
+  beginPowerUp(char: Character): void {
+    const player = this.player;
+    if (!player) return;
     this.powerUp = char.id;
     this.powerUpRemaining = POWERUP_DURATION;
     this.powerUpFxTimer = 0;
-    this.playerSpeakingUntil = this.totalTime + 2.2;
 
     if (char.id === 'alper') {
       this.audio.wheelie();
@@ -487,7 +646,7 @@ export class Game {
     } else if (char.id === 'burak') {
       this.audio.drift();
     } else if (char.id === 'umut') {
-      const flashPos = this.player.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+      const flashPos = player.position.clone().add(new THREE.Vector3(0, 1.2, 0));
       this.effects.burst({ position: flashPos, count: 20, color: 0xffc64b, speed: 7, size: 0.16, life: 0.55, gravity: 1.5 });
       this.effects.confetti(flashPos, 22);
       this.audio.tankBlast();
@@ -504,11 +663,10 @@ export class Game {
       this.powerNameEl.textContent = `${char.name} • ${POWERUP_LABELS[char.id]}`;
       this.powerHudEl.classList.remove('hidden');
     }
-
-    this.cinematics.start(char, this.player);
   }
 
-  endPowerUp() {
+  endPowerUp(): void {
+    this.pendingPowerUp = null;
     if (!this.powerUp) {
       this.powerHudEl?.classList.add('hidden');
       return;
@@ -538,7 +696,7 @@ export class Game {
     }
   }
 
-  changeLane(direction) {
+  changeLane(direction: number): void {
     if (this.state !== 'playing') return;
     const next = THREE.MathUtils.clamp(this.targetLane + direction, 0, 2);
     if (next === this.targetLane) return;
@@ -546,7 +704,7 @@ export class Game {
     this.audio.laneChange(direction);
   }
 
-  spawnPickup() {
+  spawnPickup(): void {
     // STRICTLY ONLY spawn the currently selected character's signature item!
     const char = getCharacter(this.selectedCharacterId);
     const lane = Math.floor(Math.random() * 3);
@@ -556,20 +714,22 @@ export class Game {
     this.pickups.push({ mesh, char, lane });
   }
 
-  clearPickups() {
+  clearPickups(): void {
     for (const p of this.pickups) this.world.scene.remove(p.mesh);
     this.pickups.length = 0;
   }
 
-  clearTrails() {
+  clearTrails(): void {
     for (const tr of this.trails) this.world.scene.remove(tr.mesh);
     this.trails.length = 0;
   }
 
-  updatePickups(simDt, effectiveSpeed) {
+  updatePickups(simDt: number, effectiveSpeed: number): void {
+    const player = this.player;
+    if (!player) return;
     this.pickupTimer -= simDt;
     // Don't spawn another item while already powered up
-    if (this.pickupTimer <= 0 && this.pickups.length < 1 && !this.powerUp) {
+    if (this.pickupTimer <= 0 && this.pickups.length < 1 && !this.powerUp && !this.pendingPowerUp) {
       this.pickupTimer = 6.5 + Math.random() * 3.5;
       this.spawnPickup();
     }
@@ -578,8 +738,8 @@ export class Game {
       p.mesh.position.z += effectiveSpeed * 0.9 * simDt;
       p.mesh.userData.core.rotation.y += simDt * 2.8;
       p.mesh.position.y = 0.28 + Math.sin(this.totalTime * 4 + i) * 0.12;
-      const dz = Math.abs(p.mesh.position.z - this.player.position.z);
-      const dx = Math.abs(p.mesh.position.x - this.player.position.x);
+      const dz = Math.abs(p.mesh.position.z - player.position.z);
+      const dx = Math.abs(p.mesh.position.x - player.position.x);
       if (dz < 2.25 && dx < 1.9) {
         this.audio.pickup();
         this.score += 120;
@@ -604,7 +764,7 @@ export class Game {
     }
   }
 
-  nearMiss(position) {
+  nearMiss(position: THREE.Vector3): void {
     const now = this.elapsed;
     if (now - this.lastNearMissAt < 0.8) return;
     this.lastNearMissAt = now;
@@ -616,24 +776,24 @@ export class Game {
     this.effects.burst({ position: point, count: 8, color: 0x74dfff, speed: 2.8, size: 0.08, life: 0.4, gravity: 0.7 });
   }
 
-  showToast(message) {
-    const toast = document.querySelector('#toast');
+  showToast(message: string): void {
+    const toast = getElement('#toast');
     toast.textContent = message;
     toast.classList.add('show');
-    clearTimeout(this.toastTimeout);
+    if (this.toastTimeout !== null) clearTimeout(this.toastTimeout);
     this.toastTimeout = setTimeout(() => toast.classList.remove('show'), 1100);
   }
 
-  showControlsHint() {
+  showControlsHint(): void {
     this.controlsToastEl.classList.add('visible');
-    clearTimeout(this.controlsToastTimeout);
+    if (this.controlsToastTimeout !== null) clearTimeout(this.controlsToastTimeout);
     this.controlsToastTimeout = setTimeout(() => {
       this.controlsToastEl.classList.remove('visible');
       this.controlsToastTimeout = null;
     }, 3200);
   }
 
-  updateLivesHud() {
+  updateLivesHud(): void {
     if (!this.livesHudEl) return;
     const left = Math.max(0, MAX_HITS - this.hits);
     this.livesHudEl.innerHTML = Array.from({ length: MAX_HITS }, (_, i) => (
@@ -641,8 +801,8 @@ export class Game {
     )).join('');
   }
 
-  spawnPolice() {
-    if (this.policeCar) return;
+  spawnPolice(): void {
+    if (this.policeCar || !this.player) return;
     this.policeCar = createPoliceCar();
     this.policeTimer = POLICE_CHASE_DURATION;
     this.policeCar.rotation.order = 'YXZ';
@@ -650,7 +810,6 @@ export class Game {
     this.policeCar.position.set(this.player.position.x, 0, 14.2);
     this.world.scene.add(this.policeCar);
     this.audio.setPoliceSiren(true);
-    this.policeBadgeEl?.classList.remove('hidden');
     this.policeShoutTimer = 1.6;
     this.bubbles.show(this.policeCar, 'POLİS', 'Sağa çek! Dur!', 3200, {
       role: 'traffic',
@@ -659,23 +818,22 @@ export class Game {
     });
   }
 
-  clearPolice() {
+  clearPolice(): void {
     if (this.policeCar) {
       this.world.scene.remove(this.policeCar);
       this.policeCar = null;
     }
     this.policeTimer = 0;
     this.audio.setPoliceSiren(false);
-    this.policeBadgeEl?.classList.add('hidden');
   }
 
-  clearPoliceOfficer() {
+  clearPoliceOfficer(): void {
     if (!this.policeOfficer) return;
     this.world.scene.remove(this.policeOfficer);
     this.policeOfficer = null;
   }
 
-  clearCinematicDriver() {
+  clearCinematicDriver(): void {
     if (this.cinematicDriver) {
       this.world.scene.remove(this.cinematicDriver);
       this.cinematicDriver = null;
@@ -683,7 +841,7 @@ export class Game {
     if (this.player?.userData.driver) this.player.userData.driver.visible = true;
   }
 
-  handleObstacleHit(pos, label = 'ENGEL!') {
+  handleObstacleHit(pos: THREE.Vector3, label = 'ENGEL!'): void {
     if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
 
     this.hits++;
@@ -701,13 +859,13 @@ export class Game {
     } else if (this.hits === 2) {
       this.invulnTimer = 1.85;
       this.spawnPolice();
-      this.showToast(`${label} POLİS PEŞİNDE!`);
+      this.showToast(`${label} SON 1 HAKKIN!`);
     } else {
       this.end();
     }
   }
 
-  handleCrash(hitVehicle, gender = 'male') {
+  handleCrash(hitVehicle: THREE.Group | null, gender = 'male'): void {
     if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
 
     this.hits++;
@@ -734,15 +892,17 @@ export class Game {
     } else if (this.hits === 2) {
       this.invulnTimer = 1.85;
       this.spawnPolice();
-      this.showToast('POLİS PEŞİNDE! SON 1 HAKKIN!');
+      this.showToast('SON 1 HAKKIN!');
     } else {
       this.end();
     }
   }
 
-  async end() {
-    if (this.state !== 'playing') return;
+  async end(): Promise<void> {
+    const player = this.player;
+    if (this.state !== 'playing' || !player) return;
     this.state = 'ending';
+    this.audio.stopGameplayAudio();
     this.endPowerUp();
     this.cinematics.finish();
     this.traffic.clear();
@@ -757,17 +917,17 @@ export class Game {
       this.policeCar.position.set(this.player.position.x, 0, this.player.position.z + 5.2);
       this.world.scene.add(this.policeCar);
     }
-    const officerSide = this.player.position.x > 1.8 ? -1 : 1;
+    const officerSide = player.position.x > 1.8 ? -1 : 1;
     this.policeOfficer = createPoliceOfficer();
-    this.policeOfficer.position.set(this.player.position.x + officerSide * 2.2, 0, this.player.position.z);
+    this.policeOfficer.position.set(player.position.x + officerSide * 2.2, 0, player.position.z);
     this.policeOfficer.rotation.y = -officerSide * Math.PI / 2;
     this.world.scene.add(this.policeOfficer);
-    if (this.player.userData.driver) this.player.userData.driver.visible = false;
+    if (player.userData.driver) player.userData.driver.visible = false;
     this.cinematicDriver = createDriver(this.selectedCharacterId, { pose: 'standing' });
     this.cinematicDriver.position.set(
-      this.player.position.x + officerSide * 1.65,
+      player.position.x + officerSide * 1.65,
       0,
-      this.player.position.z + 0.8,
+      player.position.z + 0.8,
     );
     this.cinematicDriver.rotation.y = officerSide * Math.PI / 2;
     this.world.scene.add(this.cinematicDriver);
@@ -775,39 +935,38 @@ export class Game {
     this.bubbles.clear();
     this.policeTimer = 0;
     this.audio.setPoliceSiren(false);
-    this.policeBadgeEl?.classList.add('hidden');
-    document.querySelector('#hud').classList.add('hidden');
-    await this.cinematics.startPoliceFine(this.player, this.policeCar, this.policeOfficer, this.cinematicDriver);
+    getElement('#hud').classList.add('hidden');
+    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!);
     this.clearPolice();
     this.clearPoliceOfficer();
     this.clearCinematicDriver();
-    this.player.visible = false;
+    player.visible = false;
     this.showroomPad.visible = true;
     this.showroomGroup.visible = true;
     this.state = 'over';
-    this.audio.blip({ frequency: 190, slide: -120, duration: 0.45, type: 'sawtooth', volume: 0.12 });
+    this.audio.gameOver();
     const char = getCharacter(this.selectedCharacterId);
     const result = Math.floor(this.score);
     const isRecord = result > this.leaderboard.getBest();
     await this.leaderboard.submit(result, this.playerName || 'Sürücü', char.name);
-    document.querySelector('#final-score').textContent = `${result.toLocaleString('tr-TR')} M`;
-    document.querySelector('#record-note').textContent = isRecord ? 'YENİ REKOR' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
-    document.querySelector('#game-over-screen').classList.remove('hidden');
+    getElement('#final-score').textContent = `${result.toLocaleString('tr-TR')} M`;
+    getElement('#record-note').textContent = isRecord ? 'YENİ REKOR' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
+    getElement('#game-over-screen').classList.remove('hidden');
     this.updateBest();
     this.renderLeaderboard();
   }
 
-  updateBest() {
-    document.querySelector('#best-score').textContent = formatScore(this.leaderboard.getBest());
+  updateBest(): void {
+    getElement('#best-score').textContent = formatScore(this.leaderboard.getBest());
   }
 
-  renderLeaderboard() {
+  renderLeaderboard(): void {
     const scores = this.leaderboard.getScores().slice(0, 5);
     this.renderLeaderboardList(document.querySelector('#leaderboard-list'), scores);
     this.renderLeaderboardList(document.querySelector('#welcome-leaderboard-list'), scores);
   }
 
-  renderLeaderboardList(list, scores) {
+  renderLeaderboardList(list: HTMLElement | null, scores: Awaited<ReturnType<LeaderboardService['getScores']>>): void {
     if (!list) return;
     list.replaceChildren();
     if (!scores.length) {
@@ -832,7 +991,7 @@ export class Game {
     });
   }
 
-  animate(timestamp) {
+  animate(timestamp: number): void {
     requestAnimationFrame(this.animate);
     const rawDt = this.lastFrame ? Math.min((timestamp - this.lastFrame) / 1000, 0.05) : 0;
     this.lastFrame = timestamp;
@@ -974,7 +1133,7 @@ export class Game {
       // Spin wheels
       this.player.userData.frontWheel && (this.player.userData.frontWheel.rotation.x += simDt * 12);
       this.player.userData.rearWheel && (this.player.userData.rearWheel.rotation.x += simDt * 12);
-      this.player.userData.wheels?.forEach((w) => { w.rotation.x += simDt * 12; });
+      this.player.userData.wheels?.forEach((w: THREE.Group) => { w.rotation.x += simDt * 12; });
       if (this.player.userData.steeringWheel) this.player.userData.steeringWheel.rotation.z = steer * -0.55;
 
       animateDriver(this.player.userData.driver, this.totalTime, {
@@ -991,12 +1150,12 @@ export class Game {
           this.clearPolice();
           this.hits = 0;
           this.updateLivesHud();
-          this.showToast('POLİS GİTTİ! CANLAR YENİLENDİ!');
+          this.showToast('CANLAR YENİLENDİ!');
         } else {
           this.policeCar.position.x += (this.player.position.x + Math.sin(this.totalTime * 3.1) * 0.65 - this.policeCar.position.x) * Math.min(1, rawDt * 4.5);
           this.policeCar.position.z += (7.15 - this.policeCar.position.z) * Math.min(1, rawDt * 2.5);
           this.policeCar.rotation.z = THREE.MathUtils.clamp((this.policeCar.position.x - this.player.position.x) * -0.1, -0.16, 0.16);
-          this.policeCar.userData.wheels?.forEach((w) => { w.rotation.x += simDt * 13; });
+          this.policeCar.userData.wheels?.forEach((w: THREE.Group) => { w.rotation.x += simDt * 13; });
 
           this.policeFlashTimer += rawDt;
           if (this.policeFlashTimer > 0.16) {
@@ -1022,6 +1181,11 @@ export class Game {
 
       if (this.cinematics.active) {
         this.cinematics.update(rawDt);
+        if (!this.cinematics.active && this.pendingPowerUp) {
+          const char = this.pendingPowerUp;
+          this.pendingPowerUp = null;
+          this.beginPowerUp(char);
+        }
       } else {
         const sx = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
         const sy = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
@@ -1130,7 +1294,7 @@ export class Game {
       this.world.camera.rotation.z *= 0.94;
     }
 
-    if (this.state === 'ending' && this.cinematics.active) {
+    if (this.state === 'ending' && this.cinematics.active && this.player) {
       this.cinematics.update(rawDt);
       this.endSmokeTimer -= rawDt;
       if (this.endSmokeTimer <= 0) {

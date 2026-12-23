@@ -10,7 +10,19 @@ const MAT_WOOD = new THREE.MeshLambertMaterial({ color: 0x9b6b3e });
 const MAT_WOOD_DARK = new THREE.MeshLambertMaterial({ color: 0x613f22 });
 const MAT_BEACON = new THREE.MeshBasicMaterial({ color: 0xffaa2b });
 
-function box(parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+function box(
+  parent: THREE.Group,
+  w: number,
+  h: number,
+  d: number,
+  mat: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+): THREE.Mesh {
   const m = new THREE.Mesh(UNIT_BOX, mat);
   m.scale.set(w, h, d);
   m.position.set(x, y, z);
@@ -19,7 +31,6 @@ function box(parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) 
   return m;
 }
 
-const OBSTACLE_KINDS = ['barrier', 'cones', 'barrels', 'crate', 'manhole'];
 const OBSTACLE_LABELS = {
   barrier: 'YOL ÇALIŞMASI!',
   cones: 'KONİLERE ÇARPTIN!',
@@ -27,6 +38,8 @@ const OBSTACLE_LABELS = {
   crate: 'SANDIĞA ÇARPTIN!',
   manhole: 'ÇUKURA GİRDİN!',
 };
+type ObstacleKind = keyof typeof OBSTACLE_LABELS;
+const OBSTACLE_KINDS: ObstacleKind[] = ['barrier', 'cones', 'barrels', 'crate', 'manhole'];
 
 function createBarrier() {
   const g = new THREE.Group();
@@ -126,9 +139,34 @@ function createManhole() {
 
 const LANES = [-4.15, 0, 4.15];
 
+type ObstacleCallbacks = {
+  onHit?: (position: THREE.Vector3, label: string) => void;
+  onSmash?: (position: THREE.Vector3) => void;
+  onCrush?: (position: THREE.Vector3) => void;
+};
+
+type ObstacleEntry = {
+  mesh: THREE.Group;
+  kind: ObstacleKind;
+  lane: number;
+  label: string;
+  knocked: boolean;
+  vx: number;
+  vy: number;
+  spin: number;
+  crushed: boolean;
+};
+
 /** Non-vehicle road hazards (barriers, cones, barrels, wooden crates, open manholes). */
 export class Obstacles {
-  constructor(scene, { onHit, onSmash, onCrush } = {}) {
+  scene: THREE.Scene;
+  onHit?: ObstacleCallbacks['onHit'];
+  onSmash?: ObstacleCallbacks['onSmash'];
+  onCrush?: ObstacleCallbacks['onCrush'];
+  items: ObstacleEntry[];
+  spawnTimer: number;
+
+  constructor(scene: THREE.Scene, { onHit, onSmash, onCrush }: ObstacleCallbacks = {}) {
     this.scene = scene;
     this.onHit = onHit;
     this.onSmash = onSmash;
@@ -137,7 +175,7 @@ export class Obstacles {
     this.spawnTimer = 3.2;
   }
 
-  buildMesh(kind) {
+  buildMesh(kind: ObstacleKind): THREE.Group {
     switch (kind) {
       case 'barrier': return createBarrier();
       case 'cones': return createCones();
@@ -147,7 +185,7 @@ export class Obstacles {
     }
   }
 
-  spawn(lane, z = -112) {
+  spawn(lane: number, z = -112): void {
     const kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)];
     const mesh = this.buildMesh(kind);
     mesh.position.set(LANES[lane], 0, z);
@@ -165,7 +203,7 @@ export class Obstacles {
     });
   }
 
-  update(dt, worldSpeed, playerX, playerZ, blockedLanes, powerUp = null, invulnerable = false) {
+  update(dt: number, worldSpeed: number, playerX: number, playerZ: number, blockedLanes: Set<number>, powerUp: string | null = null, invulnerable = false): void {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.items.length < 3) {
       this.spawnTimer = 4.2 + Math.random() * 2.8;

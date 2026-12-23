@@ -7,7 +7,9 @@ const STORAGE_KEY = 'arcdrivers.leaderboard.v1';
  *   2. Replace `getScores()` and `submit()` below with queries to a `scores` table.
  */
 export class LeaderboardService {
-  constructor(storage = globalThis.localStorage) {
+  storage: Storage;
+
+  constructor(storage: Storage = globalThis.localStorage) {
     this.storage = storage;
   }
 
@@ -24,7 +26,7 @@ export class LeaderboardService {
     return this.getScores()[0]?.score ?? 0;
   }
 
-  async submit(score, player = 'Sürücü', character = 'ALPER') {
+  async submit(score: number, player = 'Sürücü', character = 'ALPER') {
     const entry = {
       id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
       player,

@@ -6,8 +6,50 @@ const FADE_DURATION = 200;
 const TRAFFIC_EDGE_LINGER = 3500;
 const VOWELS = /[aeıioöuü]/i;
 
+type BubbleOptions = {
+  role?: 'traffic' | 'character' | 'cinematic';
+  variant?: 'normal' | 'reaction' | 'cinematic';
+  accent?: string;
+  voice?: string | null;
+  nearby?: boolean;
+};
+
+type BubbleEntry = {
+  object: THREE.Object3D;
+  element: HTMLDivElement;
+  line: HTMLSpanElement;
+  chars: string[];
+  visibleChars: number;
+  nextCharAt: number;
+  expires: number;
+  removeAt: number;
+  offsetY: number;
+  role: 'traffic' | 'character' | 'cinematic';
+  variant: 'normal' | 'reaction' | 'cinematic';
+  voice?: string | null;
+  nearby: boolean;
+  lastPosition: { x: number; y: number } | null;
+  lastScale: number;
+  lastOpacity: number;
+  pinned: boolean;
+  lingerUntil: number;
+  removing: boolean;
+};
+
 export class SpeechBubbles {
-  constructor(layer, camera, { speakAnimalese } = {}) {
+  layer: HTMLElement;
+  camera: THREE.Camera;
+  speakAnimalese?: (text: string, voice: string) => void;
+  entries: Set<BubbleEntry>;
+  projected: THREE.Vector3;
+  worldPosition: THREE.Vector3;
+  cameraPosition: THREE.Vector3;
+  w: number;
+  h: number;
+
+  constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese }: {
+    speakAnimalese?: (text: string, voice: string) => void;
+  } = {}) {
     this.layer = layer;
     this.camera = camera;
     this.speakAnimalese = speakAnimalese;
@@ -23,10 +65,10 @@ export class SpeechBubbles {
     });
   }
 
-  show(object, name, text, duration = 3200, options = {}) {
+  show(object: THREE.Object3D, name: string, text: string, duration = 3200, options: BubbleOptions = {}): BubbleEntry {
     const role = options.role ?? 'traffic';
     const variant = options.variant ?? 'normal';
-    if (variant === 'cinematic') {
+    if (variant === 'cinematic' || options.nearby) {
       this.dismissTraffic();
     } else if (variant === 'reaction') {
       this.dismissNormalTraffic();
@@ -39,6 +81,7 @@ export class SpeechBubbles {
 
     const element = document.createElement('div');
     element.className = `speech-bubble ${variant}`;
+    if (options.nearby) element.classList.add('nearby');
     element.classList.add('is-hidden');
     element.style.left = '0px';
     element.style.top = '0px';
@@ -66,10 +109,11 @@ export class SpeechBubbles {
       nextCharAt: now + 280,
       expires: now + duration,
       removeAt: 0,
-      offsetY: 2.75,
+      offsetY: options.nearby ? 3.15 : 2.75,
       role,
       variant,
       voice: options.voice,
+      nearby: options.nearby ?? false,
       lastPosition: null,
       lastScale: 1,
       lastOpacity: 1,
@@ -81,7 +125,7 @@ export class SpeechBubbles {
     return entry;
   }
 
-  update(now = performance.now()) {
+  update(now = performance.now()): void {
     if (!this.entries.size) return;
     for (const entry of this.entries) {
       if (entry.removing) {
@@ -111,20 +155,29 @@ export class SpeechBubbles {
       this.projected.copy(this.worldPosition);
       this.projected.y += entry.offsetY;
       this.projected.project(this.camera);
-      const x = (this.projected.x * 0.5 + 0.5) * this.w;
-      const y = (-this.projected.y * 0.5 + 0.5) * this.h;
+      let x = (this.projected.x * 0.5 + 0.5) * this.w;
+      let y = (-this.projected.y * 0.5 + 0.5) * this.h;
       const halfWidth = entry.element.offsetWidth / 2;
       const height = entry.element.offsetHeight;
-      const outside = !Number.isFinite(x)
+      const outsideDepth = !Number.isFinite(x)
         || !Number.isFinite(y)
         || this.projected.z > 1
-        || this.projected.z < -1
-        || Math.abs(this.projected.x) > 1
+        || this.projected.z < -1;
+      const outsideScreen = Math.abs(this.projected.x) > 1
         || Math.abs(this.projected.y) > 1
         || x < halfWidth + 4
         || x > this.w - halfWidth - 4
         || y < height + 4
         || y > this.h - 4;
+      if (entry.nearby && !outsideDepth) {
+        const horizontalInset = halfWidth + 8;
+        const verticalInset = Math.min(this.h * 0.095, 48);
+        const minY = Math.min(height + verticalInset, this.h - 4);
+        const maxY = Math.max(minY, this.h - verticalInset);
+        x = THREE.MathUtils.clamp(x, horizontalInset, Math.max(horizontalInset, this.w - horizontalInset));
+        y = THREE.MathUtils.clamp(y, minY, maxY);
+      }
+      const outside = outsideDepth || (!entry.nearby && outsideScreen);
       if (outside) {
         if (entry.role === 'traffic' && entry.lastPosition) {
           this.pinAtEdge(entry, now, x, y);
@@ -152,7 +205,7 @@ export class SpeechBubbles {
     }
   }
 
-  pinAtEdge(entry, now, x, y) {
+  pinAtEdge(entry: BubbleEntry, now: number, x = Number.NaN, y = Number.NaN): void {
     if (entry.pinned) return;
     entry.pinned = true;
     if (!entry.removing) {
@@ -173,7 +226,8 @@ export class SpeechBubbles {
     }
   }
 
-  renderPinned(entry, now) {
+  renderPinned(entry: BubbleEntry, now: number): void {
+    if (!entry.lastPosition) return;
     this.setHidden(entry, false);
     const fade = entry.removing ? THREE.MathUtils.clamp((entry.removeAt - now) / FADE_DURATION, 0, 1) : 1;
     const scale = entry.lastScale * (entry.removing ? 0.76 + fade * 0.24 : 1);
@@ -187,7 +241,7 @@ export class SpeechBubbles {
     entry.element.style.transform = `translate3d(${entry.lastPosition.x.toFixed(1)}px, ${entry.lastPosition.y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
   }
 
-  updateTypewriter(entry, now) {
+  updateTypewriter(entry: BubbleEntry, now: number): void {
     if (entry.visibleChars >= entry.chars.length || now < entry.nextCharAt) return;
     const previousLength = entry.visibleChars;
     const steps = Math.min(entry.chars.length - entry.visibleChars, Math.floor((now - entry.nextCharAt) / TYPEWRITER_INTERVAL) + 1);
@@ -196,18 +250,18 @@ export class SpeechBubbles {
     entry.line.textContent = entry.chars.slice(0, entry.visibleChars).join('');
 
     if (entry.voice) {
-      for (let index = previousLength; index < entry.visibleChars; index += 2) {
-        const chunk = entry.chars.slice(index, Math.min(index + 2, entry.visibleChars)).join('');
-        if (VOWELS.test(chunk)) this.speakAnimalese?.(chunk, entry.voice);
+      const newText = entry.chars.slice(previousLength, entry.visibleChars).join('');
+      if (VOWELS.test(newText) || /[\s,.!?;:…]/.test(newText)) {
+        this.speakAnimalese?.(newText, entry.voice);
       }
     }
   }
 
-  setHidden(entry, hidden) {
+  setHidden(entry: BubbleEntry, hidden: boolean): void {
     entry.element.classList.toggle('is-hidden', hidden);
   }
 
-  fadeOut(entry, now = performance.now()) {
+  fadeOut(entry: BubbleEntry, now = performance.now()): void {
     if (entry.removing) return;
     entry.removing = true;
     entry.removeAt = now + FADE_DURATION;
@@ -226,7 +280,7 @@ export class SpeechBubbles {
     }
   }
 
-  remove(entry) {
+  remove(entry: BubbleEntry): void {
     entry.element.remove();
     this.entries.delete(entry);
   }

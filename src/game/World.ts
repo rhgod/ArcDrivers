@@ -4,7 +4,7 @@ function makeRoadTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
 
   // Rich night asphalt base
   ctx.fillStyle = '#242b33';
@@ -46,11 +46,11 @@ function makeRoadTexture() {
   return tex;
 }
 
-function makeBuildingTexture(seed) {
+function makeBuildingTexture(seed: number) {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
 
   const bases = ['#1a222e', '#1f2632', '#232934', '#17202b', '#262d38'];
   ctx.fillStyle = bases[seed % bases.length];
@@ -88,7 +88,7 @@ function makeLightPoolTexture(color = 'rgba(255,176,96,0.34)') {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 64;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
   g.addColorStop(0, color);
   g.addColorStop(0.55, 'rgba(255,160,80,0.10)');
@@ -102,7 +102,7 @@ function makeSkyTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 32;
   canvas.height = 256;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d')!;
   const g = ctx.createLinearGradient(0, 0, 0, 256);
   g.addColorStop(0, '#0b1420');
   g.addColorStop(0.48, '#142334');
@@ -124,7 +124,14 @@ function makeSkyTexture() {
  * - Scrolling road texture (1 draw call for asphalt + all lane lines)
  */
 export class World {
-  constructor(canvas) {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  roadTexture!: THREE.CanvasTexture;
+  city!: THREE.Mesh[];
+  lamps!: THREE.Group[];
+
+  constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
     this.scene.background = makeSkyTexture();
     this.scene.fog = new THREE.FogExp2(0x16202c, 0.0082);
@@ -207,7 +214,7 @@ export class World {
   addCity() {
     this.city = [];
     // Only 3 shared procedural building textures!
-    const facadeMats = [0, 1, 2].map((seed) => new THREE.MeshLambertMaterial({ map: makeBuildingTexture(seed) }));
+    const facadeMats = [0, 1, 2].map((seed: number) => new THREE.MeshLambertMaterial({ map: makeBuildingTexture(seed) }));
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
     for (let i = 0; i < 12; i++) {
@@ -267,7 +274,7 @@ export class World {
     }
   }
 
-  update(dt, speed) {
+  update(dt: number, speed: number): void {
     const movement = speed * dt;
     // Scroll road texture smoothly (200m / 10 repeats = 20m per UV cycle)
     this.roadTexture.offset.y += movement / 20;

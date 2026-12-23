@@ -1,12 +1,25 @@
 import * as THREE from 'three';
+import type { CharacterId } from '../game/Characters.ts';
 
-const lambert = (color) => new THREE.MeshLambertMaterial({ color });
+const lambert = (color: THREE.ColorRepresentation): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color });
 
 // Shared cached geometries & materials for ultra-low allocation overhead
 const EYE_MAT = new THREE.MeshBasicMaterial({ color: 0x16191f });
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
-function box(parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+function box(
+  parent: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  mat: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+): THREE.Mesh {
   const m = new THREE.Mesh(UNIT_BOX, mat);
   m.scale.set(w, h, d);
   m.position.set(x, y, z);
@@ -15,7 +28,14 @@ function box(parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) 
   return m;
 }
 
-function createHead({ skinColor, hairColor, style = 'short', female = false, neckRadius = 0.055, headScale = 1 }) {
+function createHead({ skinColor, hairColor, style = 'short', female = false, neckRadius = 0.055, headScale = 1 }: {
+  skinColor: THREE.ColorRepresentation;
+  hairColor: THREE.ColorRepresentation;
+  style?: string;
+  female?: boolean;
+  neckRadius?: number;
+  headScale?: number;
+}): { headPivot: THREE.Group; hairStrands: THREE.Group[]; mouth: THREE.Mesh } {
   const headPivot = new THREE.Group();
   const skinMat = lambert(skinColor);
   const hairMat = lambert(hairColor);
@@ -100,7 +120,7 @@ function createHead({ skinColor, hairColor, style = 'short', female = false, nec
   return { headPivot, hairStrands, mouth };
 }
 
-function createProp(type, large = false) {
+function createProp(type: string, large = false): THREE.Group {
   const g = new THREE.Group();
   const s = large ? 1.55 : 1.0;
   if (type === 'iqos') {
@@ -133,7 +153,10 @@ function createProp(type, large = false) {
 /**
  * Lightweight, expressive low-poly 3D driver figures tailored to each character's exact physical traits.
  */
-export function createDriver(characterId = 'alper', { pose = 'car', tankHatch = false } = {}) {
+export function createDriver(characterId: CharacterId = 'alper', { pose = 'car', tankHatch = false }: {
+  pose?: 'car' | 'standing' | 'bike';
+  tankHatch?: boolean;
+} = {}): THREE.Group {
   const root = new THREE.Group();
   const specs = {
     alper: {
@@ -223,7 +246,7 @@ export function createDriver(characterId = 'alper', { pose = 'car', tankHatch = 
   headPivot.position.set(0, s.torsoH * 0.98, 0.01);
   torsoPivot.add(headPivot);
 
-  const buildArm = (side) => {
+  const buildArm = (side: number) => {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * (s.shoulderW * 0.52 + s.armW * 0.35), s.torsoH * 0.86, 0.01);
     torsoPivot.add(shoulder);
@@ -320,7 +343,7 @@ export function createPoliceOfficer() {
   box(root, 0.23, 0.1, 0.2, uniformMat, 0, 1.71, -0.015);
   box(root, 0.08, 0.06, 0.025, metalMat, 0, 1.71, 0.095);
 
-  const buildArm = (side) => {
+  const buildArm = (side: number) => {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.24, 1.3, 0.02);
     root.add(shoulder);
@@ -354,7 +377,7 @@ export function createPoliceOfficer() {
   return root;
 }
 
-export function animatePoliceOfficer(officer, time) {
+export function animatePoliceOfficer(officer: THREE.Group | null, time: number): void {
   if (!officer?.userData?.leftArm) return;
   const { headPivot, leftArm, rightArm } = officer.userData;
   headPivot.rotation.set(0.24 + Math.sin(time * 2.2) * 0.025, 0, 0);
@@ -364,7 +387,17 @@ export function animatePoliceOfficer(officer, time) {
   rightArm.elbow.rotation.set(-0.38 + Math.sin(time * 11) * 0.12, 0, 0);
 }
 
-export function animateDriver(driver, time, { mode = 'drive', steer = 0, speaking = false, wind = 0.25 } = {}) {
+export function animateDriver(driver: THREE.Group | null, time: number, {
+  mode = 'drive',
+  steer = 0,
+  speaking = false,
+  wind = 0.25,
+}: {
+  mode?: string;
+  steer?: number;
+  speaking?: boolean;
+  wind?: number;
+} = {}): void {
   if (!driver?.userData?.torsoPivot) return;
   const { characterId, pose, torsoPivot, headPivot, leftArm, rightArm, hairStrands, mouth, iqosProp, dumbbellProp, moneyProp, goproProp } = driver.userData;
 
@@ -489,7 +522,7 @@ export function animateDriver(driver, time, { mode = 'drive', steer = 0, speakin
   }
 }
 
-export function createTrafficDriver(gender = 'male') {
+export function createTrafficDriver(gender: 'male' | 'female' = 'male'): THREE.Group {
   const g = new THREE.Group();
   const skinMat = lambert(0xe8c4a8);
   const shirtMat = lambert(gender === 'female' ? 0x865067 : 0x364656);
