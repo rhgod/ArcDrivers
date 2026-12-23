@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { createDriver, createTrafficDriver } from './DriverModels.js';
+import { sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from './SharedGeometry.ts';
+import { createDriver, createTrafficDriver } from './DriverModels.ts';
+import type { CharacterId } from '../game/Characters.ts';
 
 // Shared ultra-cheap materials & textures (ZERO PointLights, ZERO clearcoat!)
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -33,7 +35,7 @@ function makeContactShadowTex() {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d')!;
   const g = ctx.createRadialGradient(32, 32, 6, 32, 32, 30);
   g.addColorStop(0, 'rgba(0,0,0,0.68)');
   g.addColorStop(0.65, 'rgba(0,0,0,0.34)');
@@ -47,7 +49,7 @@ function makeBeamTex() {
   const c = document.createElement('canvas');
   c.width = 96;
   c.height = 128;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d')!;
   // PlaneGeometry.rotateX(-PI/2) maps canvas TOP (y=0) to -Z (NEAR the car)
   // and canvas BOTTOM (y=128) to +Z (FAR ahead on the road).
   // So draw NARROW & BRIGHT at y=0, widening smoothly & fading out toward y=128!
@@ -70,7 +72,7 @@ function makeTaxiSignTex() {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 48;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#ffe14d';
   ctx.fillRect(0, 0, 128, 48);
   ctx.fillStyle = '#111518';
@@ -95,17 +97,21 @@ SHADOW_GEOM.rotateX(-Math.PI / 2);
 const BEAM_GEOM = new THREE.PlaneGeometry(2.2, 4.6);
 BEAM_GEOM.rotateX(-Math.PI / 2);
 
-const lambertCache = new Map();
-function lambert(color) {
-  let m = lambertCache.get(color);
-  if (!m) {
-    m = new THREE.MeshLambertMaterial({ color });
-    lambertCache.set(color, m);
-  }
-  return m;
-}
+const lambert = sharedLambert;
 
-function box(parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+function box(
+  parent: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  mat: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+): THREE.Mesh {
   const m = new THREE.Mesh(UNIT_BOX, mat);
   m.scale.set(w, h, d);
   m.position.set(x, y, z);
@@ -114,20 +120,26 @@ function box(parent, w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) 
   return m;
 }
 
-function addShadow(parent, w, l) {
+function addShadow(parent: THREE.Group, w: number, l: number): void {
   const s = new THREE.Mesh(SHADOW_GEOM, SHADOW_MAT);
   s.scale.set(w, 1, l);
   s.position.y = 0.015;
   parent.add(s);
 }
 
-function addHeadlightBeam(parent, z) {
+/** Beams are pointless in daylight. */
+export function setHeadlightBeams(on: boolean): void {
+  BEAM_MAT.visible = on;
+}
+
+function addHeadlightBeam(parent: THREE.Group, z: number): void {
   const b = new THREE.Mesh(BEAM_GEOM, BEAM_MAT);
+  b.name = 'headlight-beam';
   b.position.set(0, 0.02, z + 2.25);
   parent.add(b);
 }
 
-function addWheel(parent, x, y, z, scale = 1, rimMat = MAT_RIM) {
+function addWheel(parent: THREE.Group, x: number, y: number, z: number, scale = 1, rimMat: THREE.Material = MAT_RIM): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   if (scale !== 1) g.scale.setScalar(scale);
@@ -137,7 +149,7 @@ function addWheel(parent, x, y, z, scale = 1, rimMat = MAT_RIM) {
   return g;
 }
 
-function addHollowCabinAndDriver(root, {
+function addHollowCabinAndDriver(root: THREE.Group, {
   width,
   beltY,
   topY,
@@ -151,7 +163,21 @@ function addHollowCabinAndDriver(root, {
   driverId = null,
   trafficGender = null,
   hatchback = true,
-}) {
+}: {
+  width: number;
+  beltY: number;
+  topY: number;
+  frontZ: number;
+  backZ: number;
+  roofFrontZ: number;
+  roofBackZ: number;
+  roofMat: THREE.Material;
+  bodyMat: THREE.Material;
+  sunroof?: boolean;
+  driverId?: CharacterId | null;
+  trafficGender?: 'male' | 'female' | null;
+  hatchback?: boolean;
+}): void {
   const cw = width - 0.24;
   const sideY = (beltY + topY) / 2;
   const h = topY - beltY;
@@ -165,7 +191,7 @@ function addHollowCabinAndDriver(root, {
   const steerGroup = new THREE.Group();
   steerGroup.position.set(0.35, beltY + 0.08, frontZ - 0.42);
   steerGroup.rotation.x = -0.35;
-  const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.022, 6, 12), MAT_RUBBER);
+  const wheelRing = new THREE.Mesh(sharedTorus(0.135, 0.022, 6, 12), MAT_RUBBER);
   steerGroup.add(wheelRing);
   root.add(steerGroup);
   root.userData.steeringWheel = steerGroup;
@@ -176,7 +202,7 @@ function addHollowCabinAndDriver(root, {
     box(root, 0.42, 0.5, 0.1, MAT_SEAT, sx, beltY + 0.08, -0.24, -0.14, 0, 0);
   }
 
-  let driver = null;
+  let driver: THREE.Group | null = null;
   if (driverId) {
     driver = createDriver(driverId, { pose: 'car' });
     driver.position.set(0.35, beltY - 0.21, -0.04);
@@ -222,14 +248,14 @@ function addHollowCabinAndDriver(root, {
   // Semi-transparent windshields & side windows (opacity: 0.4)
   const wsRun = frontZ - roofFrontZ;
   const wsLen = Math.hypot(wsRun, h);
-  const ws = new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.1, wsLen - 0.02), MAT_GLASS);
+  const ws = new THREE.Mesh(sharedPlane(cw - 0.1, wsLen - 0.02), MAT_GLASS);
   ws.position.set(0, sideY, (frontZ + roofFrontZ) / 2);
   ws.rotation.x = -Math.atan2(wsRun, h);
   root.add(ws);
 
   const rsRun = Math.abs(backZ - roofBackZ);
   const rsLen = Math.hypot(rsRun, h);
-  const rs = new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.12, rsLen - 0.02), MAT_GLASS);
+  const rs = new THREE.Mesh(sharedPlane(cw - 0.12, rsLen - 0.02), MAT_GLASS);
   rs.position.set(0, sideY, (backZ + roofBackZ) / 2);
   rs.rotation.x = Math.atan2(rsRun, h);
   root.add(rs);
@@ -256,7 +282,7 @@ function addHollowCabinAndDriver(root, {
  *  - 'polo'   : Navy 2016 VW Polo (sharp German hatch wedge, horizontal chrome grille + VW badge, open glass sunroof!)
  *  - 'fiesta' : Grey Ford Fiesta (sporty wedge hood, trapezoidal chrome Aston-style grille, roof spoiler!)
  */
-export function createHeroCar(variant = 'c3', { withDriver = true } = {}) {
+export function createHeroCar(variant = 'c3', { withDriver = true }: { withDriver?: boolean } = {}): THREE.Group {
   const root = new THREE.Group();
   const isC3 = variant === 'c3';
   const isPolo = variant === 'polo';
@@ -344,7 +370,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true } = {}) {
     // Sharp horizontal chrome grille bar + circular VW badge
     box(root, 0.98, 0.045, 0.05, MAT_CHROME, 0, 0.72, length / 2 + 0.02);
     box(root, 0.88, 0.14, 0.04, MAT_INTERIOR, 0, 0.68, length / 2 + 0.01);
-    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.04, 12), MAT_CHROME);
+    const badge = new THREE.Mesh(sharedCylinder(0.095, 0.095, 0.04, 12), MAT_CHROME);
     badge.rotation.x = Math.PI / 2;
     badge.position.set(0, 0.72, length / 2 + 0.032);
     root.add(badge);
@@ -402,7 +428,11 @@ export function createHeroCar(variant = 'c3', { withDriver = true } = {}) {
 }
 
 /** Alper's KTM Duke 390 — unmistakable orange-black streetfighter bike! */
-export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDriver = true } = {}) {
+export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDriver = true }: {
+  primary?: THREE.ColorRepresentation;
+  secondary?: THREE.ColorRepresentation;
+  withDriver?: boolean;
+} = {}): THREE.Group {
   const root = new THREE.Group();
   const orange = lambert(primary);
   const dark = lambert(secondary);
@@ -410,13 +440,13 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
   addShadow(root, 1.35, 2.75);
   addHeadlightBeam(root, 1.0);
 
-  const makeWheel = (z) => {
+  const makeWheel = (z: number): THREE.Group => {
     const g = new THREE.Group();
     g.position.set(0, 0.4, z);
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.095, 7, 14), MAT_RUBBER);
+    const tire = new THREE.Mesh(sharedTorus(0.35, 0.095, 7, 14), MAT_RUBBER);
     tire.rotation.y = Math.PI / 2;
     g.add(tire);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 5, 12), orange);
+    const rim = new THREE.Mesh(sharedTorus(0.27, 0.025, 5, 12), orange);
     rim.rotation.y = Math.PI / 2;
     g.add(rim);
     root.add(g);
@@ -464,7 +494,7 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
 }
 
 /** Umut's Military Battle Tank with open hatch & Umut cheering outside! */
-export function createTank({ withUmut = true } = {}) {
+export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): THREE.Group {
   const root = new THREE.Group();
   const olive = lambert(0x5f6d46);
   const oliveDark = lambert(0x414c30);
@@ -486,7 +516,7 @@ export function createTank({ withUmut = true } = {}) {
 
   const turret = new THREE.Group();
   turret.position.set(0, 1.08, -0.05);
-  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.94, 0.56, 8), olive);
+  const dome = new THREE.Mesh(sharedCylinder(0.76, 0.94, 0.56, 8), olive);
   dome.rotation.y = Math.PI / 8;
   dome.position.y = 0.28;
   turret.add(dome);
@@ -497,7 +527,7 @@ export function createTank({ withUmut = true } = {}) {
 
   // Cannon + muzzle brake
   box(turret, 0.52, 0.28, 0.38, oliveDark, 0, 0.32, 0.84);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.35, 8), oliveDark);
+  const barrel = new THREE.Mesh(sharedCylinder(0.09, 0.12, 2.35, 8), oliveDark);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.34, 1.85);
   turret.add(barrel);
@@ -507,13 +537,13 @@ export function createTank({ withUmut = true } = {}) {
   box(turret, 0.03, 1.25, 0.03, track, -0.55, 1.1, -0.45);
 
   // Open commander hatch ring + swung-open lid
-  const hatchRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 6, 12), oliveDark);
+  const hatchRing = new THREE.Mesh(sharedTorus(0.32, 0.055, 6, 12), oliveDark);
   hatchRing.rotation.x = Math.PI / 2;
   hatchRing.position.set(0, 0.57, -0.02);
   turret.add(hatchRing);
   box(turret, 0.62, 0.05, 0.58, oliveDark, 0, 0.78, -0.34, -1.25, 0, 0);
 
-  let driver = null;
+  let driver: THREE.Group | null = null;
   if (withUmut) {
     driver = createDriver('umut', { pose: 'car', tankHatch: true });
     driver.position.set(0, 0.42, -0.02);
@@ -525,7 +555,7 @@ export function createTank({ withUmut = true } = {}) {
   return root;
 }
 
-export function createCharacterVehicle(characterId, { withDriver = true } = {}) {
+export function createCharacterVehicle(characterId: CharacterId, { withDriver = true }: { withDriver?: boolean } = {}): THREE.Group {
   switch (characterId) {
     case 'alper': return createBike({ withDriver });
     case 'borta': return createHeroCar('c3', { withDriver });
@@ -539,7 +569,7 @@ export function createCharacterVehicle(characterId, { withDriver = true } = {}) 
  * 5 unmistakably distinct low-poly traffic types so cars NEVER look like clones!
  * Types: 'taxi', 'van', 'suv', 'sedan', 'coupe'
  */
-export function createTrafficVehicle(kind = 'sedan', gender = 'male') {
+export function createTrafficVehicle(kind = 'sedan', gender: 'male' | 'female' = 'male'): THREE.Group {
   const root = new THREE.Group();
   const colors = [0x8b95a0, 0x3b5870, 0x8f564a, 0xc2b299, 0x2b4257, 0x5c6970, 0x6f434a, 0x456b5b, 0xb8b8ba];
   const color = kind === 'taxi' ? 0xf2c229 : (kind === 'van' ? 0xe6e8eb : colors[Math.floor(Math.random() * colors.length)]);
@@ -761,7 +791,7 @@ function makePoliceSignTex() {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 40;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d')!;
   ctx.fillStyle = '#0d3166';
   ctx.fillRect(0, 0, 128, 40);
   ctx.fillStyle = '#ffffff';

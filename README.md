@@ -1,29 +1,31 @@
 # ArcDrivers
 
-Üç şeritli, gece atmosferinde geçen Three.js trafik kaçış oyunu.
+**İstanbul gecelerinde trafiğe meydan oku.** ArcDrivers, Three.js ile geliştirilen üç şeritli bir arcade sürüş oyunudur. Dört karakterden birini seç, trafiğe karşı sür ve özel güçlerini kullanarak en yüksek mesafeye ulaş.
 
-## Çalıştırma
+## Öne çıkanlar
+
+- Her biri kendine özgü aracı ve özel gücü olan dört karakter
+- Prosedürel 3D araçlar, gece şehir atmosferi ve sinematik güç anları
+- Prosedürel synthwave müziği, motor sesleri ve karakter konuşmaları
+- Klavye ve mobil kontroller; müzik, araç ve konuşma için ayrı ses ayarları
+
+## Oyna
+
+Projeyi yerel olarak çalıştırmak için [Bun](https://bun.sh/) kurulu olmalıdır:
 
 ```sh
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
-Üretim derlemesi için `npm run build` kullanın.
+Üretim derlemesini doğrulamak için:
+
+```sh
+bun run build
+```
 
 ## Kontroller
 
-- `A` / `D` veya sol/sağ okları: şerit değiştir.
-- Mobilde ekranı yatay kaydır veya alttaki yön düğmelerini kullan.
-- Sesi üst sağdaki düğmeden açıp kapat.
-
-## Modeller
-
-Oyun, modeller bulunmadığında prosedürel araçlarla çalışır. İsteğe bağlı glTF binary dosyalarını `public/models/` içine koyun: `alper.glb`, `borta.glb`, `burak.glb`, `umut.glb`. `src/models/ModelLoader.js` dosyası bunları yükler; eksik veya hatalı dosyalarda prosedürel araçlara döner. GLB araçlarını orijini taban merkezde, ileri yönü +Z olacak şekilde dışa aktarın.
-
-## Yapı
-
-- `src/game/`: sahne, trafik, efekt, sinematik, skor ve konuşma balonları.
-- `src/models/`: prosedürel araçlar ve GLB yükleyici.
-- `src/audio/`: Web Audio motoru, efektler ve Animalese tarzı konuşma sentezi.
-- `public/models/`: isteğe bağlı yerel GLB varlıkları.
+- `A` / `D` veya `←` / `→`: şerit değiştir
+- `P` veya `Esc`: duraklat
+- Mobilde kaydırma veya ekrandaki yön düğmeleri: şerit değiştir

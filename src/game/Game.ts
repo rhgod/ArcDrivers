@@ -1,0 +1,1680 @@
+import * as THREE from 'three';
+import { sharedBox, sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from '../models/SharedGeometry.ts';
+import { World, type MapId } from './World.ts';
+import { Traffic } from './Traffic.ts';
+import { Obstacles } from './Obstacles.ts';
+import { Effects } from './Effects.ts';
+import { Cinematics } from './Cinematics.ts';
+import { getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
+import { CharacterPreviews } from './CharacterPreviews.ts';
+import { AudioManager } from '../audio/AudioManager.ts';
+import { LeaderboardService } from './LeaderboardService.ts';
+import type { ScoreEntry } from './LeaderboardService.ts';
+import { createCharacterVehicle, createTank, createPoliceCar } from '../models/ProceduralVehicles.ts';
+import { createDriver, animateDriver, createPoliceOfficer } from '../models/DriverModels.ts';
+import { CHARACTERS, getCharacter } from './Characters.ts';
+import type { Character, CharacterId } from './Characters.ts';
+
+const LANE_X = [-4.15, 0, 4.15];
+const PLAYER_Z = 2.0; // Moved further forward so the ENTIRE vehicle & driver are clearly visible!
+const CHAR_STORAGE_KEY = 'arcdrivers.character.v1';
+const PLAYER_NAME_STORAGE_KEY = 'arcdrivers.playerName.v1';
+const MAP_STORAGE_KEY = 'arcdrivers.map.v1';
+const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in daylight
+const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
+const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
+type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
+type MenuScreen = 'welcome' | 'select' | 'map' | 'over';
+type GameState = 'ready' | 'playing' | 'ending' | 'over';
+type PowerUpId = CharacterId;
+const POWERUP_DURATION = 6.2;
+const START_SPEED = 20;
+const TOP_SPEED = 59; // ~330 km/h on the HUD
+const SPEED_RAMP_SECONDS = 71;
+const POLICE_CHASE_DURATION = 10;
+const MAX_HITS = 3; // 2 survivable crashes (1: angry shout, 2: police chase), 3: game over
+const ANGRY_LINES = [
+  'Önüne baksana be!',
+  'Arabama vurdun!',
+  'Ehliyeti kasaptan mı aldın?!',
+  'Gözün kör mü kardeş?!',
+  'Kaza yaptık ya!',
+  'Sigortayı arıyorum!',
+];
+const formatScore = (score: number): string => String(Math.floor(score)).padStart(6, '0');
+
+const TRAIL_GEOM = new THREE.PlaneGeometry(0.16, 1.15);
+TRAIL_GEOM.rotateX(-Math.PI / 2);
+const TRAIL_MAT = new THREE.MeshBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.62, depthWrite: false });
+
+const SPEECH_INTERVAL = 7; // Seconds between remarks while driving
+const BRAND_COLOR = '#f6f4ee'; // Matches --brand in style.css
+const CREW_COLORS = CHARACTERS.map((char) => char.stageColor); // Matches --crew in style.css
+const POLICE_COLOR = '#d90429';
+const POWERUP_WARNING = 1.5; // Seconds left when the screen frame starts to flicker
+const TANK_SCALE = 0.92;
+
+const POWERUP_LABELS: Record<CharacterId, string> = {
+  alper: 'TURBO TEK TEKER',
+  borta: 'TRAFİK PANİKTE!',
+  burak: 'YANDAN VUR, UÇUR!',
+  umut: 'TANK MODU — EZ GEÇ!',
+};
+
+function getElement<T extends HTMLElement = HTMLElement>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`Required UI element not found: ${selector}`);
+  return element;
+}
+
+function createPickupMesh(char: Character): THREE.Group {
+  const g = new THREE.Group();
+  const glowColor = new THREE.Color(char.accent);
+  const ring = new THREE.Mesh(
+    sharedTorus(0.72, 0.065, 8, 20),
+    new THREE.MeshBasicMaterial({ color: glowColor }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  g.add(ring);
+
+  let core;
+  if (char.itemKey === 'GoPro') {
+    core = new THREE.Mesh(
+      sharedBox(0.5, 0.36, 0.3),
+      sharedLambert(0x1a2028),
+    );
+    const lens = new THREE.Mesh(
+      sharedCylinder(0.12, 0.12, 0.12, 10),
+      new THREE.MeshBasicMaterial({ color: 0x62dcff }),
+    );
+    lens.rotation.x = Math.PI / 2;
+    lens.position.z = 0.19;
+    core.add(lens);
+  } else if (char.itemKey === 'IQOS') {
+    core = new THREE.Mesh(
+      sharedCylinder(0.085, 0.085, 0.72, 10),
+      sharedLambert(0xf2eee6),
+    );
+    core.rotation.z = 0.42;
+  } else if (char.itemKey === 'Dumbell') {
+    core = new THREE.Group();
+    const bar = new THREE.Mesh(sharedCylinder(0.055, 0.055, 0.82, 8), sharedLambert(0xc8d2da));
+    bar.rotation.z = Math.PI / 2;
+    core.add(bar);
+    for (const s of [-1, 1]) {
+      const w = new THREE.Mesh(sharedCylinder(0.22, 0.22, 0.15, 8), sharedLambert(0x242b34));
+      w.rotation.z = Math.PI / 2;
+      w.position.x = s * 0.34;
+      core.add(w);
+    }
+  } else {
+    core = new THREE.Group();
+    const billMat = new THREE.MeshBasicMaterial({ color: 0x7be895, side: THREE.DoubleSide });
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(sharedPlane(0.58, 0.3), billMat);
+      b.position.set((i - 1) * 0.12, (i - 1) * 0.1, 0);
+      b.rotation.set(0.2 * i, 0.35 * i, 0.15);
+      core.add(b);
+    }
+  }
+  core.position.y = 0.7;
+  g.add(core);
+  g.userData.core = core;
+  return g;
+}
+
+export class Game {
+  canvas: HTMLCanvasElement;
+  world: World;
+  effects: Effects;
+  audio: AudioManager;
+  audioVolumes: Record<AudioCategory, number>;
+  leaderboard: LeaderboardService;
+  bubbles: SpeechBubbles;
+  selectedCharacterId: CharacterId;
+  playerName: string;
+  player: THREE.Group | null;
+  isTankForm: boolean;
+  showroomPad: THREE.Group;
+  showroomGroup: THREE.Group;
+  showroomVehicle: THREE.Group | null;
+  showroomDriver: THREE.Group | null;
+  lane: number;
+  targetLane: number;
+  score: number;
+  elapsed: number;
+  totalTime: number;
+  speed: number;
+  state: GameState;
+  lastFrame: number;
+  frameDt: number;
+  paused: boolean;
+  starting: boolean;
+  lateralSpeed: number;
+  powerUpsThisRun: number;
+  lastNearMissAt: number;
+  speechTimer: number;
+  complainNext: boolean; // The driver reacts to a hit once the other driver has shouted
+  lastLine: string;
+  playerSpeakingUntil: number;
+  menu: MenuScreen | null;
+  menuTalkTimer: number;
+  menuLineIndex: number;
+  crew: THREE.Group; // All four drivers, lined up on the title screen
+  cutInDriver: CharacterId | null;
+  cutInTime: number;
+  hits: number;
+  invulnTimer: number;
+  shakeAmount: number;
+  policeCar: THREE.Group | null;
+  policeOfficer: THREE.Group | null;
+  cinematicDriver: THREE.Group | null;
+  endSmokeTimer: number;
+  policeFlashTimer: number;
+  policeFlashState: boolean;
+  policeShoutTimer: number;
+  policeTimer: number;
+  powerUp: PowerUpId | null;
+  pendingPowerUp: Character | null;
+  powerUpRemaining: number;
+  powerUpFxTimer: number;
+  trailTimer: number;
+  trails: { mesh: THREE.Mesh; life: number }[];
+  pickups: { mesh: THREE.Group; char: Character; lane: number }[];
+  pickupTimer: number;
+  traffic: Traffic;
+  obstacles: Obstacles;
+  cinematics: Cinematics;
+  scoreEl: HTMLElement;
+  speedEl: HTMLElement;
+  powerHudEl: HTMLElement;
+  powerFrameEl: HTMLElement;
+  powerNameEl: HTMLElement;
+  powerFillEl: HTMLElement;
+  livesHudEl: HTMLElement;
+  pauseButtonEl: HTMLElement;
+  pauseScreenEl: HTMLElement;
+  skipButtonEl: HTMLElement;
+  menuScreens: Record<MenuScreen, HTMLElement>;
+  cutInEl: HTMLElement;
+  cutInFaceEl: HTMLCanvasElement;
+  nicknameInputEl: HTMLInputElement;
+  nicknameErrorEl: HTMLElement;
+  controlsToastEl: HTMLElement;
+  controlsToastTimeout: ReturnType<typeof setTimeout> | null;
+  toastTimeout: ReturnType<typeof setTimeout> | null;
+  lastScoreText: string;
+  lastSpeedText: string;
+  previews: CharacterPreviews;
+
+  constructor() {
+    this.canvas = getElement<HTMLCanvasElement>('#game-canvas');
+    this.world = new World(this.canvas);
+    this.effects = new Effects(this.world.scene);
+    this.audio = new AudioManager();
+    this.audioVolumes = this.loadAudioVolumes();
+    for (const category of Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioCategory[]) {
+      const volume = this.audioVolumes[category];
+      this.audio.setCategoryVolume(category, volume);
+    }
+    this.leaderboard = new LeaderboardService();
+    this.bubbles = new SpeechBubbles(getElement('#speech-layer'), this.world.camera, {
+      speakAnimalese: (text, voice) => this.audio.speakAnimalese(text, voice),
+    });
+
+    this.selectedCharacterId = this.loadSavedCharacter();
+    this.playerName = this.loadSavedPlayerName();
+    this.player = null;
+    this.isTankForm = false;
+    this.showroomPad = this.createShowroomPad();
+    this.showroomGroup = new THREE.Group();
+    this.showroomGroup.position.set(2.55, 0.05, 3.4);
+    this.showroomVehicle = null;
+    this.showroomDriver = null;
+    this.world.scene.add(this.showroomPad);
+    this.world.scene.add(this.showroomGroup);
+
+    this.lane = 1;
+    this.targetLane = 1;
+    this.score = 0;
+    this.elapsed = 0;
+    this.totalTime = 0;
+    this.speed = START_SPEED;
+    this.state = 'ready';
+    this.lastFrame = 0;
+    this.frameDt = 0;
+    this.paused = false;
+    this.starting = false;
+    this.lateralSpeed = 0;
+    this.powerUpsThisRun = 0;
+    this.lastNearMissAt = -5;
+    this.speechTimer = 0;
+    this.complainNext = false;
+    this.lastLine = '';
+    this.playerSpeakingUntil = 0;
+    this.menu = null;
+    this.menuTalkTimer = 0;
+    this.menuLineIndex = 0;
+    this.cutInDriver = null;
+    this.cutInTime = 0;
+    this.crew = new THREE.Group();
+    CHARACTERS.forEach((char, i) => {
+      const driver = createDriver(char.id, { pose: 'standing' });
+      driver.position.set((i - 1.5) * 0.98, 0, i % 2 ? 0.55 : 0.1);
+      driver.rotation.y = (1.5 - i) * 0.14;
+      this.crew.add(driver);
+    });
+    this.crew.position.set(3.0, 0.05, 4.4);
+    this.world.scene.add(this.crew);
+
+    // 3-strike crash system + police chase car
+    this.hits = 0;
+    this.invulnTimer = 0;
+    this.shakeAmount = 0;
+    this.policeCar = null;
+    this.policeOfficer = null;
+    this.cinematicDriver = null;
+    this.endSmokeTimer = 0;
+    this.policeFlashTimer = 0;
+    this.policeFlashState = false;
+    this.policeShoutTimer = 0;
+    this.policeTimer = 0;
+
+    // Active character-specific power-up state
+    this.powerUp = null; // 'alper' | 'borta' | 'burak' | 'umut' | null
+    this.pendingPowerUp = null;
+    this.powerUpRemaining = 0;
+    this.powerUpFxTimer = 0;
+    this.trailTimer = 0;
+    this.trails = [];
+
+    this.pickups = [];
+    this.pickupTimer = 4.2;
+
+    this.traffic = new Traffic(this.world.scene, {
+      onCollision: (hitVehicle, gender) => this.handleCrash(hitVehicle, gender),
+      onNearMiss: (position) => this.nearMiss(position),
+      onBubble: (vehicle, name, line, duration, gender, variant = 'normal') => {
+        this.bubbles.show(vehicle, name, line, Math.max(duration, 3200), {
+          role: 'traffic',
+          variant,
+          voice: gender,
+        });
+      },
+      onPassed: () => { this.score += 12; },
+      onSmash: (pos) => {
+        this.score += 150;
+        this.audio.drift();
+        this.showToast('YOLDAN ÇIKTI  +150');
+        this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.9, 0)), count: 14, color: 0xffb347, speed: 6, size: 0.14, life: 0.55, gravity: 3 });
+      },
+      onCrush: (pos) => {
+        this.score += 180;
+        this.audio.tankBlast();
+        this.showToast('EZİLDİ  +180');
+        this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.6, 0)), count: 18, color: 0xff8c3d, speed: 7, size: 0.16, life: 0.65, gravity: 3.5 });
+      },
+    });
+
+    this.obstacles = new Obstacles(this.world.scene, {
+      onHit: (pos, label) => this.handleObstacleHit(pos, label),
+      onShout: (soldier, line) => this.bubbles.show(soldier, 'ASKER', line, 3200, {
+        role: 'traffic',
+        variant: 'reaction',
+        voice: 'male',
+      }),
+      onCrush: (pos) => {
+        this.score += 90;
+        this.audio.tankBlast();
+        this.showToast('ENGEL EZİLDİ  +90');
+        this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.4, 0)), count: 12, color: 0xff8c3d, speed: 6, size: 0.13, life: 0.5, gravity: 3 });
+      },
+    });
+
+    this.cinematics = new Cinematics(this.world, this.audio, {
+      onSpeech: (actor, name, line, duration, options) => this.bubbles.show(actor, name, line, duration, options),
+      onShotStart: (profile) => this.beginShot(profile),
+      onShotEnd: () => this.endShot(),
+    });
+
+    this.scoreEl = getElement('#score');
+    this.speedEl = getElement('#speed');
+    this.powerHudEl = getElement('#powerup-hud');
+    this.powerFrameEl = getElement('#power-frame');
+    this.powerNameEl = getElement('#powerup-name');
+    this.powerFillEl = getElement('#powerup-fill');
+    this.livesHudEl = getElement('#lives-hud');
+    this.pauseButtonEl = getElement('#pause-button');
+    this.pauseScreenEl = getElement('#pause-screen');
+    this.skipButtonEl = getElement('#skip-button');
+    this.menuScreens = {
+      welcome: getElement('#welcome-screen'),
+      select: getElement('#start-screen'),
+      map: getElement('#map-screen'),
+      over: getElement('#game-over-screen'),
+    };
+    this.cutInEl = getElement('#cut-in');
+    this.cutInFaceEl = getElement<HTMLCanvasElement>('#cut-in-face');
+    this.nicknameInputEl = getElement<HTMLInputElement>('#nickname-input');
+    this.nicknameErrorEl = getElement('#nickname-error');
+    this.controlsToastEl = getElement('#controls-toast');
+    this.controlsToastTimeout = null;
+    this.toastTimeout = null;
+    if (this.nicknameInputEl) this.nicknameInputEl.value = this.playerName;
+    this.lastScoreText = '';
+    this.lastSpeedText = '';
+
+    this.buildCharacterSelector();
+    this.previews = new CharacterPreviews();
+    this.bindUI();
+    this.updateBest();
+    this.renderLeaderboard();
+    this.selectCharacter(this.selectedCharacterId, { playVoice: false });
+    this.selectMap(this.loadMap());
+    this.setMenu('welcome');
+
+    this.animate = this.animate.bind(this);
+    requestAnimationFrame(this.animate);
+
+    const loading = getElement('#loading-screen');
+    requestAnimationFrame(() => loading.classList.add('done'));
+  }
+
+  loadSavedCharacter(): CharacterId {
+    try {
+      const id = localStorage.getItem(CHAR_STORAGE_KEY);
+      const character = CHARACTERS.find((entry) => entry.id === id);
+      if (character) return character.id;
+    } catch { /* ignore */ }
+    return 'alper';
+  }
+
+  loadSavedPlayerName(): string {
+    try {
+      return (localStorage.getItem(PLAYER_NAME_STORAGE_KEY) || '').trim().slice(0, 18);
+    } catch { /* ignore */ }
+    return '';
+  }
+
+  loadAudioVolumes(): Record<AudioCategory, number> {
+    try {
+        const saved = JSON.parse(localStorage.getItem(AUDIO_SETTINGS_KEY) || '{}') as Partial<Record<AudioCategory, unknown>>;
+        const volumes: Record<AudioCategory, number> = { ...DEFAULT_AUDIO_VOLUMES };
+        for (const category of Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioCategory[]) {
+          const fallback = DEFAULT_AUDIO_VOLUMES[category];
+          const volume = saved[category];
+          volumes[category] = typeof volume === 'number' && Number.isFinite(volume)
+            ? Math.min(1, Math.max(0, volume))
+            : fallback;
+        }
+        return volumes;
+    } catch {
+      return { ...DEFAULT_AUDIO_VOLUMES };
+    }
+  }
+
+  saveAudioVolumes(): void {
+    try {
+      localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(this.audioVolumes));
+    } catch { /* ignore unavailable storage */ }
+  }
+
+  bindAudioSettings(): void {
+    const panel = getElement('#audio-settings');
+    const toggle = getElement('#audio-settings-toggle');
+    const setOpen = (open: boolean): void => {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+
+    toggle.addEventListener('click', () => setOpen(panel.hidden));
+    getElement('#audio-settings-close').addEventListener('click', () => setOpen(false));
+    document.addEventListener('pointerdown', (event) => {
+      if (event.target instanceof Node && !panel.hidden && !panel.contains(event.target) && !toggle.contains(event.target)) setOpen(false);
+    });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !panel.hidden) {
+        event.preventDefault(); // Do not also toggle pause
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+
+    for (const category of Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioCategory[]) {
+      const slider = getElement<HTMLInputElement>(`#${category}-volume`);
+      const output = getElement<HTMLOutputElement>(`#${category}-volume-value`);
+      slider.value = String(this.audioVolumes[category]);
+      output.value = `${Math.round(this.audioVolumes[category] * 100)}%`;
+      slider.addEventListener('input', () => {
+        const volume = this.audio.setCategoryVolume(category, Number(slider.value));
+        this.audioVolumes[category] = volume;
+        output.value = `${Math.round(volume * 100)}%`;
+      });
+      slider.addEventListener('change', () => this.saveAudioVolumes());
+    }
+  }
+
+  createShowroomPad(): THREE.Group {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.05, 3.25, 0.14, 24),
+      new THREE.MeshLambertMaterial({ color: 0x151e28 }),
+    );
+    base.position.y = -0.02;
+    group.add(base);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(3.08, 0.045, 6, 32),
+      new THREE.MeshBasicMaterial({ color: 0xf6f4ee }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.055;
+    group.add(ring);
+
+    group.userData.ring = ring;
+    group.position.set(2.55, 0, 3.4);
+    return group;
+  }
+
+  buildCharacterSelector(): void {
+    const container = getElement('#character-grid');
+    container.innerHTML = '';
+    for (const char of CHARACTERS) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'char-card';
+      card.dataset.char = char.id;
+      card.style.setProperty('--char-stage', char.stageColor);
+      card.innerHTML = `
+        <canvas data-preview="${char.id}" aria-hidden="true"></canvas>
+        <span class="char-number" aria-hidden="true">${CHARACTERS.indexOf(char) + 1}</span>
+        <strong>${char.name}</strong>
+      `;
+      card.addEventListener('click', () => this.selectCharacter(char.id, { playVoice: true }));
+      container.appendChild(card);
+    }
+  }
+
+  async selectCharacter(id: CharacterId, { playVoice = false }: { playVoice?: boolean } = {}): Promise<void> {
+    const char = getCharacter(id);
+    this.selectedCharacterId = char.id;
+    try { localStorage.setItem(CHAR_STORAGE_KEY, char.id); } catch { /* ignore */ }
+
+    // Rebuild showroom showcase: vehicle + driver STANDING beside it holding their signature item!
+    if (this.showroomVehicle) this.showroomGroup.remove(this.showroomVehicle);
+    if (this.showroomDriver) this.showroomGroup.remove(this.showroomDriver);
+    this.showroomVehicle = createCharacterVehicle(char.id, { withDriver: false });
+    const beam = this.showroomVehicle.getObjectByName('headlight-beam');
+    if (beam) beam.visible = false; // Reads as a grey smear on the flat backdrop
+    this.showroomVehicle.position.set(char.id === 'alper' ? -0.4 : -0.5, 0, -0.5);
+    this.showroomGroup.add(this.showroomVehicle);
+
+    this.showroomDriver = createDriver(char.id, { pose: 'standing' });
+    this.showroomDriver.position.set(1.05, 0, 1.5);
+    this.showroomDriver.rotation.y = -0.25;
+    this.showroomGroup.add(this.showroomDriver);
+
+    // Build actual gameplay player vehicle (with driver seated inside/on it)
+    if (this.player) this.world.scene.remove(this.player);
+    this.isTankForm = false;
+    this.player = createCharacterVehicle(char.id, { withDriver: true });
+    this.player.rotation.order = 'YXZ';
+    this.player.position.set(LANE_X[this.targetLane], 0, PLAYER_Z);
+    this.player.rotation.set(0, Math.PI, 0);
+    this.player.visible = this.state === 'playing';
+    this.world.scene.add(this.player);
+
+    document.querySelectorAll<HTMLElement>('.char-card').forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.char === char.id);
+      btn.setAttribute('aria-pressed', String(btn.dataset.char === char.id));
+    });
+    if (this.menu === 'select') this.showProfile(char);
+    if (playVoice) {
+      this.bubbles.clear();
+      await this.audio.start();
+      if (this.menu === 'select' && this.selectedCharacterId === char.id) this.talkInMenu();
+    }
+  }
+
+  /** Every menu shares one poster stage; `null` clears it away for the drive. */
+  setMenu(menu: MenuScreen | null): void {
+    this.menu = menu;
+    getElement('#game-root').classList.toggle('in-menu', menu !== null);
+    for (const [name, screen] of Object.entries(this.menuScreens)) screen.classList.toggle('hidden', name !== menu);
+    this.previews.setActive(menu === 'select');
+    this.crew.visible = menu === 'welcome';
+    this.showroomPad.visible = menu !== null;
+    this.showroomGroup.visible = menu !== null && menu !== 'welcome';
+    this.world.camera.fov = menu ? 40 : 57;
+    this.world.camera.updateProjectionMatrix();
+    this.bubbles.clear();
+    this.menuTalkTimer = 0.9;
+
+    const char = getCharacter(this.selectedCharacterId);
+    if (menu === 'select') {
+      this.showProfile(char);
+      return;
+    }
+    const color = menu === 'welcome' ? BRAND_COLOR : char.stageColor;
+    this.setStageColor(color);
+    this.world.setStage(...this.getStageColors());
+    if (menu !== 'welcome') this.playWipe();
+  }
+
+  /** The title screen belongs to all four drivers, the other menus to the chosen one. */
+  getStageColors(): string[] {
+    if (!this.menu) return [];
+    return this.menu === 'welcome' ? CREW_COLORS : [getCharacter(this.selectedCharacterId).stageColor];
+  }
+
+  setStageColor(color: string): void {
+    const { style } = getElement('#game-root');
+    style.setProperty('--stage', color);
+    style.setProperty('--on-stage', color === BRAND_COLOR ? 'var(--ink)' : 'var(--paper)');
+  }
+
+  /** A slanted slash covers the screen and sweeps off, hiding whatever changed underneath. */
+  playWipe(): void {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    getElement('#slash-wipe').animate(
+      [{ transform: 'translateX(-6%) skewX(-22deg)' }, { transform: 'translateX(130%) skewX(-22deg)' }],
+      { duration: 480, easing: 'cubic-bezier(.6, 0, .3, 1)' },
+    );
+  }
+
+  /** Spells a word in mismatched letters, as if cut out of magazines. */
+  setCutout(element: HTMLElement, text: string): void {
+    element.setAttribute('aria-label', text);
+    element.replaceChildren(...Array.from(text, (letter, i) => {
+      const span = document.createElement('span');
+      span.textContent = letter;
+      if (letter === ' ') span.className = 'gap';
+      span.style.setProperty('--i', String(i));
+      return span;
+    }));
+  }
+
+  showProfile(char: Character): void {
+    this.world.setStage(char.stageColor);
+    this.setStageColor(char.stageColor);
+    this.setCutout(getElement('#select-name'), char.name);
+    getElement('#select-vehicle').textContent = char.vehicleName;
+    getElement('#select-item').textContent = char.item;
+    getElement('#select-power').textContent = char.power;
+    this.playWipe();
+  }
+
+  /** Cinematic dressing: flat colour sky, slash wipe and a cut-in with the driver's eyes. */
+  beginShot(profile: Character | 'police'): void {
+    const police = profile === 'police';
+    const color = police ? POLICE_COLOR : profile.stageColor;
+    getElement('#game-root').classList.add('in-shot');
+    this.bubbles.inShot = true;
+    this.bubbles.clear(); // Leftover chatter would stack on the cinematic line
+    // Slide the picture up so the cut-in strip does not cover the wheels
+    const { camera } = this.world;
+    camera.setViewOffset(camera.aspect, 1, 0, 0.08, camera.aspect, 1);
+    this.setStageColor(color);
+    this.world.setShot(color);
+    this.setCutout(getElement('#cut-in-title'), police ? 'YAKALANDIN!' : profile.shotTitle);
+    this.cutInDriver = police ? this.selectedCharacterId : profile.id;
+    this.cutInTime = 0;
+    this.cutInEl.classList.add('active');
+    this.playWipe();
+  }
+
+  endShot(): void {
+    getElement('#game-root').classList.remove('in-shot');
+    this.world.camera.clearViewOffset();
+    this.bubbles.inShot = false;
+    this.setStageColor(getCharacter(this.selectedCharacterId).stageColor);
+    this.world.setShot(null);
+    this.cutInDriver = null;
+    this.cutInEl.classList.remove('active');
+    this.playWipe();
+  }
+
+  updateCutIn(dt: number): void {
+    if (!this.cutInDriver) return;
+    this.cutInTime += dt;
+    this.previews.renderCutIn(this.cutInDriver, this.cutInTime, this.cutInFaceEl);
+  }
+
+  /** Menu chatter: the crew takes turns on the title screen, elsewhere the chosen driver talks. */
+  talkInMenu(): void {
+    const turn = this.menuLineIndex++;
+    let char = getCharacter(this.selectedCharacterId);
+    let speaker: THREE.Object3D | null = this.showroomDriver;
+    let line = [char.line, ...char.selectLines][turn % (char.selectLines.length + 1)];
+    if (this.menu === 'welcome') {
+      const index = (turn * 3) % CHARACTERS.length; // Hops around the line-up
+      char = CHARACTERS[index];
+      speaker = this.crew.children[index];
+      line = char.selectLines[Math.floor(turn / CHARACTERS.length) % char.selectLines.length];
+    } else if (this.menu === 'map') {
+      line = turn % 2 ? line : char.mapLines[this.world.map];
+    } else if (this.menu === 'over') {
+      line = this.pickLine(char.loseLines);
+    }
+    if (!speaker) return;
+    const typing = getLineDuration(line);
+    this.bubbles.clear();
+    this.bubbles.show(speaker, char.name, line, (typing + 2.4) * 1000, {
+      role: 'character',
+      accent: char.stageColor,
+      voice: char.voice,
+      nearby: true,
+    });
+    this.playerSpeakingUntil = this.totalTime + typing;
+    this.menuTalkTimer = this.menu === 'over' ? Infinity : typing + (this.menu === 'welcome' ? 3 : 5);
+  }
+
+  selectMap(map: MapId): void {
+    this.world.setMap(map);
+    this.world.setStage(...this.getStageColors());
+    getElement('#game-root').classList.toggle('day', map === 'day');
+    document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.map === map));
+    });
+    try { localStorage.setItem(MAP_STORAGE_KEY, map); } catch { /* ignore */ }
+  }
+
+  showMapSelection(): void {
+    document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
+      this.world.drawPreview(button.dataset.map as MapId, button.querySelector('canvas')!);
+    });
+    this.setMenu('map');
+    this.menuLineIndex = 0; // Opens with the line about the map
+  }
+
+  /** Picks a map on the map screen and lets the driver comment on it. */
+  chooseMap(map: MapId): void {
+    if (map === this.world.map) return;
+    this.selectMap(map);
+    this.menuLineIndex = 0;
+    this.talkInMenu();
+  }
+
+  loadMap(): MapId {
+    try { return localStorage.getItem(MAP_STORAGE_KEY) === 'day' ? 'day' : 'night'; } catch { return 'night'; }
+  }
+
+  stepSelection(direction: number): void {
+    const index = CHARACTERS.findIndex((char) => char.id === this.selectedCharacterId);
+    const next = CHARACTERS[(index + direction + CHARACTERS.length) % CHARACTERS.length];
+    void this.selectCharacter(next.id, { playVoice: true });
+  }
+
+  bindUI(): void {
+    getElement('#nickname-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      this.showCharacterSelection();
+    });
+    document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
+      button.addEventListener('click', () => this.chooseMap(button.dataset.map as MapId));
+    });
+    getElement('#map-button').addEventListener('click', () => this.showMapSelection());
+    getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
+    getElement('#start-button').addEventListener('click', () => this.start());
+    getElement('#restart-button').addEventListener('click', () => this.start());
+    document.querySelector('#change-char-button')?.addEventListener('click', () => this.returnToMenu());
+    getElement('#sound-toggle').addEventListener('click', () => {
+      this.audio.setEnabled(!this.audio.enabled);
+      getElement('#sound-icon').textContent = this.audio.enabled ? '♫' : '×';
+      getElement('#sound-toggle').setAttribute('aria-pressed', String(this.audio.enabled));
+    });
+    this.bindAudioSettings();
+    this.pauseButtonEl.addEventListener('click', () => this.setPaused(true));
+    getElement('#resume-button').addEventListener('click', () => this.setPaused(false));
+    getElement('#pause-menu-button').addEventListener('click', () => this.returnToMenu());
+    this.skipButtonEl.addEventListener('click', () => this.skipEnding());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.setPaused(true);
+        this.audio.suspend();
+      } else if (!this.paused) {
+        this.audio.resume();
+      }
+    });
+    getElement('#left-control').addEventListener('click', () => this.changeLane(-1));
+    getElement('#right-control').addEventListener('click', () => this.changeLane(1));
+    window.addEventListener('keydown', (event) => {
+      if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
+      if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.changeLane(-1);
+      if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.changeLane(1);
+      if (event.repeat) return;
+      if (this.menu === 'select') {
+        const key = event.key.toLowerCase();
+        if (key === 'arrowup' || key === 'w') this.stepSelection(-1);
+        else if (key === 'arrowdown' || key === 's') this.stepSelection(1);
+        // Enter confirms the highlighted driver even while a roster strip has focus
+        const focused = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.char-card') : null;
+        if (event.key === 'Enter' && focused?.dataset.char === this.selectedCharacterId) {
+          event.preventDefault();
+          this.showMapSelection();
+          return;
+        }
+      } else if (this.menu === 'map') {
+        const key = event.key.toLowerCase();
+        if (['arrowup', 'w', 'arrowleft', 'a'].includes(key)) this.chooseMap('night');
+        else if (['arrowdown', 's', 'arrowright', 'd'].includes(key)) this.chooseMap('day');
+        else if (key === 'escape') this.setMenu('select');
+        else if (key === 'enter' && event.target instanceof HTMLElement && event.target.closest('.map-card')) {
+          event.preventDefault();
+          void this.start();
+          return;
+        }
+      }
+      if ((event.key === 'Escape' || event.key.toLowerCase() === 'p') && !event.defaultPrevented) this.setPaused(!this.paused);
+      // A focused button already turns Enter into its own click
+      if (event.target instanceof HTMLButtonElement) return;
+      if (this.state === 'ending' && (event.key === 'Enter' || event.key === ' ')) {
+        this.skipEnding();
+        return;
+      }
+      if (event.key !== 'Enter') return;
+      if (this.menu === 'select') this.showMapSelection();
+      else if (this.menu === 'map' || this.menu === 'over') void this.start();
+    });
+    let touchStart: number | null = null;
+    this.canvas.addEventListener('touchstart', (event) => { touchStart = event.changedTouches[0].clientX; }, { passive: true });
+    this.canvas.addEventListener('touchend', (event) => {
+      if (touchStart === null) return;
+      const delta = event.changedTouches[0].clientX - touchStart;
+      if (Math.abs(delta) > 24) this.changeLane(delta > 0 ? 1 : -1);
+      touchStart = null;
+    }, { passive: true });
+  }
+
+  showCharacterSelection(): void {
+    const name = this.nicknameInputEl.value.trim();
+    if (!name) {
+      this.nicknameInputEl.setAttribute('aria-invalid', 'true');
+      this.nicknameErrorEl.hidden = false;
+      this.nicknameInputEl.focus();
+      return;
+    }
+
+    this.playerName = name.slice(0, 18);
+    this.nicknameInputEl.value = this.playerName;
+    this.nicknameInputEl.removeAttribute('aria-invalid');
+    this.nicknameErrorEl.hidden = true;
+    try { localStorage.setItem(PLAYER_NAME_STORAGE_KEY, this.playerName); } catch { /* ignore */ }
+    this.setMenu('select');
+    void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused || (paused && this.state !== 'playing')) return;
+    this.paused = paused;
+    this.pauseScreenEl.classList.toggle('hidden', !paused);
+    this.pauseButtonEl.hidden = paused || this.state !== 'playing';
+    if (paused) {
+      this.audio.suspend();
+      getElement('#resume-button').focus();
+    } else {
+      this.audio.resume();
+    }
+  }
+
+  skipEnding(): void {
+    if (this.state === 'ending') this.cinematics.finish();
+  }
+
+  returnToMenu(): void {
+    this.audio.stopGameplayAudio();
+    this.endPowerUp();
+    this.clearPolice();
+    this.clearPoliceOfficer();
+    this.clearCinematicDriver();
+    this.state = 'ready';
+    this.setPaused(false);
+    this.pauseButtonEl.hidden = true;
+    this.traffic.clear();
+    this.obstacles.clear();
+    this.clearPickups();
+    this.clearTrails();
+    this.bubbles.clear();
+    this.cinematics.finish();
+    getElement('#hud').classList.add('hidden');
+    this.setMenu('select');
+    void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
+  }
+
+  async start(): Promise<void> {
+    if (!this.player || this.starting || this.state === 'playing' || this.state === 'ending') return;
+    this.starting = true;
+    try {
+      await this.audio.start();
+    } finally {
+      this.starting = false;
+    }
+    this.audio.startGameplayAudio();
+    const char = getCharacter(this.selectedCharacterId);
+    this.endPowerUp();
+    this.clearPolice();
+    this.clearPoliceOfficer();
+    this.clearCinematicDriver();
+    this.hits = 0;
+    this.invulnTimer = 0;
+    this.shakeAmount = 0;
+    this.updateLivesHud();
+    this.state = 'playing';
+    this.score = 0;
+    this.elapsed = 0;
+    this.speed = START_SPEED;
+    this.lateralSpeed = 0;
+    this.powerUpsThisRun = 0;
+    this.lane = 1;
+    this.targetLane = 1;
+    this.lastNearMissAt = -5;
+    this.complainNext = false;
+    this.pickupTimer = 4.0;
+    this.traffic.clear();
+    this.obstacles.clear();
+    this.obstacles.soldiersEnabled = char.id === 'umut';
+    this.clearPickups();
+    this.clearTrails();
+    this.bubbles.clear();
+    this.cinematics.finish();
+    this.setMenu(null);
+
+    // Ensure clean hero vehicle (not leftover tank) & matching engine voice
+    if (this.isTankForm) this.swapPlayerVehicle(createCharacterVehicle(char.id), false);
+    this.audio.setVehicleType(char.id === 'alper' ? 'bike' : 'car');
+    const player = this.player;
+    player.visible = true;
+    player.position.set(0, 0, PLAYER_Z);
+    player.rotation.set(0, Math.PI, 0);
+    this.world.camera.position.set(0, 4.9, 12.2);
+    this.world.camera.lookAt(0, 0.9, -9);
+
+    getElement('#hud').classList.remove('hidden');
+    const driverHud = document.querySelector('#hud-driver');
+    if (driverHud) driverHud.textContent = `${char.name} • ${char.vehicleName}`;
+    this.updateBest();
+    this.showToast(`${char.item.toLocaleUpperCase('tr-TR')} TOPLA!`);
+    this.showControlsHint();
+    this.sayWhileDriving(char.startLines);
+    this.speechTimer = 3.0;
+    this.pauseButtonEl.hidden = false;
+    if (document.hidden) this.setPaused(true);
+  }
+
+  swapPlayerVehicle(newVehicle: THREE.Group, isTank: boolean): void {
+    const player = this.player;
+    if (!player) return;
+    const pos = player.position.clone();
+    const rot = player.rotation.clone();
+    this.world.scene.remove(player);
+    this.player = newVehicle;
+    this.player.rotation.order = 'YXZ';
+    this.player.position.copy(pos);
+    this.player.rotation.copy(rot);
+    this.isTankForm = isTank;
+    this.world.scene.add(this.player);
+    this.bubbles.retarget(player, this.player);
+    this.cinematics.setTarget(this.player);
+  }
+
+  /** Umut's car buckles, bursts, and pops back out as a tank while the camera is on it. */
+  morphIntoTank(progress: number): void {
+    const swapAt = 0.42;
+    if (!this.isTankForm && this.player) {
+      const strain = Math.min(1, progress / swapAt);
+      this.player.scale.set(1 + strain * 0.16, 1 - strain * 0.3, 1 + strain * 0.05);
+      this.player.rotation.z = Math.sin(progress * 95) * 0.07 * strain;
+      if (progress < swapAt) return;
+
+      const flashPos = this.player.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+      this.effects.burst({ position: flashPos, count: 24, color: 0xffc64b, speed: 7, size: 0.16, life: 0.55, gravity: 1.5 });
+      this.effects.smoke(flashPos, { count: 5, color: 0xd9d2bd, size: 1.7, life: 0.8, velocity: 1.6 });
+      this.effects.confetti(flashPos, 22);
+      this.audio.tankBlast();
+      this.audio.setVehicleType('tank');
+      this.swapPlayerVehicle(createTank({ withUmut: true }), true);
+    }
+    if (!this.player) return;
+    // Ease-out-back: overshoots a little, then settles at full size
+    const grow = Math.min(1, (progress - swapAt) / (1 - swapAt)) - 1;
+    const size = 1 + 2.7 * grow ** 3 + 1.7 * grow ** 2;
+    this.player.scale.setScalar(TANK_SCALE * (0.45 + 0.55 * size));
+    this.player.userData.turret.rotation.y = grow * 2.4;
+  }
+
+  activatePowerUp(char: Character): void {
+    const player = this.player;
+    if (!player) return;
+    this.pendingPowerUp = char;
+    this.playerSpeakingUntil = this.totalTime + 2.2;
+
+    // The full hero shot plays once per run; later pickups only wait for the line to finish
+    const brief = this.powerUpsThisRun++ > 0;
+    if (!this.cinematics.start(char, player, {
+      brief,
+      onTransform: char.id === 'umut' ? (progress) => this.morphIntoTank(progress) : undefined,
+    })) {
+      this.pendingPowerUp = null;
+      this.beginPowerUp(char);
+    }
+  }
+
+  beginPowerUp(char: Character): void {
+    if (!this.player) return;
+    this.powerUp = char.id;
+    this.powerUpRemaining = POWERUP_DURATION;
+    this.powerUpFxTimer = 0;
+
+    if (char.id === 'alper') {
+      this.audio.wheelie();
+    } else if (char.id === 'borta') {
+      this.audio.smokePuff();
+    } else if (char.id === 'burak') {
+      this.audio.drift();
+    } else if (char.id === 'umut') {
+      this.morphIntoTank(1); // Normally already done by the cinematic
+    }
+
+    if (this.powerHudEl) {
+      this.powerHudEl.style.setProperty('--power-accent', char.stageColor);
+      this.powerNameEl.textContent = `${char.name} • ${POWERUP_LABELS[char.id]}`;
+      this.powerHudEl.classList.remove('hidden');
+    }
+    this.powerFrameEl.style.setProperty('--power-accent', char.stageColor);
+    this.powerFrameEl.classList.remove('expiring');
+    this.powerFrameEl.classList.add('active');
+  }
+
+  endPowerUp(): void {
+    this.pendingPowerUp = null;
+    this.powerFrameEl.classList.remove('active', 'expiring');
+    if (!this.powerUp) {
+      this.powerHudEl?.classList.add('hidden');
+      return;
+    }
+    const prev = this.powerUp;
+    this.powerUp = null;
+    this.powerUpRemaining = 0;
+    this.powerHudEl?.classList.add('hidden');
+
+    if (this.player) {
+      // Restore upright rotation & rolled-up windows cleanly
+      this.player.rotation.x = 0;
+      this.player.position.y = 0;
+      if (prev === 'borta') {
+        const baseY = this.player.userData.sideWinBaseY;
+        const wins = this.player.userData.windows;
+        if (wins && baseY !== undefined) {
+          if (wins[0]) wins[0].position.y = baseY;
+          if (wins[2]) wins[2].position.y = baseY;
+        }
+      } else if (prev === 'umut' && this.isTankForm) {
+        const flashPos = this.player.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+        this.effects.burst({ position: flashPos, count: 14, color: 0xffe484, speed: 5, size: 0.14, life: 0.45, gravity: 1 });
+        this.swapPlayerVehicle(createCharacterVehicle('umut'), false);
+        this.audio.setVehicleType('car');
+      }
+    }
+  }
+
+  changeLane(direction: number): void {
+    if (this.state !== 'playing' || this.paused) return;
+    const next = THREE.MathUtils.clamp(this.targetLane + direction, 0, 2);
+    if (next === this.targetLane) return;
+    this.targetLane = next;
+    this.audio.laneChange(direction);
+  }
+
+  spawnPickup(): void {
+    // STRICTLY ONLY spawn the currently selected character's signature item!
+    const char = getCharacter(this.selectedCharacterId);
+    const lane = Math.floor(Math.random() * 3);
+    const mesh = createPickupMesh(char);
+    mesh.position.set(LANE_X[lane], 0.25, -106);
+    this.world.scene.add(mesh);
+    this.pickups.push({ mesh, char, lane });
+  }
+
+  clearPickups(): void {
+    for (const p of this.pickups) this.world.scene.remove(p.mesh);
+    this.pickups.length = 0;
+  }
+
+  clearTrails(): void {
+    for (const tr of this.trails) this.world.scene.remove(tr.mesh);
+    this.trails.length = 0;
+  }
+
+  updatePickups(simDt: number, effectiveSpeed: number): void {
+    const player = this.player;
+    if (!player) return;
+    this.pickupTimer -= simDt;
+    // Don't spawn another item while already powered up
+    if (this.pickupTimer <= 0 && this.pickups.length < 1 && !this.powerUp && !this.pendingPowerUp) {
+      this.pickupTimer = 6.5 + Math.random() * 3.5;
+      this.spawnPickup();
+    }
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.mesh.position.z += effectiveSpeed * 0.9 * simDt;
+      p.mesh.userData.core.rotation.y += simDt * 2.8;
+      p.mesh.position.y = 0.28 + Math.sin(this.totalTime * 4 + i) * 0.12;
+      const dz = Math.abs(p.mesh.position.z - player.position.z);
+      const dx = Math.abs(p.mesh.position.x - player.position.x);
+      if (dz < 2.25 && dx < 1.9) {
+        this.audio.pickup();
+        this.score += 120;
+        this.effects.burst({
+          position: p.mesh.position.clone().add(new THREE.Vector3(0, 0.8, 0)),
+          count: 14,
+          color: new THREE.Color(p.char.accent).getHex(),
+          speed: 4.5,
+          size: 0.11,
+          life: 0.5,
+          gravity: 1.5,
+        });
+        this.world.scene.remove(p.mesh);
+        this.pickups.splice(i, 1);
+        this.activatePowerUp(p.char);
+        continue;
+      }
+      if (p.mesh.position.z > 16) {
+        this.world.scene.remove(p.mesh);
+        this.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  pickLine(lines: string[]): string {
+    const fresh = lines.filter((line) => line !== this.lastLine && !(this.world.map === 'day' && NIGHT_WORDS.test(line)));
+    this.lastLine = fresh[Math.floor(Math.random() * fresh.length)];
+    return this.lastLine;
+  }
+
+  sayWhileDriving(lines: string[]): void {
+    if (!this.player) return;
+    const char = getCharacter(this.selectedCharacterId);
+    const line = this.pickLine(lines);
+    this.speechTimer = 0;
+    this.bubbles.dismiss(this.player);
+    this.bubbles.show(this.player, char.name, line, 3200, {
+      role: 'character',
+      accent: char.stageColor,
+      voice: char.voice,
+    });
+    this.playerSpeakingUntil = this.totalTime + getLineDuration(line);
+  }
+
+  complainSoon(): void {
+    this.complainNext = true;
+    this.speechTimer = SPEECH_INTERVAL - 1.3;
+  }
+
+  nearMiss(position: THREE.Vector3): void {
+    const now = this.elapsed;
+    if (now - this.lastNearMissAt < 0.8) return;
+    this.lastNearMissAt = now;
+    this.score += 85;
+    this.audio.nearMiss();
+    this.bubbles.dismissNormalTraffic();
+    this.showToast('YAKIN GEÇİŞ  +85');
+    // Only now and then, so the praise stays special
+    if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
+    const point = new THREE.Vector3(position.x, 1.05, position.z + 1.5);
+    this.effects.burst({ position: point, count: 8, color: 0x74dfff, speed: 2.8, size: 0.08, life: 0.4, gravity: 0.7 });
+  }
+
+  showToast(message: string): void {
+    const toast = getElement('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    if (this.toastTimeout !== null) clearTimeout(this.toastTimeout);
+    this.toastTimeout = setTimeout(() => toast.classList.remove('show'), 1100);
+  }
+
+  showControlsHint(): void {
+    this.controlsToastEl.classList.add('visible');
+    if (this.controlsToastTimeout !== null) clearTimeout(this.controlsToastTimeout);
+    this.controlsToastTimeout = setTimeout(() => {
+      this.controlsToastEl.classList.remove('visible');
+      this.controlsToastTimeout = null;
+    }, 3200);
+  }
+
+  updateLivesHud(): void {
+    if (!this.livesHudEl) return;
+    const left = Math.max(0, MAX_HITS - this.hits);
+    this.livesHudEl.innerHTML = Array.from({ length: MAX_HITS }, (_, i) => (
+      `<span class="life-pip ${i < left ? 'active' : 'lost'}"></span>`
+    )).join('');
+  }
+
+  spawnPolice(): void {
+    if (this.policeCar || !this.player) return;
+    this.policeCar = createPoliceCar();
+    this.policeTimer = POLICE_CHASE_DURATION;
+    this.policeCar.rotation.order = 'YXZ';
+    this.policeCar.rotation.y = Math.PI;
+    this.policeCar.position.set(this.player.position.x, 0, 14.2);
+    this.world.scene.add(this.policeCar);
+    this.audio.setPoliceSiren(true);
+    this.policeShoutTimer = 1.6;
+    this.bubbles.show(this.policeCar, 'POLİS', 'Sağa çek! Dur!', 3200, {
+      role: 'traffic',
+      variant: 'reaction',
+      voice: 'male',
+    });
+  }
+
+  clearPolice(): void {
+    if (this.policeCar) {
+      this.world.scene.remove(this.policeCar);
+      this.policeCar = null;
+    }
+    this.policeTimer = 0;
+    this.audio.setPoliceSiren(false);
+  }
+
+  clearPoliceOfficer(): void {
+    if (!this.policeOfficer) return;
+    this.world.scene.remove(this.policeOfficer);
+    this.policeOfficer = null;
+  }
+
+  clearCinematicDriver(): void {
+    if (this.cinematicDriver) {
+      this.world.scene.remove(this.cinematicDriver);
+      this.cinematicDriver = null;
+    }
+    if (this.player?.userData.driver) this.player.userData.driver.visible = true;
+  }
+
+  handleObstacleHit(pos: THREE.Vector3, label = 'ENGEL!'): void {
+    if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
+
+    this.hits++;
+    this.updateLivesHud();
+    this.audio.crash();
+    this.shakeAmount = 0.36;
+    this.complainSoon();
+    this.effects.burst({
+      position: pos.clone().add(new THREE.Vector3(0, 0.7, 0)),
+      count: 14, color: 0xff8d3a, speed: 5.5, size: 0.13, life: 0.5, gravity: 2.8,
+    });
+
+    if (this.hits === 1) {
+      this.invulnTimer = 1.65;
+      this.showToast(`${label} (2 HAK KALDI)`);
+    } else if (this.hits === 2) {
+      this.invulnTimer = 1.85;
+      this.spawnPolice();
+      this.showToast(`${label} SON 1 HAKKIN!`);
+    } else {
+      this.end();
+    }
+  }
+
+  handleCrash(hitVehicle: THREE.Group | null, gender = 'male'): void {
+    if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
+
+    this.hits++;
+    this.updateLivesHud();
+    this.audio.crash();
+    this.shakeAmount = 0.42;
+    this.complainSoon();
+
+    if (hitVehicle) {
+      this.effects.burst({
+        position: hitVehicle.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
+        count: 14, color: 0xff9d43, speed: 5.5, size: 0.13, life: 0.5, gravity: 2.5,
+      });
+      const shout = ANGRY_LINES[Math.floor(Math.random() * ANGRY_LINES.length)];
+      this.bubbles.show(hitVehicle, gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂', shout, 3200, {
+        role: 'traffic',
+        variant: 'reaction',
+        voice: gender,
+      });
+    }
+
+    if (this.hits === 1) {
+      this.invulnTimer = 1.65;
+      this.showToast('1. ÇARPMA! DİKKAT ET (2 HAK KALDI)');
+    } else if (this.hits === 2) {
+      this.invulnTimer = 1.85;
+      this.spawnPolice();
+      this.showToast('SON 1 HAKKIN!');
+    } else {
+      this.end();
+    }
+  }
+
+  async end(): Promise<void> {
+    if (this.state !== 'playing' || !this.player) return;
+    this.state = 'ending';
+    this.audio.stopGameplayAudio();
+    this.endPowerUp(); // May swap the tank back to the car
+    const player = this.player;
+    this.cinematics.finish();
+    this.traffic.clear();
+    this.obstacles.clear();
+    this.clearPickups();
+    this.clearTrails();
+    if (this.player) this.player.visible = true;
+    if (!this.policeCar && this.player) {
+      this.policeCar = createPoliceCar();
+      this.policeCar.rotation.order = 'YXZ';
+      this.policeCar.rotation.y = Math.PI;
+      this.policeCar.position.set(this.player.position.x, 0, this.player.position.z + 5.2);
+      this.world.scene.add(this.policeCar);
+    }
+    const officerSide = player.position.x > 1.8 ? -1 : 1;
+    this.policeOfficer = createPoliceOfficer();
+    this.policeOfficer.position.set(player.position.x + officerSide * 2.2, 0, player.position.z);
+    this.policeOfficer.rotation.y = -officerSide * Math.PI / 2;
+    this.world.scene.add(this.policeOfficer);
+    if (player.userData.driver) player.userData.driver.visible = false;
+    this.cinematicDriver = createDriver(this.selectedCharacterId, { pose: 'standing' });
+    this.cinematicDriver.position.set(
+      player.position.x + officerSide * 1.65,
+      0,
+      player.position.z + 0.8,
+    );
+    this.cinematicDriver.rotation.y = officerSide * Math.PI / 2;
+    this.world.scene.add(this.cinematicDriver);
+    this.endSmokeTimer = 0;
+    this.bubbles.clear();
+    this.policeTimer = 0;
+    this.audio.setPoliceSiren(false);
+    getElement('#hud').classList.add('hidden');
+    this.pauseButtonEl.hidden = true;
+    this.skipButtonEl.hidden = false;
+    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!);
+    this.skipButtonEl.hidden = true;
+    this.clearPolice();
+    this.clearPoliceOfficer();
+    this.clearCinematicDriver();
+    player.visible = false;
+    this.state = 'over';
+    this.audio.gameOver();
+    const char = getCharacter(this.selectedCharacterId);
+    const result = Math.floor(this.score);
+    const isRecord = result > this.leaderboard.getBest();
+    await this.leaderboard.submit(result, this.playerName || 'Sürücü', char.name);
+    getElement('#final-score').textContent = `${result.toLocaleString('tr-TR')} M`;
+    getElement('#record-note').textContent = isRecord ? 'YENİ REKOR' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
+    this.setMenu('over');
+    this.updateBest();
+    this.renderLeaderboard();
+  }
+
+  updateBest(): void {
+    getElement('#best-score').textContent = formatScore(this.leaderboard.getBest());
+  }
+
+  renderLeaderboard(): void {
+    const scores = this.leaderboard.getScores().slice(0, 5);
+    this.renderLeaderboardList(document.querySelector('#leaderboard-list'), scores);
+    this.renderLeaderboardList(document.querySelector('#welcome-leaderboard-list'), scores);
+  }
+
+  renderLeaderboardList(list: HTMLElement | null, scores: ScoreEntry[]): void {
+    if (!list) return;
+    list.replaceChildren();
+    if (!scores.length) {
+      const empty = document.createElement('li');
+      empty.className = 'lb-empty';
+      empty.textContent = 'Henüz kayıt yok — ilk rekoru sen kır!';
+      list.append(empty);
+      return;
+    }
+    scores.forEach((entry, idx) => {
+      const row = document.createElement('li');
+      const rank = document.createElement('span');
+      rank.className = 'lb-rank';
+      rank.textContent = `0${idx + 1}`;
+      const player = document.createElement('span');
+      player.className = 'lb-name';
+      player.textContent = entry.player ?? 'Sürücü';
+      const score = document.createElement('strong');
+      score.textContent = `${Number(entry.score).toLocaleString('tr-TR')} M`;
+      row.append(rank, player, score);
+      list.append(row);
+    });
+  }
+
+  animate(timestamp: number): void {
+    requestAnimationFrame(this.animate);
+    if (this.paused) {
+      this.world.render();
+      return;
+    }
+    const gap = this.lastFrame ? timestamp - this.lastFrame : 0;
+    const rawDt = Math.min(gap / 1000, 0.05);
+    // Speech runs on wall-clock time, so carry it across pauses and hidden tabs
+    if (gap > 250) this.bubbles.delay(gap);
+    this.lastFrame = timestamp;
+    this.frameDt = rawDt;
+    this.totalTime += rawDt;
+    this.effects.update(rawDt);
+
+    if (this.state === 'playing' && this.player) {
+      // Near-freeze bullet-time slow-motion during cinematics so player never crashes or loses track!
+      const simDt = rawDt * (this.cinematics.active ? 0.04 : 1);
+      this.elapsed += simDt;
+
+      // Post-hit invulnerability blink & camera shake decay
+      if (this.invulnTimer > 0) {
+        this.invulnTimer = Math.max(0, this.invulnTimer - rawDt);
+        this.player.visible = Math.floor(this.invulnTimer * 16) % 2 === 0 || this.invulnTimer <= 0;
+      } else if (!this.player.visible) {
+        this.player.visible = true;
+      }
+      if (this.shakeAmount > 0) this.shakeAmount = Math.max(0, this.shakeAmount - rawDt * 1.4);
+
+      // Power-up countdown pauses during the freeze-frame cinematic so players get the FULL playable duration!
+      if (this.powerUp && !this.cinematics.active) {
+        this.powerUpRemaining -= rawDt;
+        this.powerFrameEl.classList.toggle('expiring', this.powerUpRemaining < POWERUP_WARNING);
+        if (this.powerFillEl) {
+          this.powerFillEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / POWERUP_DURATION)})`;
+        }
+        if (this.powerUpRemaining <= 0) this.endPowerUp();
+      } else if (this.powerUp && this.powerFillEl) {
+        this.powerFillEl.style.transform = 'scaleX(1)';
+      }
+
+      // Accelerate quickly at first, then ease toward the top speed; denser traffic carries late difficulty
+      const baseSpeed = TOP_SPEED - (TOP_SPEED - START_SPEED) * Math.exp(-this.elapsed / SPEED_RAMP_SECONDS);
+      // ALPER POWER-UP: significantly faster speed!
+      const effectiveSpeed = this.powerUp === 'alper' ? baseSpeed * 1.5 : baseSpeed;
+      this.speed = effectiveSpeed;
+      this.score += simDt * effectiveSpeed * 2.7;
+      this.lane = this.targetLane;
+
+      const targetX = LANE_X[this.targetLane];
+      const previousX = this.player.position.x;
+      this.player.position.x += (targetX - this.player.position.x) * (1 - Math.exp(-simDt * 10.8));
+      // Smoothed units per second, so the lean looks the same at any frame rate
+      if (simDt > 0) {
+        const lateral = (this.player.position.x - previousX) / simDt;
+        this.lateralSpeed += (lateral - this.lateralSpeed) * (1 - Math.exp(-simDt * 14));
+      }
+      const steer = THREE.MathUtils.clamp(this.lateralSpeed * 0.06, -1, 1);
+      const settle = Math.exp(-rawDt * 6.3);
+
+      let driverMode = 'drive';
+      let yawExtra = 0;
+      let rollExtra = 0;
+
+      // Per-character live power-up animations & FX on the PLAYER's own vehicle!
+      if (this.powerUp === 'alper') {
+        driverMode = 'wheelie';
+        // Pop a true wheelie (local +Z is bike front; negative rotation.x lifts front wheel UP!)
+        this.player.rotation.x += (-0.46 - this.player.rotation.x) * Math.min(1, rawDt * 8);
+        this.player.position.y = 0.24 + Math.max(0, Math.sin(this.totalTime * 7)) * 0.06;
+        this.powerUpFxTimer -= rawDt;
+        if (this.powerUpFxTimer <= 0) {
+          this.powerUpFxTimer = 0.08;
+          this.effects.burst({
+            position: new THREE.Vector3(this.player.position.x, 0.28, this.player.position.z + 1.15),
+            count: 3, color: 0xff9d3d, speed: 3.4, size: 0.09, life: 0.35, gravity: 2.2,
+          });
+        }
+      } else if (this.powerUp === 'borta') {
+        driverMode = 'smoke';
+        this.player.rotation.x *= settle;
+        this.player.position.y = 0;
+        // Roll down front side windows smoothly
+        const baseY = this.player.userData.sideWinBaseY;
+        const wins = this.player.userData.windows;
+        if (wins && baseY !== undefined) {
+          const drop = Math.min(0.42, (POWERUP_DURATION - this.powerUpRemaining) * 0.9);
+          if (wins[0]) wins[0].position.y = baseY - drop;
+          if (wins[2]) wins[2].position.y = baseY - drop;
+        }
+        this.powerUpFxTimer -= rawDt;
+        if (this.powerUpFxTimer <= 0) {
+          this.powerUpFxTimer = 0.11;
+          for (const side of [-1, 1]) {
+            this.effects.smoke(
+              new THREE.Vector3(this.player.position.x + side * 0.92, 1.25, this.player.position.z),
+              { count: 2, color: 0xf4f7fa, size: 1.35, life: 1.3, velocity: 1.25 },
+            );
+          }
+        }
+      } else if (this.powerUp === 'burak') {
+        driverMode = 'drift';
+        this.player.rotation.x *= settle;
+        this.player.position.y = 0;
+        const driftWave = Math.sin(this.totalTime * 5.2);
+        yawExtra = driftWave * 0.34;
+        rollExtra = driftWave * 0.06;
+        this.powerUpFxTimer -= rawDt;
+        if (this.powerUpFxTimer <= 0) {
+          this.powerUpFxTimer = 0.11;
+          for (const side of [-1, 1]) {
+            this.effects.smoke(
+              new THREE.Vector3(this.player.position.x + side * 0.78, 0.25, this.player.position.z + 1.2),
+              { count: 1, color: 0xd0d8de, size: 1.25, life: 1.2, velocity: 0.85 },
+            );
+          }
+        }
+        this.trailTimer -= rawDt;
+        if (this.trailTimer <= 0) {
+          this.trailTimer = 0.075;
+          for (const side of [-1, 1]) {
+            const mark = new THREE.Mesh(TRAIL_GEOM, TRAIL_MAT);
+            mark.position.set(this.player.position.x + side * 0.74, 0.025, this.player.position.z + 1.25);
+            this.world.scene.add(mark);
+            this.trails.push({ mesh: mark, life: 1.8 });
+          }
+        }
+      } else if (this.powerUp === 'umut') {
+        driverMode = 'tank';
+        this.player.rotation.x *= settle;
+        this.player.position.y = 0;
+        if (this.player.userData.turret) {
+          this.player.userData.turret.rotation.y = Math.sin(this.totalTime * 3.0) * 0.18;
+        }
+      } else {
+        if (this.isTankForm) driverMode = 'tank';
+        this.player.rotation.x *= settle;
+        this.player.position.y *= settle;
+      }
+
+      this.player.rotation.z = THREE.MathUtils.clamp(-this.lateralSpeed * 0.016, -0.28, 0.28) + rollExtra;
+      this.player.rotation.y = Math.PI - THREE.MathUtils.clamp(this.lateralSpeed * 0.006, -0.2, 0.2) + yawExtra;
+
+      // Scroll drift tire marks backward & expire them
+      for (let i = this.trails.length - 1; i >= 0; i--) {
+        const tr = this.trails[i];
+        tr.mesh.position.z += effectiveSpeed * simDt;
+        tr.life -= rawDt;
+        if (tr.life <= 0 || tr.mesh.position.z > 20) {
+          this.world.scene.remove(tr.mesh);
+          this.trails.splice(i, 1);
+        }
+      }
+
+      // Spin wheels
+      this.player.userData.frontWheel && (this.player.userData.frontWheel.rotation.x += simDt * 12);
+      this.player.userData.rearWheel && (this.player.userData.rearWheel.rotation.x += simDt * 12);
+      this.player.userData.wheels?.forEach((w: THREE.Group) => { w.rotation.x += simDt * 12; });
+      if (this.player.userData.steeringWheel) this.player.userData.steeringWheel.rotation.z = steer * -0.55;
+
+      animateDriver(this.player.userData.driver, this.totalTime, {
+        mode: driverMode,
+        steer: -steer,
+        speaking: this.totalTime < this.playerSpeakingUntil,
+        wind: this.powerUp === 'borta' ? 1.15 : 0.65,
+      });
+
+      // Update Police Chase Car behind player after 2nd crash!
+      if (this.policeCar) {
+        this.policeTimer -= rawDt;
+        if (this.policeTimer <= 0) {
+          this.clearPolice();
+          this.hits = 0;
+          this.updateLivesHud();
+          this.showToast('CANLAR YENİLENDİ!');
+        } else {
+          this.policeCar.position.x += (this.player.position.x + Math.sin(this.totalTime * 3.1) * 0.65 - this.policeCar.position.x) * Math.min(1, rawDt * 4.5);
+          this.policeCar.position.z += (7.15 - this.policeCar.position.z) * Math.min(1, rawDt * 2.5);
+          this.policeCar.rotation.z = THREE.MathUtils.clamp((this.policeCar.position.x - this.player.position.x) * -0.1, -0.16, 0.16);
+          this.policeCar.userData.wheels?.forEach((w: THREE.Group) => { w.rotation.x += simDt * 13; });
+
+          this.policeFlashTimer += rawDt;
+          if (this.policeFlashTimer > 0.16) {
+            this.policeFlashTimer = 0;
+            this.policeFlashState = !this.policeFlashState;
+            this.policeCar.userData.redMat.color.setHex(this.policeFlashState ? 0xff1e38 : 0x451218);
+            this.policeCar.userData.blueMat.color.setHex(this.policeFlashState ? 0x102848 : 0x2490ff);
+          }
+
+          this.policeShoutTimer -= rawDt;
+          if (this.policeShoutTimer <= 0 && !this.cinematics.active) {
+            this.policeShoutTimer = 6.5;
+            const policeLines = ['Sağa çek! Dur!', 'Kaçamazsın!', 'Plakan alındı!'];
+            const pl = policeLines[Math.floor(Math.random() * policeLines.length)];
+            this.bubbles.show(this.policeCar, 'POLİS', pl, 3200, {
+              role: 'traffic',
+              variant: 'reaction',
+              voice: 'male',
+            });
+          }
+        }
+      }
+
+      if (this.cinematics.active) {
+        this.cinematics.update(rawDt);
+        if (!this.cinematics.active && this.pendingPowerUp) {
+          const char = this.pendingPowerUp;
+          this.pendingPowerUp = null;
+          this.beginPowerUp(char);
+        }
+      } else {
+        const sx = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
+        const sy = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
+        this.world.camera.position.x += (this.player.position.x * 0.16 - this.world.camera.position.x) * Math.min(1, rawDt * 2.6);
+        this.world.camera.position.y += (4.9 - this.world.camera.position.y) * Math.min(1, rawDt * 2.4);
+        this.world.camera.position.z += (12.2 - this.world.camera.position.z) * Math.min(1, rawDt * 2.4);
+        this.world.camera.position.x += sx;
+        this.world.camera.position.y += sy;
+        this.world.camera.lookAt(this.player.position.x * 0.08, 0.9, -9);
+        this.world.camera.rotation.z += (this.player.rotation.z * 0.12 - this.world.camera.rotation.z) * Math.min(1, rawDt * 3.2);
+        // Clamp visual FOV ratio smoothly even as speed increases endlessly
+        const speedRatio = THREE.MathUtils.clamp((baseSpeed - START_SPEED) / 30, 0, 1);
+        const targetFov = this.powerUp === 'alper' ? 70 : 57 + speedRatio * 7;
+        if (Math.abs(this.world.camera.fov - targetFov) > 0.1) {
+          this.world.camera.fov += (targetFov - this.world.camera.fov) * Math.min(1, rawDt * 4);
+          this.world.camera.updateProjectionMatrix();
+        }
+      }
+
+      this.world.update(simDt, effectiveSpeed);
+      const isInvuln = Boolean(this.cinematics.active) || this.invulnTimer > 0;
+      this.traffic.update(
+        simDt,
+        effectiveSpeed,
+        this.player.position.x,
+        this.player.position.z,
+        this.score,
+        this.powerUp,
+        isInvuln,
+      );
+      // The last hit ends the run mid-frame; leave the cleared road alone
+      if (this.livesSpent()) return this.renderFrame(timestamp);
+      this.obstacles.update(
+        simDt,
+        effectiveSpeed,
+        this.player.position.x,
+        this.player.position.z,
+        this.traffic.getFarBlockedLanes(),
+        this.powerUp,
+        isInvuln,
+      );
+      if (this.livesSpent()) return this.renderFrame(timestamp);
+      this.updatePickups(simDt, effectiveSpeed);
+      this.audio.update(effectiveSpeed * 5.6, rawDt);
+
+      this.speechTimer += rawDt;
+      if (this.speechTimer > SPEECH_INTERVAL && !this.cinematics.active && (!this.powerUp || this.complainNext)) {
+        this.speechTimer = 0;
+        const char = getCharacter(this.selectedCharacterId);
+        this.sayWhileDriving(this.complainNext ? char.hitLines : char.ambientLines);
+        this.complainNext = false;
+      }
+
+      const scoreText = formatScore(this.score);
+      if (scoreText !== this.lastScoreText) {
+        this.lastScoreText = scoreText;
+        this.scoreEl.textContent = scoreText;
+      }
+      const speedText = String(Math.round(effectiveSpeed * 5.6));
+      if (speedText !== this.lastSpeedText) {
+        this.lastSpeedText = speedText;
+        this.speedEl.textContent = speedText;
+      }
+    } else if (this.menu) {
+      this.updateMenu(rawDt);
+    }
+
+    if (this.state === 'ending' && this.cinematics.active && this.player) {
+      this.cinematics.update(rawDt);
+      this.endSmokeTimer -= rawDt;
+      if (this.endSmokeTimer <= 0) {
+        this.endSmokeTimer = 0.3;
+        const smokePosition = this.player.position.clone().add(new THREE.Vector3(0, 1.1, -0.4));
+        this.effects.smoke(smokePosition, { count: 2, color: 0x727b84, size: 1.15, life: 1.4, velocity: 0.45 });
+      }
+    }
+    this.renderFrame(timestamp);
+  }
+
+  updateMenu(dt: number): void {
+    const speaking = this.totalTime < this.playerSpeakingUntil;
+    if (this.player) this.player.visible = false;
+    this.menuTalkTimer -= dt;
+    if (this.menuTalkTimer <= 0) this.talkInMenu();
+
+    if (this.menu === 'welcome') {
+      const speaker = ((this.menuLineIndex - 1) * 3) % CHARACTERS.length;
+      this.crew.children.forEach((driver, i) => animateDriver(driver as THREE.Group, this.totalTime + i * 0.7, {
+        mode: 'showcase',
+        speaking: speaking && i === speaker,
+        wind: CHARACTERS[i].id === 'borta' ? 0.65 : 0.25,
+      }));
+    } else {
+      this.showroomGroup.rotation.y = -0.12 + Math.sin(this.totalTime * 0.6) * 0.1;
+      animateDriver(this.showroomDriver, this.totalTime, {
+        mode: this.menu === 'over' ? 'sad' : 'showcase',
+        speaking,
+        wind: this.selectedCharacterId === 'borta' ? 0.65 : 0.25,
+      });
+      this.previews.render(this.totalTime, speaking ? this.selectedCharacterId : null);
+    }
+    this.frameMenu();
+  }
+
+  /** Low, slightly tilted hero shot that keeps the character in the free right-hand part of the screen. */
+  frameMenu(): void {
+    const camera = this.world.camera;
+    const distance = 5.9;
+    const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * distance;
+    const shift = window.innerWidth > 820 ? halfWidth * 0.3 : 0;
+    const x = this.showroomGroup.position.x + 0.45 - shift + Math.sin(this.totalTime * 0.5) * 0.06;
+    camera.position.set(x, 1.2, this.showroomGroup.position.z + 1 + distance);
+    camera.lookAt(x, 0.55, this.showroomGroup.position.z + 1);
+    camera.rotateZ(0.05);
+  }
+
+  livesSpent(): boolean {
+    return this.hits >= MAX_HITS;
+  }
+
+  renderFrame(timestamp: number): void {
+    this.updateCutIn(this.frameDt);
+    this.bubbles.update(timestamp);
+    this.world.render();
+  }
+}

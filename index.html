@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#080d14" />
-    <meta name="description" content="ArcDrivers — neon ışıkların altında trafikten kaç." />
-    <title>ArcDrivers — Gece sürüşü</title>
+    <meta name="theme-color" content="#0a0a0c" />
+    <meta name="description" content="ArcDrivers — sürücünü seç, trafikten kaç." />
+    <title>ArcDrivers — Şehir sürüşü</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -14,10 +14,34 @@
     <div id="game-root">
       <canvas id="game-canvas" aria-label="ArcDrivers 3D oyun alanı"></canvas>
       <div class="vignette"></div>
+      <div id="slash-wipe" class="slash-wipe" aria-hidden="true"></div>
+      <div id="power-frame" class="power-frame" aria-hidden="true"></div>
       <header class="topbar">
         <a class="brand" href="#" aria-label="ArcDrivers ana sayfa"><span class="brand-mark">A</span><span>ARC<span class="brand-light">DRIVERS</span></span></a>
         <div class="live-indicator"><i></i> NIGHT RUN <span>•</span> ISTANBUL</div>
-        <button id="sound-toggle" class="icon-button" aria-label="Sesi aç veya kapat" title="Sesi aç/kapat"><span id="sound-icon">♫</span></button>
+        <div class="audio-tools">
+          <button id="pause-button" class="icon-button" type="button" aria-label="Oyunu duraklat" title="Duraklat (P)" hidden><span aria-hidden="true">Ⅱ</span></button>
+          <button id="audio-settings-toggle" class="icon-button" type="button" aria-label="Ses ayarlarını aç" aria-controls="audio-settings" aria-expanded="false" title="Ses ayarları"><span aria-hidden="true">☷</span></button>
+          <button id="sound-toggle" class="icon-button" type="button" aria-label="Sesi aç veya kapat" aria-pressed="true" title="Sesi aç/kapat"><span id="sound-icon">♫</span></button>
+        </div>
+        <section id="audio-settings" class="audio-settings" aria-label="Ses ayarları" hidden>
+          <header class="audio-settings-header">
+            <strong>SES AYARLARI</strong>
+            <button id="audio-settings-close" class="audio-settings-close" type="button" aria-label="Ses ayarlarını kapat">×</button>
+          </header>
+          <label class="volume-control" for="music-volume">
+            <span class="volume-label"><span>MÜZİK</span><output id="music-volume-value">100%</output></span>
+            <input id="music-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Müzik ses seviyesi" />
+          </label>
+          <label class="volume-control" for="vehicle-volume">
+            <span class="volume-label"><span>ARAÇ</span><output id="vehicle-volume-value">100%</output></span>
+            <input id="vehicle-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Araç ses seviyesi" />
+          </label>
+          <label class="volume-control" for="voice-volume">
+            <span class="volume-label"><span>KONUŞMA</span><output id="voice-volume-value">100%</output></span>
+            <input id="voice-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Konuşma ses seviyesi" />
+          </label>
+        </section>
       </header>
 
       <section id="hud" class="hud hidden" aria-live="polite">
@@ -41,18 +65,19 @@
             <span class="life-pip active"></span>
             <span class="life-pip active"></span>
           </div>
-          <span id="police-badge" class="police-badge hidden">POLİS PEŞİNDE</span>
         </div>
       </section>
 
       <div id="speech-layer" class="speech-layer"></div>
       <div id="cinema-bars" class="cinema-bars"><div></div><div></div></div>
-      <div id="cinema-caption" class="cinema-caption"><span class="caption-name"></span><span class="caption-line"></span></div>
+      <div id="cut-in" class="cut-in" aria-hidden="true">
+        <canvas id="cut-in-face" width="720" height="230"></canvas>
+        <div id="cut-in-title" class="cutout-name"></div>
+      </div>
 
       <section id="welcome-screen" class="screen welcome-screen">
-        <div class="hero-kicker"><span class="kicker-line"></span> ŞEHRİN UYUMADIĞI SAATLERDE</div>
-        <h1>GECEYE<br /><span>MEYDAN</span> OKU.</h1>
-        <p class="hero-copy">Takma adını yaz, skor tablosuna gir ve gece sürüşüne hazırlan.</p>
+        <h1 class="headline"><span>ARC</span> <span>DRIVERS</span></h1>
+        <p class="hero-copy">Takma adını yaz, sürücünü seç ve skor tablosuna gir.</p>
 
         <form id="nickname-form" class="nickname-form">
           <label for="nickname-input">TAKMA ADIN</label>
@@ -70,15 +95,35 @@
       </section>
 
       <section id="start-screen" class="screen start-screen hidden" aria-label="Karakter ve araç seçimi">
-        <div id="character-grid" class="character-grid"></div>
-        <div class="start-actions">
-          <button id="start-button" class="primary-button"><span>SÜRÜŞE BAŞLA</span><b>→</b></button>
+        <h2 class="headline select-title"><span>SÜRÜCÜNÜ</span> <span>SEÇ!</span></h2>
+        <div id="character-grid" class="roster"></div>
+        <div class="select-profile">
+          <div id="select-name" class="cutout-name"></div>
+          <dl class="select-facts">
+            <div><dt>ARAÇ</dt><dd id="select-vehicle"></dd></div>
+            <div><dt>EŞYA</dt><dd id="select-item"></dd></div>
+            <div><dt>GÜÇ</dt><dd id="select-power"></dd></div>
+          </dl>
+          <button id="map-button" class="select-start" type="button"><span>HARİTAYA GEÇ</span></button>
         </div>
+        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> DEVAM</p>
+      </section>
+
+      <section id="map-screen" class="screen start-screen hidden" aria-label="Harita seçimi">
+        <h2 class="headline select-title"><span>HARİTANI</span> <span>SEÇ!</span></h2>
+        <div id="map-picker" class="map-picker" role="group" aria-label="Harita">
+          <button type="button" class="map-card" data-map="night" aria-pressed="true"><canvas width="720" height="300"></canvas><strong>GECE</strong></button>
+          <button type="button" class="map-card" data-map="day" aria-pressed="false"><canvas width="720" height="300"></canvas><strong>GÜNDÜZ</strong></button>
+        </div>
+        <div class="select-profile">
+          <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
+          <button id="map-back-button" class="select-start select-back" type="button"><span>← SÜRÜCÜYE DÖN</span></button>
+        </div>
+        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> BAŞLA <span class="keycap">ESC</span> GERİ</p>
       </section>
 
       <section id="game-over-screen" class="screen game-over-screen hidden">
-        <div class="hero-kicker"><span class="kicker-line"></span> BU GECE BURAYA KADAR</div>
-        <h2>SÜRÜŞ<br /><span>BİTTİ.</span></h2>
+        <h2 class="headline"><span>SÜRÜŞ</span> <span>BİTTİ!</span></h2>
         <div class="result-card"><span>MESAFE</span><strong id="final-score">0 M</strong><small id="record-note">YENİ REKOR</small></div>
         <div class="leaderboard-box">
           <span class="eyebrow">SKOR TABLOSU</span>
@@ -90,6 +135,15 @@
         </div>
       </section>
 
+      <section id="pause-screen" class="screen pause-screen hidden" role="dialog" aria-label="Oyun duraklatıldı">
+        <h2 class="headline"><span>MOLA</span> <span>VERDİN!</span></h2>
+        <div class="gameover-actions">
+          <button id="resume-button" class="primary-button" type="button"><span>DEVAM ET</span><b>→</b></button>
+          <button id="pause-menu-button" class="secondary-button" type="button"><span>SÜRÜCÜ DEĞİŞTİR</span></button>
+        </div>
+      </section>
+      <button id="skip-button" class="secondary-button skip-button" type="button" hidden><span>GEÇ</span></button>
+
       <div id="toast" class="toast"></div>
       <div id="controls-toast" class="controls-toast" aria-live="polite">
         <span class="controls-title">KONTROLLER</span>
@@ -97,10 +151,12 @@
         <span class="controls-label">ŞERİT DEĞİŞTİR</span>
         <span class="controls-divider">•</span>
         <span class="controls-label">← / →</span>
+        <span class="controls-divider">•</span>
+        <span class="keycap">P</span><span class="controls-label">DURAKLAT</span>
       </div>
       <div class="mobile-controls"><button id="left-control" aria-label="Sola git">‹</button><button id="right-control" aria-label="Sağa git">›</button></div>
       <div class="loading-screen" id="loading-screen"><span class="loading-mark">A</span><span>ŞEHİR UYANIYOR</span></div>
     </div>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

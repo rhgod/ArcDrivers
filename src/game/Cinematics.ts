@@ -1,0 +1,262 @@
+import * as THREE from 'three';
+import { animateDriver, animatePoliceOfficer } from '../models/DriverModels.ts';
+import { getLineDuration } from './SpeechBubbles.ts';
+import type { Character } from './Characters.ts';
+import type { World } from './World.ts';
+import type { AudioManager } from '../audio/AudioManager.ts';
+
+const CINEMATIC_DURATION = 2.1;
+const TRANSFORM_DURATION = 0.9;
+const RETURN_DURATION = 0.55; // Camera swing back behind the vehicle
+const POLICE_FINE_DURATION = 5;
+
+type PowerUpEvent = {
+  type?: undefined;
+  profile: Character;
+  target: THREE.Group;
+  elapsed: number;
+  duration: number;
+  returnFrom?: THREE.Vector3; // Camera offset from the target when the swing back starts
+  returnAt: number; // When the camera starts heading back to the chase view
+  transform?: { start: number; end: number; update: (progress: number) => void };
+  resolve?: () => void;
+};
+type PoliceFineEvent = {
+  type: 'police-fine';
+  target: THREE.Group;
+  policeCar: THREE.Group;
+  officer: THREE.Group;
+  character: THREE.Group;
+  elapsed: number;
+  resolve?: () => void;
+};
+type CinematicEvent = PowerUpEvent | PoliceFineEvent;
+type CinematicOptions = {
+  onShotStart?: (profile: Character | 'police') => void;
+  onShotEnd?: () => void; // The camera heads back to the road, or the scene was cut short
+  onSpeech?: (
+    actor: THREE.Group,
+    name: string,
+    line: string,
+    duration: number,
+    options: {
+      role: 'character';
+      variant: 'normal';
+      accent: string;
+      voice: string;
+      nearby: true;
+    },
+  ) => void;
+};
+
+/**
+ * Power-up and endgame police citation cinematics.
+ */
+export class Cinematics {
+  world: World;
+  audio: AudioManager;
+  onSpeech?: CinematicOptions['onSpeech'];
+  onShotStart?: CinematicOptions['onShotStart'];
+  onShotEnd?: CinematicOptions['onShotEnd'];
+  inShot = false;
+  active: CinematicEvent | null;
+  bars: HTMLElement;
+  lookTarget: THREE.Vector3;
+  tempCamPos: THREE.Vector3;
+
+  constructor(world: World, audio: AudioManager, { onSpeech, onShotStart, onShotEnd }: CinematicOptions = {}) {
+    this.world = world;
+    this.audio = audio;
+    this.onSpeech = onSpeech;
+    this.onShotStart = onShotStart;
+    this.onShotEnd = onShotEnd;
+    this.active = null;
+    this.bars = document.querySelector<HTMLElement>('#cinema-bars')!;
+    this.lookTarget = new THREE.Vector3();
+    this.tempCamPos = new THREE.Vector3();
+  }
+
+  start(profile: Character, targetObject: THREE.Group, { brief = false, onTransform }: {
+    brief?: boolean;
+    onTransform?: (progress: number) => void;
+  } = {}): boolean {
+    if (!targetObject || !profile) return false;
+    // Even a brief shot lets the character finish the line before anything else happens
+    const lineEnd = getLineDuration(profile.line);
+    let returnAt = brief ? lineEnd + 0.15 : CINEMATIC_DURATION - RETURN_DURATION;
+    let transform: PowerUpEvent['transform'];
+    if (onTransform) {
+      transform = { start: lineEnd + 0.05, end: lineEnd + 0.05 + TRANSFORM_DURATION, update: onTransform };
+      returnAt = transform.end + (brief ? 0 : 0.2);
+    }
+    this.active = {
+      profile,
+      target: targetObject,
+      elapsed: 0,
+      duration: returnAt + RETURN_DURATION,
+      returnAt,
+      transform,
+    };
+
+    this.beginShot(profile);
+
+    this.onSpeech?.(targetObject, profile.name, profile.line, 3200, {
+      role: 'character',
+      variant: 'normal',
+      accent: profile.stageColor,
+      voice: profile.voice,
+      nearby: true,
+    });
+    return true;
+  }
+
+  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group): Promise<void> {
+    this.finish();
+    const event: PoliceFineEvent = {
+      type: 'police-fine',
+      target,
+      policeCar,
+      officer,
+      character,
+      elapsed: 0,
+    };
+    this.active = event;
+
+    this.beginShot('police');
+    this.onSpeech?.(officer, 'POLİS', 'Ceza yazıldı, geçmiş olsun!', POLICE_FINE_DURATION, {
+      role: 'character',
+      variant: 'normal',
+      accent: '#d90429',
+      voice: 'male',
+      nearby: true,
+    });
+
+    return new Promise((resolve) => {
+      event.resolve = resolve;
+    });
+  }
+
+  beginShot(profile: Character | 'police'): void {
+    this.inShot = true;
+    this.bars.classList.add('active');
+    this.onShotStart?.(profile);
+  }
+
+  endShot(): void {
+    if (!this.inShot) return;
+    this.inShot = false;
+    this.bars.classList.remove('active');
+    this.onShotEnd?.();
+  }
+
+  setTarget(targetObject: THREE.Group): void {
+    if (this.active && targetObject) this.active.target = targetObject;
+  }
+
+  update(dt: number): void {
+    const event = this.active;
+    if (!event || !event.target) return;
+
+    if (event.type === 'police-fine') {
+      this.updatePoliceFine(event, dt);
+      return;
+    }
+
+    event.elapsed += dt;
+    const t = event.elapsed;
+    const progress = THREE.MathUtils.clamp(t / event.duration, 0, 1);
+    if (event.transform && t >= event.transform.start) {
+      const { start, end, update } = event.transform;
+      update(Math.min(1, (t - start) / (end - start)));
+    }
+    const { profile, target } = event; // The transform may have swapped the target
+
+    // Player drives toward -Z (front is -Z, rear is +Z).
+    // Place cinematic camera slightly ahead & to the side for crisp 3/4 front hero shots of driver + action!
+    const side = target.position.x > 0.5 ? -1 : 1;
+    let offset;
+    let lookOffset = new THREE.Vector3(0, 1.15, -0.2);
+    let targetFov = 50;
+
+    if (profile.id === 'alper') {
+      // Dramatic low 3/4 angle showcasing KTM wheelie & Alper leaning back with GoPro
+      offset = new THREE.Vector3(side * 3.85, 1.65, -3.9);
+      lookOffset.set(0, 1.25, 0);
+      targetFov = 52 + Math.sin(progress * Math.PI) * 10;
+    } else if (profile.id === 'borta') {
+      // Close 3/4 front-side angle showcasing windows rolling down, white smoke & Börta's flowing brown hair
+      offset = new THREE.Vector3(side * 3.3, 1.78, -4.1);
+      lookOffset.set(0, 1.18, 0);
+      targetFov = 48;
+    } else if (profile.id === 'burak') {
+      // 3/4 angle low enough to keep the coloured sky behind the drifting Polo
+      offset = new THREE.Vector3(side * 3.5, 1.95, -4.5);
+      lookOffset.set(0, 1.1, 0);
+      targetFov = 49;
+    } else {
+      // Hero 3/4 angle showcasing Fiesta -> Tank transform & Umut cheering out of the commander hatch!
+      offset = new THREE.Vector3(side * 4.2, 2.55, -5.2);
+      lookOffset.set(0, 1.45, 0);
+      targetFov = 52 + Math.sin(progress * Math.PI) * 6;
+    }
+
+    // Smoothly swoop in, hold briefly, then sweep back toward the normal rear chase camera
+    const easeOut = THREE.MathUtils.smoothstep(t, event.returnAt, event.duration);
+    this.tempCamPos.copy(target.position).add(offset);
+    if (easeOut > 0) {
+      this.endShot();
+      // Orbit around the vehicle instead of cutting past it, so it never leaves the frame
+      const from = event.returnFrom ??= this.world.camera.position.clone().sub(target.position);
+      const to = new THREE.Vector3(target.position.x * 0.16, 4.9, 12.2).sub(target.position);
+      const angle = THREE.MathUtils.lerp(Math.atan2(from.x, from.z), Math.atan2(to.x, to.z), easeOut);
+      const radius = THREE.MathUtils.lerp(Math.hypot(from.x, from.z), Math.hypot(to.x, to.z), easeOut);
+      this.world.camera.position.set(
+        target.position.x + Math.sin(angle) * radius,
+        target.position.y + THREE.MathUtils.lerp(from.y, to.y, easeOut),
+        target.position.z + Math.cos(angle) * radius,
+      );
+    } else {
+      this.world.camera.position.lerp(this.tempCamPos, Math.min(1, dt * 4.6));
+    }
+    this.lookTarget.copy(target.position).add(lookOffset);
+    if (easeOut > 0) {
+      this.lookTarget.lerp(new THREE.Vector3(target.position.x * 0.08, 0.9, -9), easeOut ** 3);
+    }
+    this.world.camera.lookAt(this.lookTarget);
+    this.world.camera.fov += (targetFov + (57 - targetFov) * easeOut - this.world.camera.fov) * Math.min(1, dt * 5);
+    this.world.camera.updateProjectionMatrix();
+
+    if (t >= event.duration) this.finish();
+  }
+
+  updatePoliceFine(event: PoliceFineEvent, dt: number): void {
+    event.elapsed += dt;
+    const { target, officer, character } = event;
+    const midpointX = (target.position.x + officer.position.x + character.position.x) / 3;
+    const midpointZ = (target.position.z + officer.position.z + character.position.z) / 3;
+    const side = Math.sign(officer.position.x - target.position.x) || 1;
+
+    this.tempCamPos.set(midpointX - side * 4.6, 3.2, midpointZ - 8.5);
+    this.lookTarget.set(midpointX, 1.05, midpointZ + 0.15);
+    this.world.camera.position.lerp(this.tempCamPos, Math.min(1, dt * 3.8));
+    this.world.camera.lookAt(this.lookTarget);
+    this.world.camera.fov += (49 - this.world.camera.fov) * Math.min(1, dt * 4);
+    this.world.camera.updateProjectionMatrix();
+
+    animateDriver(target.userData.driver, event.elapsed, { mode: 'sad' });
+    animateDriver(character, event.elapsed, { mode: 'sad' });
+    animatePoliceOfficer(officer, event.elapsed);
+    if (event.elapsed >= POLICE_FINE_DURATION) this.finish();
+  }
+
+  finish(): void {
+    if (!this.active) return;
+    const event = this.active;
+    this.active = null;
+    this.endShot();
+    this.world.camera.fov = 57;
+    this.world.camera.rotation.z = 0;
+    this.world.camera.updateProjectionMatrix();
+    event.resolve?.();
+  }
+}

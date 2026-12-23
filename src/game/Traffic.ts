@@ -1,9 +1,11 @@
-import { createTrafficVehicle } from '../models/ProceduralVehicles.js';
+import { createTrafficVehicle } from '../models/ProceduralVehicles.ts';
+import * as THREE from 'three';
+import type { CharacterId } from './Characters.ts';
 
 const LANES = [-4.15, 0, 4.15];
 const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
 const MALE_LINES = [
-  'Bu gece trafik hiç bitmiyor!',
+  'Bu trafik hiç bitmiyor!',
   'Dikkat et kardeşim, solun boş!',
   'Aynaya baksana be!',
   'Vay be, az daha gidiyorduk.',
@@ -13,14 +15,65 @@ const FEMALE_LINES = [
   'Dikkat etsene biraz!',
   'Çok hızlı gidiyorsun!',
   'İyi sıyırdın valla!',
-  'Gece sürüşü bu kadar olur!',
+  'Şehir sürüşü bu kadar olur!',
   'Önüne bak, aman!',
 ];
 const KNOCKED_LINES = ['Yoldan çıktık!', 'Nasıl drift bu?!', 'O hareket öyle yapılmaz!'];
+const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest must still be dodged
 const CRUSHED_LINES = ['Ezildim!', 'Tank geçti üstümden!', 'Arabam dümdüz oldu!'];
 
+type TrafficOptions = {
+  onCollision?: (vehicle: THREE.Group, gender: string) => void;
+  onNearMiss?: (position: THREE.Vector3) => void;
+  onBubble?: (
+    vehicle: THREE.Group,
+    name: string,
+    line: string,
+    duration: number,
+    voice: string | null,
+    variant: 'normal' | 'reaction',
+  ) => void;
+  onPassed?: () => void;
+  onSmash?: (position: THREE.Vector3) => void;
+  onCrush?: (position: THREE.Vector3) => void;
+};
+
+type TrafficEntry = {
+  vehicle: THREE.Group;
+  lane: number;
+  gender: 'female' | 'male';
+  speed: number;
+  near: boolean;
+  chatted: boolean;
+  passed: boolean;
+  fleeing: boolean;
+  panics: boolean | null; // Decided once, when Börta's power-up first reaches this car
+  alongside: boolean;
+  fleeDir: number;
+  knocked: boolean;
+  knockVx: number;
+  knockSpin: number;
+  crushed: boolean;
+  crushT: number;
+  chatter: boolean;
+  line: string;
+};
+
 export class Traffic {
-  constructor(scene, { onCollision, onNearMiss, onBubble, onPassed, onSmash, onCrush } = {}) {
+  scene: THREE.Scene;
+  onCollision?: TrafficOptions['onCollision'];
+  onNearMiss?: TrafficOptions['onNearMiss'];
+  onBubble?: TrafficOptions['onBubble'];
+  onPassed?: TrafficOptions['onPassed'];
+  onSmash?: TrafficOptions['onSmash'];
+  onCrush?: TrafficOptions['onCrush'];
+  vehicles: TrafficEntry[];
+  spawnTimer: number;
+  lastPanicVoiceAt: number;
+  panicQuota: number;
+  lastTrafficVoiceAt: number;
+
+  constructor(scene: THREE.Scene, { onCollision, onNearMiss, onBubble, onPassed, onSmash, onCrush }: TrafficOptions = {}) {
     this.scene = scene;
     this.onCollision = onCollision;
     this.onNearMiss = onNearMiss;
@@ -31,18 +84,24 @@ export class Traffic {
     this.vehicles = [];
     this.spawnTimer = 0.6;
     this.lastPanicVoiceAt = 0;
+    this.panicQuota = Math.random();
     this.lastTrafficVoiceAt = -Infinity;
   }
 
-  spawn({ lane, z = -115, kind = null, chatter = true } = {}) {
+  spawn({ lane, z = -115, kind = null, chatter = true }: {
+    lane?: number;
+    z?: number;
+    kind?: string | null;
+    chatter?: boolean;
+  } = {}): TrafficEntry {
     const chosenKind = kind ?? TRAFFIC_KINDS[Math.floor(Math.random() * TRAFFIC_KINDS.length)];
-    const gender = Math.random() > 0.5 ? 'female' : 'male';
+    const gender: TrafficEntry['gender'] = Math.random() > 0.5 ? 'female' : 'male';
     const pool = gender === 'female' ? FEMALE_LINES : MALE_LINES;
     const vehicle = createTrafficVehicle(chosenKind, gender);
     vehicle.position.set(LANES[lane ?? Math.floor(Math.random() * 3)], 0, z);
     vehicle.rotation.y = 0;
     this.scene.add(vehicle);
-    const entry = {
+    const entry: TrafficEntry = {
       vehicle,
       lane: lane ?? 1,
       gender,
@@ -51,6 +110,8 @@ export class Traffic {
       chatted: false,
       passed: false,
       fleeing: false,
+      panics: null,
+      alongside: false,
       fleeDir: 1,
       knocked: false,
       knockVx: 0,
@@ -64,7 +125,15 @@ export class Traffic {
     return entry;
   }
 
-  update(dt, worldSpeed, playerX, playerZ, score, powerUp = null, invulnerable = false) {
+  /** Spreads panic evenly, so any handful of cars holds close to PANIC_SHARE instead of streaks. */
+  rollPanic(): boolean {
+    this.panicQuota += PANIC_SHARE;
+    if (this.panicQuota < 1) return false;
+    this.panicQuota -= 1;
+    return true;
+  }
+
+  update(dt: number, worldSpeed: number, playerX: number, playerZ: number, score: number, powerUp: CharacterId | null = null, invulnerable = false): void {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.vehicles.length < 9) {
       this.spawnTimer = Math.max(0.42, 1.38 - score / 5500) + Math.random() * 0.25;
@@ -131,8 +200,9 @@ export class Traffic {
         );
       }
 
-      // BÖRTA POWER-UP: All traffic panics, yells "Eyvah kadın sürücü!", and flees away from her!
-      if (powerUp === 'borta' && vehicle.position.z < playerZ + 4) {
+      // BÖRTA POWER-UP: part of the traffic panics, yells "Eyvah kadın sürücü!", and flees away from her!
+      if (powerUp === 'borta') item.panics ??= this.rollPanic();
+      if (powerUp === 'borta' && item.panics && vehicle.position.z < playerZ + 4) {
         if (!item.fleeing) {
           item.fleeing = true;
           // Choose flee direction away from Börta's lane (push out toward road shoulders)
@@ -167,7 +237,9 @@ export class Traffic {
 
       // Collision handling depends on active character power-up!
       if (dz < hitZ && dx < 1.58) {
-        if (powerUp === 'burak') {
+        // Already beside the car, or clipping it mid lane change: a side hit. Square on means Burak drove into it.
+        const sideHit = item.alongside || dx > 0.8;
+        if (powerUp === 'burak' && sideHit) {
           // Burak knocks the car off the road with his drift!
           item.knocked = true;
           const dir = vehicle.position.x >= playerX ? 1 : -1;
@@ -185,7 +257,7 @@ export class Traffic {
           const line = CRUSHED_LINES[Math.floor(Math.random() * CRUSHED_LINES.length)];
           this.onBubble?.(vehicle, item.gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂', line, 3200, item.gender, 'reaction');
           continue;
-        } else if (powerUp === 'borta') {
+        } else if (powerUp === 'borta' && item.fleeing) {
           // Never crash while cars are actively fleeing from Börta
           item.fleeing = true;
           item.fleeDir = vehicle.position.x >= playerX ? 1 : -1;
@@ -203,6 +275,8 @@ export class Traffic {
           return;
         }
       }
+
+      item.alongside = dz < hitZ && dx >= 1.58;
 
       if (!item.near && !item.fleeing && vehicle.position.z > playerZ - 7 && vehicle.position.z < playerZ + 1.5 && dx < 2.9 && dx >= 1.58) {
         item.near = true;
@@ -222,8 +296,8 @@ export class Traffic {
     }
   }
 
-  getFarBlockedLanes() {
-    const blocked = new Set();
+  getFarBlockedLanes(): Set<number> {
+    const blocked = new Set<number>();
     for (const item of this.vehicles) {
       if (item.vehicle.position.z < -62) blocked.add(item.lane);
     }
