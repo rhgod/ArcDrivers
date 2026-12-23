@@ -34,7 +34,8 @@ Kapsamı kullanıcı belirliyor.
 - [x] Börta: trafiğin %40'ı kaçar (`PANIC_SHARE`), kalanına çarpmak can götürür. Engellerden hâlâ etkilenmez.
 - [x] Burak: driftte yandan çarpma bedava, önden çarpma ve engeller can götürür.
 - [x] Umut: tank dönüşümü sinematikte (replik bitince); askerler (`Obstacles.ts`) tankta kovalar, ezilmez, can götürür.
-- [ ] Karar bekliyor: engeller 3 dk'da ~5-8 kez çıkıyor; kodun hedefi 4-7 sn'de bir. Yoğun trafikte sıra boşa gidiyor.
+- [x] İlk 60 sn'de engeller ~9/dk (`EARLY_GAME_SECONDS`); sonrası seyrek, zorluk trafikten gelir.
+- [x] Güç açıkken ekran kenarı karakter rengiyle parlar (`.power-frame`), son 1,5 sn yanıp söner.
 
 Küçük kusurlar giderildi: skor birimi hizası, çift font yüklemesi, depolama kapalıyken çökme.
 

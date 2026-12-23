@@ -140,6 +140,7 @@ function createManhole() {
   return g;
 }
 
+const EARLY_GAME_SECONDS = 60; // Traffic is still slow here, so obstacles carry more of the challenge
 const SOLDIER_LINES = ['Umut! Celbin geldi!', 'Kaçma asker!', 'Vatan görevi seni bekler!', 'Postalların hazır Umut!'];
 const SOLDIER_CHASE_SPEED = 3.6;
 const SOLDIER_COMMIT_DISTANCE = 28; // Stops tracking here, leaving the player room to dodge
@@ -173,6 +174,7 @@ export class Obstacles {
   onShout?: ObstacleCallbacks['onShout'];
   soldiersEnabled: boolean;
   soldierTimer: number;
+  elapsed: number;
   items: ObstacleEntry[];
   spawnTimer: number;
 
@@ -185,6 +187,7 @@ export class Obstacles {
     this.soldierTimer = 6;
     this.items = [];
     this.spawnTimer = 3.2;
+    this.elapsed = 0;
   }
 
   buildMesh(kind: ObstacleKind): THREE.Group {
@@ -256,6 +259,7 @@ export class Obstacles {
   }
 
   update(dt: number, worldSpeed: number, playerX: number, playerZ: number, blockedLanes: Set<number>, powerUp: string | null = null, invulnerable = false): void {
+    this.elapsed += dt;
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.items.filter((item) => item.kind !== 'soldier').length < 3) {
       this.spawnTimer = 4.2 + Math.random() * 2.8;
@@ -263,6 +267,8 @@ export class Obstacles {
       const freeLanes = [0, 1, 2].filter((l) => !blockedLanes.has(l));
       if (freeLanes.length >= 2) {
         this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)]);
+      } else if (this.elapsed < EARLY_GAME_SECONDS) {
+        this.spawnTimer = 0.2; // Wait for a gap instead of losing the turn
       }
     }
 
@@ -338,5 +344,7 @@ export class Obstacles {
     for (const item of this.items) this.scene.remove(item.mesh);
     this.items.length = 0;
     this.soldierTimer = 6;
+    this.spawnTimer = 3.2;
+    this.elapsed = 0;
   }
 }

@@ -44,6 +44,7 @@ const TRAIL_GEOM = new THREE.PlaneGeometry(0.16, 1.15);
 TRAIL_GEOM.rotateX(-Math.PI / 2);
 const TRAIL_MAT = new THREE.MeshBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.62, depthWrite: false });
 
+const POWERUP_WARNING = 1.5; // Seconds left when the screen frame starts to flicker
 const TANK_SCALE = 0.92;
 
 const POWERUP_LABELS: Record<CharacterId, string> = {
@@ -171,6 +172,7 @@ export class Game {
   scoreEl: HTMLElement;
   speedEl: HTMLElement;
   powerHudEl: HTMLElement;
+  powerFrameEl: HTMLElement;
   powerNameEl: HTMLElement;
   powerFillEl: HTMLElement;
   livesHudEl: HTMLElement;
@@ -302,6 +304,7 @@ export class Game {
     this.scoreEl = getElement('#score');
     this.speedEl = getElement('#speed');
     this.powerHudEl = getElement('#powerup-hud');
+    this.powerFrameEl = getElement('#power-frame');
     this.powerNameEl = getElement('#powerup-name');
     this.powerFillEl = getElement('#powerup-fill');
     this.livesHudEl = getElement('#lives-hud');
@@ -755,10 +758,14 @@ export class Game {
       this.powerNameEl.textContent = `${char.name} • ${POWERUP_LABELS[char.id]}`;
       this.powerHudEl.classList.remove('hidden');
     }
+    this.powerFrameEl.style.setProperty('--power-accent', char.accent);
+    this.powerFrameEl.classList.remove('expiring');
+    this.powerFrameEl.classList.add('active');
   }
 
   endPowerUp(): void {
     this.pendingPowerUp = null;
+    this.powerFrameEl.classList.remove('active', 'expiring');
     if (!this.powerUp) {
       this.powerHudEl?.classList.add('hidden');
       return;
@@ -1117,6 +1124,7 @@ export class Game {
       // Power-up countdown pauses during the freeze-frame cinematic so players get the FULL playable duration!
       if (this.powerUp && !this.cinematics.active) {
         this.powerUpRemaining -= rawDt;
+        this.powerFrameEl.classList.toggle('expiring', this.powerUpRemaining < POWERUP_WARNING);
         if (this.powerFillEl) {
           this.powerFillEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / POWERUP_DURATION)})`;
         }

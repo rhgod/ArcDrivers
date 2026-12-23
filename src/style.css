@@ -315,6 +315,20 @@ h1 span, h2 span { color: var(--orange); }
 .life-pip { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.35); background: transparent; transition: background .2s, box-shadow .2s; }
 .life-pip.active { background: #ff6b2c; border-color: #ff9c6e; box-shadow: 0 0 8px rgba(255,107,44,.65); }
 .life-pip.lost { background: rgba(255,255,255,.08); opacity: .4; }
+/* Screen-edge glow in the character's colour while a power-up runs. Only opacity and transform animate. */
+.power-frame { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; opacity: 0; color: var(--power-accent, var(--orange)); transition: opacity .45s ease-in; }
+.power-frame::before, .power-frame::after { content: ''; position: absolute; inset: 0; }
+.power-frame::before { background: radial-gradient(ellipse 74% 76% at center, transparent 62%, currentColor 135%); }
+.power-frame::after { box-shadow: inset 0 0 0 2px currentColor, inset 0 0 26px currentColor; opacity: .55; }
+.power-frame.active { opacity: 1; transition: none; }
+.power-frame.active::before { animation: power-spread .7s cubic-bezier(.16, 1, .3, 1) both, power-breathe 1.7s ease-in-out .7s infinite alternate; }
+.power-frame.active::after { animation: power-edge .55s ease-out both; }
+.power-frame.active.expiring { animation: power-expire .36s ease-in-out infinite alternate; }
+@keyframes power-spread { from { opacity: 0; transform: scale(1.5); } 45% { opacity: 1; } to { opacity: .9; transform: scale(1); } }
+@keyframes power-breathe { from { opacity: .9; } to { opacity: .6; } }
+@keyframes power-edge { from { opacity: 0; } 35% { opacity: 1; } to { opacity: .55; } }
+@keyframes power-expire { from { opacity: 1; } to { opacity: .35; } }
+
 .speech-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .speech-bubble {
   --bubble-bg: #fff;
@@ -507,6 +521,7 @@ h1 span, h2 span { color: var(--orange); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .power-frame.active, .power-frame.active::before, .power-frame.active::after { animation: none; }
   .speech-bubble-inner, .speech-bubble.reaction .speech-bubble-inner, .speech-bubble.is-leaving .speech-bubble-inner {
     animation-duration: .01ms;
     animation-delay: 0ms;
