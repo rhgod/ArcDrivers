@@ -129,6 +129,7 @@ function addShadow(parent: THREE.Group, w: number, l: number): void {
 
 function addHeadlightBeam(parent: THREE.Group, z: number): void {
   const b = new THREE.Mesh(BEAM_GEOM, BEAM_MAT);
+  b.name = 'headlight-beam';
   b.position.set(0, 0.02, z + 2.25);
   parent.add(b);
 }

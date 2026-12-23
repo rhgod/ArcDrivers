@@ -37,6 +37,7 @@ Kapsamı kullanıcı belirliyor.
 - [x] İlk 60 sn'de engeller ~9/dk (`EARLY_GAME_SECONDS`); sonrası seyrek, zorluk trafikten gelir.
 - [x] Güç açıkken ekran kenarı karakter rengiyle parlar (`.power-frame`), son 1,5 sn yanıp söner.
 - [x] Seçim ekranı: karakter renginde poster fonu (`makeStageTexture`), yüz şeritleri, kesik harfler, konuşan karakterler. Replikler `Characters.ts` içinde (`selectLines`, `startLine`).
+- [x] Tüm arayüz ve sinematikler poster dilinde. Oyunun kendi rengi sarı (`--brand` / `BRAND_COLOR`), turuncu yalnızca Alper'in; `--stage` seçili karakterin rengini taşır. Sinematik başlıkları `shotTitle`, bitiş replikleri `loseLine`.
 
 Küçük kusurlar giderildi: skor birimi hizası, çift font yüklemesi, depolama kapalıyken çökme.
 

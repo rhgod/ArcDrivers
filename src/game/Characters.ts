@@ -17,6 +17,8 @@ export type Character = {
   power: string;
   selectLines: string[];
   startLine: string;
+  loseLine: string;
+  shotTitle: string; // Shouted across the power-up cut-in
   ambientLines: string[];
 };
 
@@ -42,6 +44,8 @@ export const CHARACTERS: Character[] = [
       'Abone olmadan binmek yok!',
     ],
     startLine: 'Kayıt başladı, gidiyoruz!',
+    loseLine: 'Bu kısmı videodan keseriz...',
+    shotTitle: 'TEK TEKER!',
     ambientLines: [
       'Tek tekerde şehir bir başka!',
       'Kameram kayıtta, devam!',
@@ -70,6 +74,8 @@ export const CHARACTERS: Character[] = [
       'Direksiyon bende, rahat ol.',
     ],
     startLine: 'Hadi, şehir bizi bekliyor.',
+    loseLine: 'Ehliyeti de aldılar, iyi mi?',
+    shotTitle: 'PANİK!',
     ambientLines: [
       'Camı biraz aralayalım.',
       'Bu gece müzik de harika.',
@@ -98,6 +104,8 @@ export const CHARACTERS: Character[] = [
       'Bir set daha, sonra çıkarız.',
     ],
     startLine: 'Kemerini bağla kardeşim!',
+    loseLine: 'Demek o hareket öyle yapılmazmış...',
+    shotTitle: 'DRİFT!',
     ambientLines: [
       'Cam tavan açık, keyif tam!',
       'O şeride öyle girilmez kardeşim!',
@@ -126,6 +134,8 @@ export const CHARACTERS: Character[] = [
       'Fiesta deyip geçme, içinde tank var.',
     ],
     startLine: 'Bas gaza, askerler geliyor!',
+    loseLine: 'Cezayı kim ödeyecek şimdi?',
+    shotTitle: 'TANK!',
     ambientLines: [
       'Hazır ol, tank modu yakın!',
       'Bu akşam bereketli geçecek.',

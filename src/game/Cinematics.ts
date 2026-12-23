@@ -32,6 +32,8 @@ type PoliceFineEvent = {
 };
 type CinematicEvent = PowerUpEvent | PoliceFineEvent;
 type CinematicOptions = {
+  onShotStart?: (profile: Character | 'police') => void;
+  onShotEnd?: () => void; // The camera heads back to the road, or the scene was cut short
   onSpeech?: (
     actor: THREE.Group,
     name: string,
@@ -54,15 +56,20 @@ export class Cinematics {
   world: World;
   audio: AudioManager;
   onSpeech?: CinematicOptions['onSpeech'];
+  onShotStart?: CinematicOptions['onShotStart'];
+  onShotEnd?: CinematicOptions['onShotEnd'];
+  inShot = false;
   active: CinematicEvent | null;
   bars: HTMLElement;
   lookTarget: THREE.Vector3;
   tempCamPos: THREE.Vector3;
 
-  constructor(world: World, audio: AudioManager, { onSpeech }: CinematicOptions = {}) {
+  constructor(world: World, audio: AudioManager, { onSpeech, onShotStart, onShotEnd }: CinematicOptions = {}) {
     this.world = world;
     this.audio = audio;
     this.onSpeech = onSpeech;
+    this.onShotStart = onShotStart;
+    this.onShotEnd = onShotEnd;
     this.active = null;
     this.bars = document.querySelector<HTMLElement>('#cinema-bars')!;
     this.lookTarget = new THREE.Vector3();
@@ -91,12 +98,12 @@ export class Cinematics {
       transform,
     };
 
-    this.bars.classList.add('active');
+    this.beginShot(profile);
 
     this.onSpeech?.(targetObject, profile.name, profile.line, 3200, {
       role: 'character',
       variant: 'normal',
-      accent: profile.accent,
+      accent: profile.stageColor,
       voice: profile.voice,
       nearby: true,
     });
@@ -115,11 +122,11 @@ export class Cinematics {
     };
     this.active = event;
 
-    this.bars.classList.add('active');
+    this.beginShot('police');
     this.onSpeech?.(officer, 'POLİS', 'Bu gece cezan kesildi!', POLICE_FINE_DURATION, {
       role: 'character',
       variant: 'normal',
-      accent: '#ef5264',
+      accent: '#d90429',
       voice: 'male',
       nearby: true,
     });
@@ -127,6 +134,19 @@ export class Cinematics {
     return new Promise((resolve) => {
       event.resolve = resolve;
     });
+  }
+
+  beginShot(profile: Character | 'police'): void {
+    this.inShot = true;
+    this.bars.classList.add('active');
+    this.onShotStart?.(profile);
+  }
+
+  endShot(): void {
+    if (!this.inShot) return;
+    this.inShot = false;
+    this.bars.classList.remove('active');
+    this.onShotEnd?.();
   }
 
   setTarget(targetObject: THREE.Group): void {
@@ -169,8 +189,8 @@ export class Cinematics {
       lookOffset.set(0, 1.18, 0);
       targetFov = 48;
     } else if (profile.id === 'burak') {
-      // Elevated 3/4 angle showcasing Polo's open glass sunroof & Burak's muscular wavy-haired silhouette drifting!
-      offset = new THREE.Vector3(side * 3.25, 3.0, -4.35);
+      // 3/4 angle low enough to keep the coloured sky behind the drifting Polo
+      offset = new THREE.Vector3(side * 3.5, 1.95, -4.5);
       lookOffset.set(0, 1.1, 0);
       targetFov = 49;
     } else {
@@ -184,6 +204,7 @@ export class Cinematics {
     const easeOut = THREE.MathUtils.smoothstep(t, event.returnAt, event.duration);
     this.tempCamPos.copy(target.position).add(offset);
     if (easeOut > 0) {
+      this.endShot();
       // Orbit around the vehicle instead of cutting past it, so it never leaves the frame
       const from = event.returnFrom ??= this.world.camera.position.clone().sub(target.position);
       const to = new THREE.Vector3(target.position.x * 0.16, 4.9, 12.2).sub(target.position);
@@ -232,7 +253,7 @@ export class Cinematics {
     if (!this.active) return;
     const event = this.active;
     this.active = null;
-    this.bars.classList.remove('active');
+    this.endShot();
     this.world.camera.fov = 57;
     this.world.camera.rotation.z = 0;
     this.world.camera.updateProjectionMatrix();

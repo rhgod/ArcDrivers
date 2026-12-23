@@ -4,14 +4,14 @@ const MAX_TRAFFIC_BUBBLES = 3;
 const TYPEWRITER_DELAY = 280;
 const TYPEWRITER_INTERVAL = 28;
 const FADE_DURATION = 200;
-const CINEMA_BAR_RATIO = 0.095; // Matches .cinema-bars in style.css
-const NEARBY_MARGIN = 14;
+const CINEMA_BAR_RATIO = 0.1; // Matches .cinema-bars in style.css
+const NEARBY_MARGIN = 34; // Room for the name tag
 const TRAFFIC_EDGE_LINGER = 3500;
 const VOWELS = /[aeıioöuü]/i;
 
 type BubbleOptions = {
   role?: 'traffic' | 'character' | 'cinematic';
-  variant?: 'normal' | 'reaction' | 'cinematic' | 'select';
+  variant?: 'normal' | 'reaction' | 'cinematic';
   accent?: string;
   voice?: string | null;
   nearby?: boolean;
@@ -28,7 +28,7 @@ type BubbleEntry = {
   removeAt: number;
   offsetY: number;
   role: 'traffic' | 'character' | 'cinematic';
-  variant: 'normal' | 'reaction' | 'cinematic' | 'select';
+  variant: 'normal' | 'reaction' | 'cinematic';
   voice?: string | null;
   nearby: boolean;
   lastPosition: { x: number; y: number } | null;
@@ -54,6 +54,8 @@ export class SpeechBubbles {
   cameraPosition: THREE.Vector3;
   w: number;
   h: number;
+
+  inShot = false; // Cinematic bars are covering the top and bottom
 
   constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese }: {
     speakAnimalese?: (text: string, voice: string) => void;
@@ -198,7 +200,7 @@ export class SpeechBubbles {
         || y > this.h - 4;
       if (entry.nearby && !outsideDepth) {
         const horizontalInset = halfWidth + 8;
-        const verticalInset = this.h * CINEMA_BAR_RATIO + NEARBY_MARGIN;
+        const verticalInset = (this.inShot ? this.h * CINEMA_BAR_RATIO : 0) + NEARBY_MARGIN;
         const minY = Math.min(height + verticalInset, this.h - 4);
         const maxY = Math.max(minY, this.h - verticalInset);
         x = THREE.MathUtils.clamp(x, horizontalInset, Math.max(horizontalInset, this.w - horizontalInset));

@@ -116,8 +116,10 @@ function makeSkyTexture() {
   return tex;
 }
 
+const FOG_COLOR = 0x16202c;
+
 /** Poster-like backdrop: flat colour, hard rays behind the character, halftone dots and torn black shapes. */
-function makeStageTexture(color: string): THREE.CanvasTexture {
+function makeStageTexture(color: string, shot = false): THREE.CanvasTexture {
   const w = 1280;
   const h = 720;
   const canvas = document.createElement('canvas');
@@ -135,8 +137,8 @@ function makeStageTexture(color: string): THREE.CanvasTexture {
   ctx.fillRect(0, 0, w, h);
 
   // Uneven rays from behind the character
-  const cx = 860;
-  const cy = 400;
+  const cx = shot ? 640 : 860;
+  const cy = shot ? 300 : 400;
   for (let i = 0; i < 18; i++) {
     const angle = i * (Math.PI / 9) + Math.sin(i * 7.3) * 0.06;
     const spread = 0.05 + (i % 3) * 0.022;
@@ -161,20 +163,23 @@ function makeStageTexture(color: string): THREE.CanvasTexture {
     }
   }
 
-  // Jagged burst framing the character
-  const burst = (scale: number): number[][] => Array.from({ length: 26 }, (_, i) => {
-    const angle = (i / 26) * Math.PI * 2;
-    const reach = (i % 2 ? 0.7 : 1 + Math.sin(i * 5.1) * 0.14) * scale;
-    return [cx + Math.cos(angle) * 390 * reach, cy + Math.sin(angle) * 300 * reach];
-  });
-  polygon('#0a0a0c', burst(1.1));
-  polygon('#f6f4ee', burst(1));
-  polygon(color, burst(0.86));
+  // Cinematic shots keep the road, so they only need the sky
+  if (!shot) {
+    // Jagged burst framing the character
+    const burst = (scale: number): number[][] => Array.from({ length: 26 }, (_, i) => {
+      const angle = (i / 26) * Math.PI * 2;
+      const reach = (i % 2 ? 0.7 : 1 + Math.sin(i * 5.1) * 0.14) * scale;
+      return [cx + Math.cos(angle) * 390 * reach, cy + Math.sin(angle) * 300 * reach];
+    });
+    polygon('#0a0a0c', burst(1.1));
+    polygon('#f6f4ee', burst(1));
+    polygon(color, burst(0.86));
 
-  // Torn black slab behind the roster and a floor wedge
-  polygon('#f6f4ee', [[0, 0], [566, 0], [418, 330], [472, 344], [300, 720], [0, 720]]);
-  polygon('#0a0a0c', [[0, 0], [546, 0], [396, 338], [450, 352], [282, 720], [0, 720]]);
-  polygon('#0a0a0c', [[420, 720], [1280, 560], [1280, 720]]);
+    // Torn black slab behind the roster and a floor wedge
+    polygon('#f6f4ee', [[0, 0], [566, 0], [418, 330], [472, 344], [300, 720], [0, 720]]);
+    polygon('#0a0a0c', [[0, 0], [546, 0], [396, 338], [450, 352], [282, 720], [0, 720]]);
+    polygon('#0a0a0c', [[420, 720], [1280, 560], [1280, 720]]);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -196,6 +201,7 @@ export class World {
   skyTexture: THREE.CanvasTexture;
   stageTextures: Map<string, THREE.CanvasTexture>;
   roadTexture!: THREE.CanvasTexture;
+  cityGroup!: THREE.Group;
   city!: THREE.Mesh[];
   lamps!: THREE.Group[];
 
@@ -206,7 +212,7 @@ export class World {
     this.stageTextures = new Map();
     this.environment = new THREE.Group();
     this.scene.add(this.environment);
-    this.scene.fog = new THREE.FogExp2(0x16202c, 0.0082);
+    this.scene.fog = new THREE.FogExp2(FOG_COLOR, 0.0082);
 
     this.camera = new THREE.PerspectiveCamera(57, window.innerWidth / window.innerHeight, 0.2, 210);
     this.camera.position.set(0, 5.2, 11.5);
@@ -259,7 +265,7 @@ export class World {
 
     // Curbs & guardrails (shared material & geometry)
     const curbMat = new THREE.MeshLambertMaterial({ color: 0x353f49 });
-    const railMat = new THREE.MeshBasicMaterial({ color: 0xff6b2c, transparent: true, opacity: 0.48 });
+    const railMat = new THREE.MeshBasicMaterial({ color: 0xffd60a, transparent: true, opacity: 0.55 });
     const curbGeom = new THREE.BoxGeometry(1.1, 0.24, 200);
     const railGeom = new THREE.BoxGeometry(0.12, 0.08, 200);
 
@@ -285,6 +291,8 @@ export class World {
 
   addCity() {
     this.city = [];
+    this.cityGroup = new THREE.Group();
+    this.environment.add(this.cityGroup);
     // Only 3 shared procedural building textures!
     const facadeMats = [0, 1, 2].map((seed: number) => new THREE.MeshLambertMaterial({ map: makeBuildingTexture(seed) }));
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -298,7 +306,7 @@ export class World {
         const building = new THREE.Mesh(unitBox, facadeMats[(i + (side > 0 ? 1 : 0)) % facadeMats.length]);
         building.scale.set(w, h, d);
         building.position.set(side * (13.8 + (i % 3) * 2.5), h / 2 - 0.15, z);
-        this.environment.add(building);
+        this.cityGroup.add(building);
         this.city.push(building);
       }
     }
@@ -340,7 +348,7 @@ export class World {
         lamp.add(pool);
 
         lamp.position.set(side * 8.1, 0, 26 - i * 26);
-        this.environment.add(lamp);
+        this.cityGroup.add(lamp);
         this.lamps.push(lamp);
       }
     }
@@ -349,16 +357,24 @@ export class World {
   /** Swaps the city for a flat graphic backdrop on the selection screen; `null` brings the city back. */
   setStage(color: string | null): void {
     this.environment.visible = !color;
-    if (!color) {
-      this.scene.background = this.skyTexture;
-      return;
-    }
-    let texture = this.stageTextures.get(color);
+    this.scene.background = color ? this.getBackdrop(color, false) : this.skyTexture;
+  }
+
+  /** Cinematic look: the road stays, the city gives way to a flat sky in the driver's colour. */
+  setShot(color: string | null): void {
+    this.cityGroup.visible = !color;
+    this.scene.background = color ? this.getBackdrop(color, true) : this.skyTexture;
+    (this.scene.fog as THREE.FogExp2).color.set(color ?? FOG_COLOR);
+  }
+
+  getBackdrop(color: string, shot: boolean): THREE.CanvasTexture {
+    const key = `${color}:${shot}`;
+    let texture = this.stageTextures.get(key);
     if (!texture) {
-      texture = makeStageTexture(color);
-      this.stageTextures.set(color, texture);
+      texture = makeStageTexture(color, shot);
+      this.stageTextures.set(key, texture);
     }
-    this.scene.background = texture;
+    return texture;
   }
 
   update(dt: number, speed: number): void {

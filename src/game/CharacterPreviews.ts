@@ -66,6 +66,7 @@ export class CharacterPreviews {
     if (!this.active || !this.renderer) return;
     if (timeSec - this.lastRenderAt < 0.042) return;
     this.lastRenderAt = timeSec;
+    if (this.renderer.domElement.width !== this.width) this.renderer.setSize(this.width, this.height, false);
 
     for (const { id, ctx, scene, driver, headHeight, phase } of this.entries) {
       driver.rotation.y = 0.3 + Math.sin(timeSec * 0.7 + phase) * 0.18;
@@ -79,5 +80,24 @@ export class CharacterPreviews {
       ctx.clearRect(0, 0, this.width, this.height);
       ctx.drawImage(this.renderer.domElement, 0, 0);
     }
+  }
+
+  /** Eyes-only close-up for the cinematic cut-in. */
+  renderCutIn(id: CharacterId, timeSec: number, canvas: HTMLCanvasElement): void {
+    const entry = this.entries.find((candidate) => candidate.id === id);
+    const ctx = canvas.getContext('2d');
+    if (!entry || !ctx || !this.renderer) return;
+    entry.driver.rotation.y = 0.22 - Math.min(0.2, timeSec * 0.1);
+    animateDriver(entry.driver, timeSec, { mode: 'showcase', speaking: true, wind: 0.9 });
+    this.renderer.setSize(canvas.width, canvas.height, false);
+    this.camera.aspect = canvas.width / canvas.height;
+    this.camera.position.set(0, entry.headHeight + 0.01, 0.86);
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(entry.scene, this.camera);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(this.renderer.domElement, 0, 0);
+    this.camera.aspect = this.width / this.height;
+    this.camera.position.z = 1.25;
+    this.camera.updateProjectionMatrix();
   }
 }
