@@ -40,16 +40,19 @@ const POINTS_PER_METER = 0.5;
 const PICKUP_POINTS = 100;
 const PICKUP_SPAWN_Z = -106;
 const PICKUP_SPEED = 0.9; // Share of the player's speed, like traffic
+// Seconds of clear road before the next item; the wait starts only once the last item and its power are gone
+const PICKUP_WAIT = { min: 6, max: 20 };
 const MAX_COMBO = 8;
 // Time to land the next trick; it tightens with the multiplier so that big pools do get banked
 const COMBO_SECONDS = 5;
 const MAX_COMBO_SECONDS = 2.5;
 // Near misses risk a life, so they pay more than anything a power-up does for free
 const TRICKS = {
-  nearMiss: { label: 'YAKIN GEÇİŞ', points: 100 },
-  smash: { label: 'YOLDAN ÇIKTI', points: 80 },
-  crush: { label: 'EZİLDİ', points: 60 },
-  crushObstacle: { label: 'ENGEL EZİLDİ', points: 40 },
+  nearMiss: { label: 'YAKIN GEÇİŞ', points: 100, steps: 1 },
+  nearMissLive: { label: 'CANLI YAYINDA!', points: 100, steps: 2 }, // Alper's speed only adds risk, so his power pays for using it. The double step alone doubles the points
+  smash: { label: 'YOLDAN ÇIKTI', points: 80, steps: 1 },
+  crush: { label: 'EZİLDİ', points: 60, steps: 1 },
+  crushObstacle: { label: 'ENGEL EZİLDİ', points: 40, steps: 1 },
 };
 const LEADERBOARD_ROWS = 5;
 const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
@@ -84,7 +87,7 @@ const POWERUP_WARNING = 1.5; // Seconds left when the screen frame starts to fli
 const TANK_SCALE = 0.92;
 
 const POWERUP_LABELS: Record<CharacterId, string> = {
-  alper: 'TURBO TEK TEKER',
+  alper: 'YAKIN GEÇ, ÇİFT KOMBO!',
   borta: 'TRAFİK PANİKTE!',
   burak: 'YANDAN VUR, UÇUR!',
   umut: 'TANK MODU — EZ GEÇ!',
@@ -138,7 +141,6 @@ export class Game {
   starting: boolean;
   lateralSpeed: number;
   powerUpsThisRun: number;
-  lastNearMissAt: number;
   speechTimer: number;
   complainNext: boolean; // The driver reacts to a hit once the other driver has shouted
   lastLine: string;
@@ -181,6 +183,14 @@ export class Game {
   powerFrameEl: HTMLElement;
   powerNameEl: HTMLElement;
   powerFillEl: HTMLElement;
+  recorderEl: HTMLElement;
+  recorderFrameEl: HTMLElement;
+  recorderTimeEl: HTMLElement;
+  recorderLiveEl: HTMLElement;
+  recorderBatteryEl: HTMLElement;
+  recorderChargeEl: HTMLElement;
+  viewersEl: HTMLElement;
+  viewers: number; // Audience of Alper's live stream; grows with every near miss
   policeHudEl: HTMLElement;
   policeFillEl: HTMLElement;
   pauseButtonEl: HTMLElement;
@@ -252,7 +262,6 @@ export class Game {
     this.starting = false;
     this.lateralSpeed = 0;
     this.powerUpsThisRun = 0;
-    this.lastNearMissAt = -5;
     this.speechTimer = 0;
     this.complainNext = false;
     this.lastLine = '';
@@ -293,7 +302,7 @@ export class Game {
     this.trails = [];
 
     this.pickups = [];
-    this.pickupTimer = 4.2;
+    this.pickupTimer = this.rollPickupWait();
 
     const getRoadBlocks = () => this.getRoadBlocks();
     this.traffic = new Traffic(this.world.scene, {
@@ -354,6 +363,14 @@ export class Game {
     this.powerFrameEl = getElement('#power-frame');
     this.powerNameEl = getElement('#powerup-name');
     this.powerFillEl = getElement('#powerup-fill');
+    this.recorderEl = getElement('#recorder');
+    this.recorderFrameEl = getElement('#recorder-frame');
+    this.recorderTimeEl = getElement('#recorder-time');
+    this.recorderLiveEl = getElement('#recorder-live');
+    this.recorderBatteryEl = getElement('#recorder-battery');
+    this.recorderChargeEl = getElement('#recorder-charge');
+    this.viewersEl = getElement('#recorder-viewers');
+    this.viewers = 0;
     this.policeHudEl = getElement('#police-hud');
     this.policeFillEl = getElement('#police-fill');
     this.pauseButtonEl = getElement('#pause-button');
@@ -963,9 +980,8 @@ export class Game {
     this.powerUpsThisRun = 0;
     this.lane = 1;
     this.targetLane = 1;
-    this.lastNearMissAt = -5;
     this.complainNext = false;
-    this.pickupTimer = 4.0;
+    this.pickupTimer = this.rollPickupWait();
     this.traffic.clear();
     this.obstacles.clear();
     this.obstacles.soldiersEnabled = char.id === 'umut';
@@ -1061,8 +1077,11 @@ export class Game {
     this.powerUpRemaining = POWERUP_DURATION;
     this.powerUpFxTimer = 0;
 
+    this.recorderEl.hidden = char.id !== 'alper';
     if (char.id === 'alper') {
       this.audio.wheelie();
+      this.setViewers(800 + Math.random() * 700);
+      this.updateRecorder();
     } else if (char.id === 'borta') {
       this.audio.smokePuff();
     } else if (char.id === 'burak') {
@@ -1081,8 +1100,39 @@ export class Game {
     this.powerFrameEl.classList.add('active');
   }
 
+  setViewers(count: number): void {
+    this.viewers = Math.round(count);
+    this.viewersEl.textContent = this.viewers.toLocaleString('tr-TR');
+  }
+
+  updateRecorder(): void {
+    this.recorderTimeEl.textContent = `00:${(POWERUP_DURATION - this.powerUpRemaining).toFixed(1).padStart(4, '0')}`;
+    this.recorderChargeEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / POWERUP_DURATION)})`;
+    this.recorderBatteryEl.classList.toggle('low', this.powerUpRemaining < POWERUP_WARNING);
+  }
+
+  /** New viewers pour in: the counter jumps, the frame snaps to focus and hearts float up. */
+  cheerLiveStream(): void {
+    this.setViewers(this.viewers * (1.5 + Math.random() * 0.4));
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.viewersEl.animate([{ transform: 'scale(1.3)' }, { transform: 'none' }], { duration: 280, easing: 'ease-out' });
+    this.recorderFrameEl.animate([{ transform: 'scale(.95)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+    for (let i = 0; i < 4; i++) {
+      const heart = document.createElement('span');
+      heart.className = 'recorder-heart';
+      heart.textContent = '♥';
+      heart.style.left = `${i * 38 + Math.random() * 24}px`;
+      this.recorderLiveEl.append(heart);
+      heart.animate(
+        [{ opacity: 1, transform: 'scale(.5)' }, { opacity: 0, transform: `translate(${(Math.random() - 0.5) * 50}px, ${-130 - Math.random() * 110}px) scale(1.2)` }],
+        { duration: 800 + Math.random() * 400, easing: 'ease-out', fill: 'forwards' },
+      ).onfinish = () => heart.remove();
+    }
+  }
+
   endPowerUp(): void {
     this.pendingPowerUp = null;
+    this.recorderEl.hidden = true;
     this.powerFrameEl.classList.remove('active', 'expiring');
     if (!this.powerUp) {
       this.powerHudEl?.classList.add('hidden');
@@ -1133,6 +1183,10 @@ export class Game {
     return { lane, z, speed: PICKUP_SPEED, half: 1.3, passable: true };
   }
 
+  rollPickupWait(): number {
+    return THREE.MathUtils.randFloat(PICKUP_WAIT.min, PICKUP_WAIT.max);
+  }
+
   /** Returns false when every lane has something in the way of the item. */
   spawnPickup(): boolean {
     // STRICTLY ONLY spawn the currently selected character's signature item!
@@ -1161,10 +1215,9 @@ export class Game {
   updatePickups(simDt: number, effectiveSpeed: number): void {
     const player = this.player;
     if (!player) return;
-    this.pickupTimer -= simDt;
-    // Don't spawn another item while already powered up
-    if (this.pickupTimer <= 0 && this.pickups.length < 1 && !this.powerUp && !this.pendingPowerUp) {
-      this.pickupTimer = this.spawnPickup() ? 6.5 + Math.random() * 3.5 : 0.15;
+    if (!this.pickups.length && !this.powerUp && !this.pendingPowerUp) {
+      this.pickupTimer -= simDt;
+      if (this.pickupTimer <= 0) this.pickupTimer = this.spawnPickup() ? this.rollPickupWait() : 0.15;
     }
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
@@ -1233,10 +1286,10 @@ export class Game {
     this.comboEl.className = 'combo';
   }
 
-  /** Each trick raises the multiplier and adds its points to the pool, which is banked only once the combo ends clean. */
+  /** Each trick raises the multiplier by its steps and adds its points to the pool, which is banked only once the combo ends clean. */
   landTrick(kind: keyof typeof TRICKS): void {
-    const { label, points } = TRICKS[kind];
-    this.combo = Math.min(MAX_COMBO, this.combo + 1);
+    const { label, points, steps } = TRICKS[kind];
+    this.combo = Math.min(MAX_COMBO, this.combo + steps);
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const heat = (this.combo - 1) / (MAX_COMBO - 1);
     this.comboWindow = THREE.MathUtils.lerp(COMBO_SECONDS, MAX_COMBO_SECONDS, heat);
@@ -1284,12 +1337,14 @@ export class Game {
 
   nearMiss(position: THREE.Vector3): void {
     if (this.invulnTimer > 0) return; // No risk, no reward
-    const now = this.elapsed;
-    if (now - this.lastNearMissAt < 0.8) return;
-    this.lastNearMissAt = now;
     this.nearMisses++;
     this.bubbles.dismissNormalTraffic();
-    this.landTrick('nearMiss');
+    if (this.powerUp === 'alper') {
+      this.landTrick('nearMissLive');
+      this.cheerLiveStream();
+    } else {
+      this.landTrick('nearMiss');
+    }
     // Only now and then, so the praise stays special
     if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
     const point = new THREE.Vector3(position.x, 1.05, position.z + 1.5);
@@ -1576,6 +1631,7 @@ export class Game {
         if (this.powerFillEl) {
           this.powerFillEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / POWERUP_DURATION)})`;
         }
+        if (this.powerUp === 'alper') this.updateRecorder();
         if (this.powerUpRemaining <= 0) this.endPowerUp();
       } else if (this.powerUp && this.powerFillEl) {
         this.powerFillEl.style.transform = 'scaleX(1)';

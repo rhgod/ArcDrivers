@@ -68,6 +68,13 @@ function createBarrier() {
   return g;
 }
 
+/** Arrow board on a barrier, pointing at the lane that stays open. */
+function addDetourArrow(barrier: THREE.Group, direction: number): void {
+  box(barrier, 2.1, 1.1, 0.1, MAT_DARK, 0, 1.75, 0);
+  box(barrier, 1.3, 0.2, 0.06, MAT_BEACON, -direction * 0.12, 1.75, 0.08);
+  for (const s of [-1, 1]) box(barrier, 0.68, 0.2, 0.06, MAT_BEACON, direction * 0.5, 1.75 + s * 0.2, 0.08, 0, 0, -direction * s * Math.PI / 4);
+}
+
 function createCones() {
   const g = new THREE.Group();
   const coneGeom = sharedCone(0.24, 0.74, 8);
@@ -173,6 +180,11 @@ type ObstacleEntry = {
   shouted: boolean;
 };
 
+// Staying out of an outer lane this long, give or take a fifth, brings roadwork across the other two
+const ROADWORK_AFTER_SECONDS = 10;
+const ROADWORK_PAUSE_SECONDS = 4;
+const rollRoadworkDelay = (): number => ROADWORK_AFTER_SECONDS * (0.8 + Math.random() * 0.4);
+
 /** Non-vehicle road hazards (barriers, cones, barrels, crates, manholes) and the soldiers out to draft Umut. */
 export class Obstacles {
   scene: THREE.Scene;
@@ -184,6 +196,9 @@ export class Obstacles {
   soldierTimer: number;
   items: ObstacleEntry[];
   spawnDistance: number; // Road left to drive before the next obstacle
+  unusedSeconds: number[]; // Per lane, time since the player last drove in it
+  roadworkAfter: number; // Unused seconds that bring roadwork
+  roadworkDistance: number; // Road left to drive before roadwork may be tried again
 
   constructor(scene: THREE.Scene, { getRoadBlocks, onHit, onCrush, onShout }: ObstacleCallbacks = {}) {
     this.scene = scene;
@@ -195,6 +210,9 @@ export class Obstacles {
     this.soldierTimer = 6;
     this.items = [];
     this.spawnDistance = 65;
+    this.unusedSeconds = [0, 0, 0];
+    this.roadworkAfter = rollRoadworkDelay();
+    this.roadworkDistance = 0;
   }
 
   buildMesh(kind: ObstacleKind): THREE.Group {
@@ -208,7 +226,7 @@ export class Obstacles {
     }
   }
 
-  spawn(lane: number, z = SPAWN_Z, kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)]): void {
+  spawn(lane: number, z = SPAWN_Z, kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)]): THREE.Group {
     const mesh = this.buildMesh(kind);
     mesh.position.set(LANES[lane], 0, z);
     this.scene.add(mesh);
@@ -224,6 +242,7 @@ export class Obstacles {
       crushed: false,
       shouted: false,
     });
+    return mesh;
   }
 
   getBlocks(): RoadBlock[] {
@@ -241,6 +260,25 @@ export class Obstacles {
     const blocks = this.getRoadBlocks();
     const playerLane = this.laneAt(playerX);
     return [0, 1, 2].filter((lane) => canPlace({ lane, z, speed: 1, half: HIT_REACH }, blocks, playerLane, playerZ, worldSpeed));
+  }
+
+  /** Closes the other two lanes once the player has ignored an outer lane for too long, so two lanes are never enough. */
+  updateRoadwork(dt: number, worldSpeed: number, playerX: number, playerZ: number): void {
+    const playerLane = this.laneAt(playerX);
+    this.unusedSeconds = this.unusedSeconds.map((seconds, lane) => (lane === playerLane ? 0 : seconds + dt));
+    this.roadworkDistance -= worldSpeed * dt;
+    const openLane = this.unusedSeconds[0] > this.unusedSeconds[2] ? 0 : 2;
+    if (this.unusedSeconds[openLane] < this.roadworkAfter || this.roadworkDistance > 0) return;
+
+    this.roadworkDistance = 4; // Traffic in the way: try again a little further on
+    const blocks = this.getRoadBlocks();
+    const middle: RoadBlock = { lane: 1, z: SPAWN_Z, speed: 1, half: HIT_REACH };
+    const outer: RoadBlock = { ...middle, lane: 2 - openLane };
+    if (!canPlace(middle, blocks, playerLane, playerZ, worldSpeed)) return;
+    if (!canPlace(outer, [...blocks, middle], playerLane, playerZ, worldSpeed)) return;
+    for (const { lane } of [middle, outer]) addDetourArrow(this.spawn(lane, SPAWN_Z, 'barrier'), openLane - 1);
+    this.roadworkAfter = rollRoadworkDelay();
+    this.roadworkDistance = worldSpeed * ROADWORK_PAUSE_SECONDS;
   }
 
   /** Soldiers turn up now and then, and keep coming while Umut is in the tank that nothing else can stop. */
@@ -296,6 +334,7 @@ export class Obstacles {
     }
 
     const tank = powerUp === 'umut';
+    if (!tank) this.updateRoadwork(dt, worldSpeed, playerX, playerZ); // The tank would just drive over it
     this.updateSoldierSpawns(dt, worldSpeed, playerX, playerZ, tank);
 
     for (let i = this.items.length - 1; i >= 0; i--) {
@@ -370,5 +409,8 @@ export class Obstacles {
     this.items.length = 0;
     this.soldierTimer = 6;
     this.spawnDistance = 65;
+    this.unusedSeconds.fill(0);
+    this.roadworkAfter = rollRoadworkDelay();
+    this.roadworkDistance = 0;
   }
 }

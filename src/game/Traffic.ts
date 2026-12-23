@@ -24,6 +24,11 @@ const KNOCKED_LINES = ['Yoldan çıktık!', 'Nasıl drift bu?!', 'O hareket öyl
 const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest must still be dodged
 const CRUSHED_LINES = ['Ezildim!', 'Tank geçti üstümden!', 'Arabam dümdüz oldu!'];
 
+// A car dodged this late, or brushed while changing lanes, is a near miss. Seconds take over from
+// distance at speed; otherwise the chance would shrink as the run gets faster.
+const NEAR_MISS_GAP = 7;
+const NEAR_MISS_SECONDS = 0.18;
+
 /** Traffic thickens with distance, never score, so a big combo does not flood the road. */
 const TRAFFIC_RAMP_METERS = 18000;
 // Measured in road driven, not seconds: otherwise a faster car would meet emptier roads
@@ -55,6 +60,7 @@ type TrafficEntry = {
   lane: number;
   gender: 'female' | 'male';
   speed: number;
+  close: boolean; // Was in or beside the player's path moments before they drew level
   near: boolean;
   chatted: boolean;
   passed: boolean;
@@ -119,6 +125,7 @@ export class Traffic {
       lane: lane ?? 1,
       gender,
       speed,
+      close: false,
       near: false,
       chatted: false,
       passed: false,
@@ -299,7 +306,9 @@ export class Traffic {
 
       item.alongside = dz < hitZ && dx >= 1.58;
 
-      if (!item.near && !item.fleeing && vehicle.position.z > playerZ - 7 && vehicle.position.z < playerZ + 1.5 && dx < 2.9 && dx >= 1.58) {
+      const gap = playerZ - hitZ - vehicle.position.z;
+      if (dx < 2.9 && gap < Math.max(NEAR_MISS_GAP, worldSpeed * item.speed * NEAR_MISS_SECONDS) && vehicle.position.z < playerZ + hitZ) item.close = true;
+      if (item.close && !item.near && !item.fleeing && gap <= 0 && dx >= 1.58) {
         item.near = true;
         this.onNearMiss?.(vehicle.position);
         if (item.chatter && Math.random() > 0.4) {

@@ -5,13 +5,13 @@ import { sharedBox, sharedCylinder, sharedPlane, sharedTorus } from './SharedGeo
 const OUTLINE = 0.07;
 const BEAM_HEIGHT = 9;
 const ITEM_HEIGHT = 1.45;
+const PICKUP_SCALE = 0.8;
 
 // Fog is off on every pickup material: the item has to read from the far end of the road
 const OUTLINE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, fog: false, toneMapped: false });
 const paints = new Map<number, THREE.MeshLambertMaterial>();
 const glows = new Map<string, THREE.MeshBasicMaterial>();
 const beams = new Map<string, THREE.MeshBasicMaterial>();
-const labels = new Map<string, THREE.SpriteMaterial>();
 let billMat: THREE.MeshBasicMaterial | null = null;
 let beamTexture: THREE.CanvasTexture | null = null;
 
@@ -65,28 +65,6 @@ function beam(color: string): THREE.MeshBasicMaterial {
       color, map: beamTexture, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false, toneMapped: false,
     });
     beams.set(color, material);
-  }
-  return material;
-}
-
-/** Slanted poster tag, like the ones in the menus. */
-function label(text: string, color: string): THREE.SpriteMaterial {
-  let material = labels.get(text);
-  if (!material) {
-    const [canvas, ctx] = makeCanvas(512, 160);
-    ctx.fillStyle = '#0a0a0c';
-    ctx.beginPath();
-    ctx.moveTo(34, 12); ctx.lineTo(506, 4); ctx.lineTo(478, 150); ctx.lineTo(6, 156);
-    ctx.fill();
-    ctx.fillStyle = color;
-    ctx.fillRect(28, 132, 440, 12);
-    ctx.fillStyle = '#f6f4ee';
-    ctx.font = "900 112px 'Barlow Condensed', sans-serif";
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, 256, 76, 420);
-    material = new THREE.SpriteMaterial({ map: toTexture(canvas), transparent: true, depthWrite: false, fog: false, toneMapped: false });
-    labels.set(text, material);
   }
   return material;
 }
@@ -182,7 +160,7 @@ function createMoney(): THREE.Group {
   return g;
 }
 
-/** A big outlined item over a glowing ring, with a light column and a name tag for reading it from afar. */
+/** A big outlined item over a glowing ring, with a light column for spotting it from afar. */
 export function createPickup(char: Character): THREE.Group {
   const g = new THREE.Group();
   const create = { alper: createCamera, borta: createHeatStick, burak: createDumbbell, umut: createMoney }[char.id];
@@ -199,12 +177,7 @@ export function createPickup(char: Character): THREE.Group {
   column.position.y = BEAM_HEIGHT / 2;
   g.add(column);
 
-  const tag = new THREE.Sprite(label(char.itemKey.toLocaleUpperCase('en-US'), char.stageColor));
-  tag.scale.set(2.7, 0.84, 1);
-  tag.position.y = ITEM_HEIGHT + 1.75;
-  tag.renderOrder = 1; // In front of the light column
-  g.add(tag);
-
+  g.scale.setScalar(PICKUP_SCALE);
   g.userData = { core, ring };
   animatePickup(g, 0);
   return g;

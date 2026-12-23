@@ -74,7 +74,10 @@ Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23)
 - [x] Zorluk: can yok. İlk çarpma polisi peşine takar (`POLICE_CHASE_DURATION`), bu sürede ikinci çarpma koşuyu bitirir; süre dolarsa polis gider ve döngü baştan başlar (`takeHit`). Süre sinematikte akmaz.
 - [x] Hızın üst sınırı yok, artış giderek yavaşlar (`SPEED_GAIN`). Trafik ve engeller zamana değil gidilen yola göre üretilir ve mesafeyle sıklaşır (`*_SPACING`).
 - [x] Geçiş garantisi: `RoadPath.ts` / `canPlace`, her yeni araç ve engelden önce açık bir rota kaldığını denetler. Üretimi değiştirirken bu denetimi atlama.
-- [x] Toplanabilen objeler: `src/models/PickupModels.ts` — büyük, beyaz konturlu modeller, ışık sütunu ve isim etiketi. Dönmez, sallanır; araç ve engellerle çakışmaz (`RoadBlock.passable`).
+- [x] Alper'in gücü "Canlı Yayın": hız 1,5 kat, yakın geçiş çarpanı 2 artırır (`nearMissLive`); bu puanı zaten ikiye katlar, taban puanı da artırmak Alper'i diğerlerinin çok önüne geçiriyordu. Güç boyunca ekran kamera arayüzüne döner (`.recorder`): REC süresi, kadraj, büyük izleyici sayacı; pil kalan güç süresidir. Bir kez araç üstünden atlama fikri şimdilik eklenmedi.
+- [x] İki şeritte kalma: bir kenar şerit ~10 sn kullanılmazsa diğer iki şeridi kapatan, oklu yol çalışması çıkar (`updateRoadwork`). `canPlace` denetiminden geçer; tankta çıkmaz.
+- [x] Yakın geçiş: geçilen her araç ayrı sayılır, bekleme süresi yok. Hız arttıkça ölçüt mesafeden süreye geçer (`NEAR_MISS_GAP`, `NEAR_MISS_SECONDS`), yoksa hızlı koşuda yakalanamaz.
+- [x] Toplanabilen objeler: `src/models/PickupModels.ts` — büyük, beyaz konturlu modeller, ışık sütunu; isim etiketi yok. Sonraki obje, önceki obje ve gücü bittikten sonra rastgele bir bekleyişle gelir (`PICKUP_WAIT`). Dönmez, sallanır; araç ve engellerle çakışmaz (`RoadBlock.passable`).
 - [x] İsim + PIN: ismi ilk alan sahibi olur (`supabase/season2.sql`). Tarayıcı tablolara dokunamaz, yalnız üç fonksiyonu çağırır; PIN özetlenir, 5 yanlışta isim 15 dk kilitlenir, cihazda rastgele anahtar saklanır.
 - [x] Skor tablosu sayfası (`LeaderboardScreen.ts`): ilk 50, kendi sıran, dönem ve sürücü filtresi. Bitiş ve mola ekranında ana sayfa düğmesi.
 - [ ] Yayın sırası: `season2.sql` çalıştırılır → `main`e gönderilir → canlı denenir → `season1-close.sql` çalıştırılır. Yerel tablo anahtarı v3.
