@@ -86,8 +86,22 @@ button { cursor: pointer; }
 .welcome-screen .headline { width: min(470px, 90vw); font-size: clamp(46px, 5.8vw, 84px); }
 .hero-copy { width: fit-content; max-width: 430px; margin: 24px 0 14px; padding: 8px 18px; background: var(--ink); font: 700 19px/1.25 var(--display); clip-path: polygon(0 6%, 100% 0, 98% 100%, 1% 94%); }
 .nickname-form label { display: inline-block; margin: 0 0 -2px 8px; padding: 3px 12px; color: var(--ink); background: var(--brand); font: 900 16px/1.1 var(--display); transform: rotate(-2deg); }
-.nickname-row { display: flex; align-items: center; gap: 4px; }
-.nickname-row input { flex: 1; min-width: 0; height: 56px; padding: 0 22px; border: 0; border-radius: 0; outline: none; color: var(--ink); background: var(--paper); font: 900 26px var(--display); clip-path: polygon(0 5%, 100% 0, 97% 100%, 1% 94%); }
+.nickname-form { width: min(470px, 100%); }
+.nickname-form .primary-button { display: block; margin-top: 10px; }
+.nickname-form .primary-button:disabled { opacity: .6; cursor: progress; }
+.nickname-row { display: flex; align-items: flex-end; gap: 6px; }
+.nickname-field { flex: 1; min-width: 0; }
+.nickname-field.pin-field { flex: 0 0 130px; }
+.nickname-field[hidden], .player-card[hidden], .board-chips[hidden], .pin-hint[hidden] { display: none; }
+.pin-field input { letter-spacing: .16em; }
+.pin-hint { width: fit-content; margin: 4px 0 0; padding: 5px 14px; background: var(--ink); font: 700 16px/1.2 var(--display); }
+.player-card { display: flex; align-items: center; gap: 12px; width: fit-content; max-width: 100%; padding: 12px 26px 12px 18px; background: var(--ink); clip-path: polygon(0 4%, 100% 0, 97% 100%, 1% 95%); }
+.player-card .eyebrow { padding: 2px 10px; color: var(--ink); background: var(--paper); }
+.player-card strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 900 32px/1 var(--display); }
+.player-card button, .board-link { padding: 4px 0; border: 0; color: var(--paper); background: none; font: 800 16px/1.1 var(--display); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.board-link { margin-top: 8px; }
+:is(.player-card button, .board-link):is(:hover, :focus-visible) { outline: none; color: var(--ink); background: var(--paper); box-shadow: 0 0 0 4px var(--paper); text-decoration: none; }
+.nickname-row input { width: 100%; height: 56px; padding: 0 22px; border: 0; border-radius: 0; outline: none; color: var(--ink); background: var(--paper); font: 900 26px var(--display); clip-path: polygon(0 5%, 100% 0, 97% 100%, 1% 94%); }
 .nickname-row input:focus { box-shadow: inset 0 -7px 0 var(--ink); }
 .nickname-row input::placeholder { color: #8b8980; }
 .nickname-error { display: inline-block; margin-top: 6px; padding: 4px 12px; background: #d90429; font: 800 16px var(--display); }
@@ -102,6 +116,31 @@ button { cursor: pointer; }
 .lb-rank { width: 28px; color: var(--stage); font-weight: 900; }
 .leaderboard-list .lb-me { margin-left: -10px; padding-left: 10px; box-shadow: inset 5px 0 0 var(--stage); }
 .lb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Full leaderboard */
+.board-screen { width: min(780px, 92vw); }
+.board-panel { margin: 16px 0 12px; padding: 20px 34px 18px 26px; background: var(--ink); clip-path: polygon(0 1%, 100% 0, 98% 100%, 1% 99%); }
+.board-filters { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.board-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.board-chips button { padding: 6px 14px; border: 0; color: var(--paper); background: rgba(246, 244, 238, .14); font: 800 17px/1.1 var(--display); transform: skewX(-10deg); }
+.board-chips button[aria-pressed="true"] { color: var(--ink); background: var(--paper); box-shadow: inset 0 -4px 0 var(--chip, var(--ink)); }
+.board-chips button:is(:hover, :focus-visible) { outline: 2px solid var(--paper); outline-offset: 1px; }
+.board-scroll { height: min(400px, 44vh); margin-top: 14px; overflow-y: auto; scrollbar-color: var(--paper) transparent; scrollbar-width: thin; }
+.board-scroll:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+.board-table { width: 100%; border-collapse: collapse; font: 700 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.board-table thead th { position: sticky; top: 0; z-index: 1; padding: 4px 10px 6px 0; text-align: left; background: var(--ink); font-size: 14px; letter-spacing: .05em; }
+.board-table :is(td, tbody th) { padding: 7px 10px 7px 0; text-align: left; border-bottom: 2px solid rgba(246, 244, 238, .12); }
+.board-table .lb-rank { width: 46px; padding-left: 10px; }
+.board-table thead th:first-child { padding-left: 10px; }
+.board-table .board-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.board-table .board-driver { white-space: nowrap; }
+.board-table .board-driver::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 8px; background: var(--chip, var(--paper)); transform: skewX(-12deg); }
+.board-table .board-score { font-weight: 900; }
+.board-table tbody tr:first-child .board-score, .board-table tbody tr:first-child .board-name { font-size: 26px; }
+.board-table .lb-me { background: rgba(246, 244, 238, .13); box-shadow: inset 5px 0 0 var(--stage); }
+.board-table .board-empty { padding: 26px 10px; border: 0; }
+#game-root.in-menu .controls-toast { display: none; }
+.board-note { display: block; margin-top: 10px; font: 800 14px/1.1 var(--display); letter-spacing: .05em; }
 
 .gameover-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .result-card { display: flex; flex-direction: column; align-items: flex-start; margin-top: 20px; }
@@ -200,9 +239,12 @@ button { cursor: pointer; }
 .hud-right { display: flex; flex-direction: column; align-items: flex-end; padding: 8px 18px 10px 30px; background: var(--ink); clip-path: polygon(0 0, 100% 6%, 98% 94%, 9% 100%); transform: rotate(2deg); }
 .hud-right .eyebrow { font-size: 14px; }
 .hud-right strong { font: 900 25px/1 var(--display); font-variant-numeric: tabular-nums; }
-.lives-hud { display: flex; gap: 4px; margin-top: 5px; }
-.life-pip { width: 20px; height: 15px; background: rgba(246, 244, 238, .2); transform: skewX(-20deg); transition: background .15s; }
-.life-pip.active { background: var(--stage); }
+/* Time left until the police give up. Another crash before it runs out ends the run. */
+.police-hud { width: 150px; margin-top: 5px; opacity: 0; transition: opacity .2s; }
+.police-hud.active { opacity: 1; }
+.police-hud span { display: block; text-align: right; font: 900 15px/1.1 var(--display); white-space: nowrap; }
+.police-bar { height: 9px; margin-top: 4px; background: rgba(246, 244, 238, .2); transform: skewX(-20deg); overflow: hidden; }
+.police-bar div { width: 100%; height: 100%; background: #d90429; transform-origin: right center; }
 
 /* Screen-edge glow in the character's colour while a power-up runs. Only opacity and transform animate. */
 .power-frame { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; opacity: 0; color: var(--power-accent, var(--brand)); transition: opacity .45s ease-in; }
@@ -332,8 +374,10 @@ button { cursor: pointer; }
   .map-picker { width: 80vw; }
   .char-card strong, .char-card.selected strong { font-size: 32px; }
   .select-hint { display: none; }
-  .nickname-row { flex-wrap: wrap; }
-  .nickname-row input { flex-basis: 100%; }
+  .nickname-field.pin-field { flex-basis: 104px; }
+  .board-panel { padding-inline: 16px 20px; }
+  .board-extra { display: none; }
+  .board-screen .beta-tag { margin-left: 4px; }
   .hud { top: 62px; }
   .hud-score strong { font-size: 32px; }
   .hud-center-wrap { top: 84px; }
@@ -343,7 +387,16 @@ button { cursor: pointer; }
   .controls-toast { bottom: 100px; }
 }
 
+@media (min-width: 821px) {
+  .game-over-screen .gameover-actions { flex-wrap: nowrap; width: max-content; }
+}
+
 @media (max-height: 640px) and (min-width: 821px) {
+  .game-over-screen :is(.result-card, .result-grade) { margin-top: 6px; }
+  .game-over-screen .leaderboard-list li { padding-block: 1px; font-size: 17px; }
+  .game-over-screen .headline { font-size: 34px; }
+  .game-over-screen .leaderboard-box { margin-block: 6px; padding-block: 10px; }
+  .game-over-screen .result-stats { margin-top: 6px; }
   .welcome-screen .headline { width: 370px; font-size: 40px; }
   .leaderboard-box { margin: 10px 0; padding-block: 12px; }
 }

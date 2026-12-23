@@ -1,5 +1,7 @@
 import { createTrafficVehicle } from '../models/ProceduralVehicles.ts';
 import * as THREE from 'three';
+import { canPlace } from './RoadPath.ts';
+import type { RoadBlock } from './RoadPath.ts';
 import type { CharacterId } from './Characters.ts';
 
 const LANES = [-4.15, 0, 4.15];
@@ -23,9 +25,17 @@ const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest mu
 const CRUSHED_LINES = ['Ezildim!', 'Tank geçti üstümden!', 'Arabam dümdüz oldu!'];
 
 /** Traffic thickens with distance, never score, so a big combo does not flood the road. */
-const TRAFFIC_RAMP_METERS = 2800;
+const TRAFFIC_RAMP_METERS = 18000;
+// Measured in road driven, not seconds: otherwise a faster car would meet emptier roads
+const SPAWN_SPACING = { start: 32, end: 20 };
+const LANE_SPACING = { start: 60, end: 40 };
+const SPAWN_Z = -115;
+const MAX_VEHICLES = 12;
+const DEFAULT_HALF_LENGTH = 2.35;
+const LONGEST_HALF_LENGTH = 3.45; // The bus
 
 type TrafficOptions = {
+  getRoadBlocks?: () => RoadBlock[]; // Everything on the road, obstacles included
   onCollision?: (vehicle: THREE.Group, gender: string) => void;
   onNearMiss?: (position: THREE.Vector3) => void;
   onBubble?: (
@@ -63,36 +73,39 @@ type TrafficEntry = {
 
 export class Traffic {
   scene: THREE.Scene;
+  getRoadBlocks: () => RoadBlock[];
   onCollision?: TrafficOptions['onCollision'];
   onNearMiss?: TrafficOptions['onNearMiss'];
   onBubble?: TrafficOptions['onBubble'];
   onSmash?: TrafficOptions['onSmash'];
   onCrush?: TrafficOptions['onCrush'];
   vehicles: TrafficEntry[];
-  spawnTimer: number;
+  spawnDistance: number; // Road left to drive before the next car
   lastPanicVoiceAt: number;
   panicQuota: number;
   lastTrafficVoiceAt: number;
 
-  constructor(scene: THREE.Scene, { onCollision, onNearMiss, onBubble, onSmash, onCrush }: TrafficOptions = {}) {
+  constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onBubble, onSmash, onCrush }: TrafficOptions = {}) {
     this.scene = scene;
+    this.getRoadBlocks = getRoadBlocks ?? (() => this.getBlocks());
     this.onCollision = onCollision;
     this.onNearMiss = onNearMiss;
     this.onBubble = onBubble;
     this.onSmash = onSmash;
     this.onCrush = onCrush;
     this.vehicles = [];
-    this.spawnTimer = 0.6;
+    this.spawnDistance = 12;
     this.lastPanicVoiceAt = 0;
     this.panicQuota = Math.random();
     this.lastTrafficVoiceAt = -Infinity;
   }
 
-  spawn({ lane, z = -115, kind = null, chatter = true }: {
+  spawn({ lane, z = SPAWN_Z, kind = null, chatter = true, speed = 0.85 + Math.random() * 0.24 }: {
     lane?: number;
     z?: number;
     kind?: string | null;
     chatter?: boolean;
+    speed?: number;
   } = {}): TrafficEntry {
     const chosenKind = kind ?? TRAFFIC_KINDS[Math.floor(Math.random() * TRAFFIC_KINDS.length)];
     const gender: TrafficEntry['gender'] = Math.random() > 0.5 ? 'female' : 'male';
@@ -105,7 +118,7 @@ export class Traffic {
       vehicle,
       lane: lane ?? 1,
       gender,
-      speed: 0.85 + Math.random() * 0.24,
+      speed,
       near: false,
       chatted: false,
       passed: false,
@@ -133,18 +146,26 @@ export class Traffic {
     return true;
   }
 
+  /** Adds a car wherever a route stays open. Returns the road to drive before the next attempt. */
+  spawnSafely(worldSpeed: number, playerX: number, playerZ: number, distance: number): number {
+    const density = 1 - Math.exp(-distance / TRAFFIC_RAMP_METERS);
+    const laneSpacing = THREE.MathUtils.lerp(LANE_SPACING.start, LANE_SPACING.end, density);
+    const blocks = this.getRoadBlocks();
+    const playerLane = THREE.MathUtils.clamp(Math.round(playerX / LANES[2]) + 1, 0, 2);
+    const speed = 0.85 + Math.random() * 0.24;
+    const lanes = [0, 1, 2].filter((lane) => (
+      !blocks.some((block) => block.lane === lane && block.z < SPAWN_Z + laneSpacing)
+      && canPlace({ lane, z: SPAWN_Z, speed, half: LONGEST_HALF_LENGTH }, blocks, playerLane, playerZ, worldSpeed)
+    ));
+    if (!lanes.length) return 4;
+    this.spawn({ lane: lanes[Math.floor(Math.random() * lanes.length)], speed });
+    return THREE.MathUtils.lerp(SPAWN_SPACING.start, SPAWN_SPACING.end, density) * (0.8 + Math.random() * 0.4);
+  }
+
   update(dt: number, worldSpeed: number, playerX: number, playerZ: number, distance: number, powerUp: CharacterId | null = null, invulnerable = false): void {
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.vehicles.length < 9) {
-      this.spawnTimer = Math.max(0.42, 1.38 - distance / TRAFFIC_RAMP_METERS) + Math.random() * 0.25;
-      const occupied = new Set();
-      for (const item of this.vehicles) {
-        if (item.vehicle.position.z < -55) occupied.add(item.lane);
-      }
-      const available = [0, 1, 2].filter((lane) => !occupied.has(lane));
-      if (available.length) {
-        this.spawn({ lane: available[Math.floor(Math.random() * available.length)] });
-      }
+    this.spawnDistance -= worldSpeed * dt;
+    if (this.spawnDistance <= 0 && this.vehicles.length < MAX_VEHICLES) {
+      this.spawnDistance = this.spawnSafely(worldSpeed, playerX, playerZ, distance);
     }
 
     const now = performance.now();
@@ -233,7 +254,7 @@ export class Traffic {
 
       const dz = Math.abs(vehicle.position.z - playerZ);
       const dx = Math.abs(vehicle.position.x - playerX);
-      const hitZ = vehicle.userData.halfLength ?? 2.35;
+      const hitZ = vehicle.userData.halfLength ?? DEFAULT_HALF_LENGTH;
 
       // Collision handling depends on active character power-up!
       if (dz < hitZ && dx < 1.58) {
@@ -295,16 +316,20 @@ export class Traffic {
     }
   }
 
-  getFarBlockedLanes(): Set<number> {
-    const blocked = new Set<number>();
-    for (const item of this.vehicles) {
-      if (item.vehicle.position.z < -62) blocked.add(item.lane);
-    }
-    return blocked;
+  getBlocks(): RoadBlock[] {
+    return this.vehicles
+      .filter((item) => !item.knocked && !item.crushed && !item.fleeing)
+      .map(({ vehicle, lane, speed }) => ({
+        lane,
+        z: vehicle.position.z,
+        speed,
+        half: vehicle.userData.halfLength ?? DEFAULT_HALF_LENGTH,
+      }));
   }
 
   clear() {
     for (const item of this.vehicles) this.scene.remove(item.vehicle);
     this.vehicles.length = 0;
+    this.spawnDistance = 12;
   }
 }

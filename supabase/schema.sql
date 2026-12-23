@@ -1,3 +1,4 @@
+-- Season 1 only; the game now uses season2.sql, which does not need this file.
 -- Shared leaderboard. Paste into the Supabase SQL editor and run once.
 -- The browser may only read scores and add new ones; it can never change or delete them.
 

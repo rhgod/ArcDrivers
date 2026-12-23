@@ -8,7 +8,9 @@ import type { AudioManager } from '../audio/AudioManager.ts';
 const CINEMATIC_DURATION = 2.1;
 const TRANSFORM_DURATION = 0.9;
 const RETURN_DURATION = 0.55; // Camera swing back behind the vehicle
-const POLICE_FINE_DURATION = 5;
+const TALK_START = 0.7; // The camera settles before anyone speaks
+const TALK_PAUSE = 1.25; // From the end of one line to the start of the next
+const TALK_GAP = 0.25; // The old bubble is gone before the other one answers
 
 type PowerUpEvent = {
   type?: undefined;
@@ -27,6 +29,9 @@ type PoliceFineEvent = {
   policeCar: THREE.Group;
   officer: THREE.Group;
   character: THREE.Group;
+  lines: { actor: THREE.Group; text: string; start: number; typed: number }[];
+  spoken: number; // Lines already started
+  profile: Character;
   elapsed: number;
   resolve?: () => void;
 };
@@ -110,27 +115,30 @@ export class Cinematics {
     return true;
   }
 
-  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group): Promise<void> {
+  /** The officer and the caught driver trade three lines, one at a time. */
+  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group, profile: Character): Promise<void> {
     this.finish();
+    const talk = profile.bustTalks[Math.floor(Math.random() * profile.bustTalks.length)];
+    let start = TALK_START;
+    const lines = talk.map((text, index) => {
+      const line = { actor: index === 1 ? character : officer, text, start, typed: start + getLineDuration(text) };
+      start = line.typed + TALK_PAUSE;
+      return line;
+    });
     const event: PoliceFineEvent = {
       type: 'police-fine',
       target,
       policeCar,
       officer,
       character,
+      lines,
+      spoken: 0,
+      profile,
       elapsed: 0,
     };
     this.active = event;
 
     this.beginShot('police');
-    this.onSpeech?.(officer, 'POLİS', 'Ceza yazıldı, geçmiş olsun!', POLICE_FINE_DURATION, {
-      role: 'character',
-      variant: 'normal',
-      accent: '#d90429',
-      voice: 'male',
-      nearby: true,
-    });
-
     return new Promise((resolve) => {
       event.resolve = resolve;
     });
@@ -244,9 +252,24 @@ export class Cinematics {
     this.world.camera.updateProjectionMatrix();
 
     animateDriver(target.userData.driver, event.elapsed, { mode: 'sad' });
-    animateDriver(character, event.elapsed, { mode: 'sad' });
-    animatePoliceOfficer(officer, event.elapsed);
-    if (event.elapsed >= POLICE_FINE_DURATION) this.finish();
+    const { lines, profile, elapsed } = event;
+    const next = lines[event.spoken];
+    if (next && elapsed >= next.start) {
+      event.spoken++;
+      const driverTalks = next.actor === character;
+      this.onSpeech?.(next.actor, driverTalks ? profile.name : 'POLİS', next.text, (next.typed - next.start + TALK_PAUSE - TALK_GAP) * 1000, {
+        role: 'character',
+        variant: 'normal',
+        accent: driverTalks ? profile.stageColor : '#d90429',
+        voice: driverTalks ? profile.voice : 'male',
+        nearby: true,
+      });
+    }
+    const current = lines[event.spoken - 1];
+    const speaker = current && elapsed < current.typed ? current.actor : null;
+    animateDriver(character, elapsed, { mode: 'sad', speaking: speaker === character });
+    animatePoliceOfficer(officer, elapsed, speaker === officer);
+    if (elapsed >= lines[lines.length - 1].typed + TALK_PAUSE) this.finish();
   }
 
   finish(): void {

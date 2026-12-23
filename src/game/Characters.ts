@@ -19,6 +19,7 @@ export type Character = {
   mapLines: Record<'night' | 'day', string>;
   startLines: string[];
   loseLines: string[];
+  bustTalks: [officer: string, driver: string, officer: string][]; // Roadside exchange after getting caught
   shotTitle: string; // Shouted across the power-up cut-in
   ambientLines: string[];
   hitLines: string[]; // Right after losing a life
@@ -59,6 +60,11 @@ export const CHARACTERS: Character[] = [
       'Bu kısmı videodan keseriz...',
       'Kamera hâlâ kayıtta mı?',
       'Başlık hazır: Polise yakalandım!',
+    ],
+    bustTalks: [
+      ['Ön teker nerede kaldı?', 'Havada memur bey, havalıydı ama!', 'Ceza da havalı, buyur.'],
+      ['Kapat o kamerayı!', 'Canlı yayındayız, el sallayın!', 'Cezayı da canlı yazıyorum.'],
+      ['Bu hız ne böyle?', 'İzlenme için memur bey!', 'Tek izleyen bendim.'],
     ],
     shotTitle: 'TEK TEKER!',
     ambientLines: [
@@ -117,6 +123,11 @@ export const CHARACTERS: Character[] = [
       'Memur bey, bir dinleseniz...',
       'Zaten mola verecektim.',
     ],
+    bustTalks: [
+      ['Hanımefendi, bu ne hız?', 'Yol boştu, ben açtım.', 'Cüzdanı da açalım o zaman.'],
+      ['Sireni duymadınız mı?', 'Müziğin parçası sandım!', 'Bu da şarkının cezası.'],
+      ['Sinyal vermediniz.', 'Nereye gittiğim kimseyi ilgilendirmez.', 'Beni ilgilendiriyor, buyurun.'],
+    ],
     shotTitle: 'PANİK!',
     ambientLines: [
       'Camı biraz aralayalım.',
@@ -174,6 +185,11 @@ export const CHARACTERS: Character[] = [
       'Bugünlük set bitti kardeşim.',
       'Memur bey, siz kaç basıyorsunuz?',
     ],
+    bustTalks: [
+      ['Yolda drift mi olur?', 'O drift değil, ısınmaydı!', 'Şimdi de soğuma, in aşağı.'],
+      ['Ehliyet, ruhsat!', 'Spor salonu kartım var, olur mu?', 'Olmaz. Ceza iki set.'],
+      ['Kaç kilometreydi hızın?', 'Son tekrarı sayma hocam!', 'Hepsini saydım, buyur.'],
+    ],
     shotTitle: 'DRİFT!',
     ambientLines: [
       'Cam tavan açık, keyif tam!',
@@ -230,6 +246,11 @@ export const CHARACTERS: Character[] = [
       'Cezayı kim ödeyecek şimdi?',
       'Taksit yapıyor musunuz memur bey?',
       'Şubeye değil, eve gidelim!',
+    ],
+    bustTalks: [
+      ['O tank nereye gitti?', 'Ne tankı? Fiesta bu memur bey!', 'Ezilen arabalar öyle demiyor.'],
+      ['Askerler seni arıyor.', 'Beni görmediniz desek?', 'Gördüm, cezanı da yazdım.'],
+      ['Ceza yazıyorum.', 'Peşin ödesem indirim olur mu?', 'Pazarlık yok, imzala.'],
     ],
     shotTitle: 'TANK!',
     ambientLines: [

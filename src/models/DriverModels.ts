@@ -326,7 +326,7 @@ export function createPoliceOfficer() {
   const metalMat = lambert(0xb9c6cf);
 
   for (const side of [-1, 1]) {
-    box(root, 0.15, 0.48, 0.16, pantsMat, side * 0.1, 0.29, 0);
+    box(root, 0.15, 0.72, 0.16, pantsMat, side * 0.1, 0.42, 0);
     box(root, 0.18, 0.1, 0.27, bootMat, side * 0.1, 0.05, 0.045);
   }
   box(root, 0.44, 0.53, 0.25, uniformMat, 0, 1.08, 0);
@@ -437,10 +437,11 @@ export function animateSoldier(soldier: THREE.Group, time: number, run: number):
   rightArm.rotation.set(0, 0, 2.75 + Math.sin(time * 9) * 0.3);
 }
 
-export function animatePoliceOfficer(officer: THREE.Group | null, time: number): void {
+export function animatePoliceOfficer(officer: THREE.Group | null, time: number, speaking = false): void {
   if (!officer?.userData?.leftArm) return;
   const { headPivot, leftArm, rightArm } = officer.userData;
-  headPivot.rotation.set(0.24 + Math.sin(time * 2.2) * 0.025, 0, 0);
+  // Looks up from the ticket book to talk
+  headPivot.rotation.set(speaking ? 0.02 + Math.sin(time * 16) * 0.07 : 0.24 + Math.sin(time * 2.2) * 0.025, 0, 0);
   leftArm.shoulder.rotation.set(-0.92, 0, 0.32);
   leftArm.elbow.rotation.set(-0.42, 0, 0);
   rightArm.shoulder.rotation.set(-0.96, 0, -0.28);
@@ -481,7 +482,7 @@ export function animateDriver(driver: THREE.Group | null, time: number, {
   if (mode === 'sad') {
     const sigh = Math.sin(time * 1.8);
     torsoPivot.rotation.set(0.12 + Math.max(0, sigh) * 0.07, 0, 0.035);
-    headPivot.rotation.set(0.42 + Math.max(0, sigh) * 0.12, -0.1, 0.04);
+    headPivot.rotation.set(speaking ? 0.08 + talkBob : 0.42 + Math.max(0, sigh) * 0.12, -0.1, 0.04);
     if (pose === 'standing') {
       leftArm.shoulder.rotation.set(-0.12, 0.08, 0.32);
       leftArm.elbow.rotation.set(0.2, 0, 0);

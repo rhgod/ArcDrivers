@@ -6,7 +6,7 @@ Durum işaretleri: `[ ]` yapılacak, `[x]` bitti. Her faz ayrı commit; faz sonu
 ## Mevcut durum (2026-12-23)
 
 - `bun run build` geçiyor; JS 590 kB (gzip 155 kB). Konsol hatası görülmedi.
-- 3 dk'lık simülasyon (60 FPS adım, çarpışma kapalı, Alper): aşılamaz 3 şerit duvarı 0, iç içe geçen trafik 0. Trafik üretimine dokunma.
+- 3 dk'lık simülasyon (60 FPS adım, çarpışma kapalı, Alper): aşılamaz 3 şerit duvarı 0, iç içe geçen trafik 0. (Eski ölçüm; güncel kurallar Faz 6'da.)
 - JS + çizim komutu maliyeti masaüstünde ~1,2 ms/kare. GPU ve gerçek telefon ölçülmedi.
 - Çalışma dalı: `pruzsuz-oynanis`.
 
@@ -18,7 +18,7 @@ Durum işaretleri: `[ ]` yapılacak, `[x]` bitti. Her faz ayrı commit; faz sonu
 ## Faz 1 — Hatalar ve pürüzler (bitti)
 
 - [x] Bellek sızıntısı: geometriler `src/models/SharedGeometry.ts` önbelleğinden. Yeni model eklerken `shared*` yardımcılarını kullan.
-- [x] Hız ~330 km/h'e yumuşakça yaklaşır (`TOP_SPEED`, `SPEED_RAMP_SECONDS`); 3. dk ~311 km/h.
+- [x] Hız yumuşakça artar; üst sınır Faz 6'da kaldırıldı.
 - [x] 3. canda engel çarpması hatası giderildi.
 - [x] Yatma ve sönüm FPS'ten bağımsız (30/60/144'te aynı eğri).
 - [x] Duraklatma: `P`/`Esc`, düğme, sekme gizlenince otomatik; ses de askıya alınır.
@@ -34,7 +34,7 @@ Kapsamı kullanıcı belirliyor.
 - [x] Börta: trafiğin %40'ı kaçar (`PANIC_SHARE`), kalanına çarpmak can götürür. Engellerden hâlâ etkilenmez.
 - [x] Burak: driftte yandan çarpma bedava, önden çarpma ve engeller can götürür.
 - [x] Umut: tank dönüşümü sinematikte (replik bitince); askerler (`Obstacles.ts`) tankta kovalar, ezilmez, can götürür.
-- [x] İlk 60 sn'de engeller ~9/dk (`EARLY_GAME_SECONDS`); sonrası seyrek, zorluk trafikten gelir.
+- [x] İlk 60 sn'de engeller ~9/dk; Faz 6'da mesafeyle sıklaşan üretime geçildi.
 - [x] Güç açıkken ekran kenarı karakter rengiyle parlar (`.power-frame`), son 1,5 sn yanıp söner.
 - [x] Seçim ekranı: karakter renginde poster fonu (`makeStageTexture`), yüz şeritleri, kesik harfler, konuşan karakterler. Replikler `Characters.ts` içinde (`selectLines`, `startLines`, `ambientLines`, `hitLines`, `nearMissLines`).
 - [x] Tüm arayüz ve sinematikler poster dilinde. Oyunun kendisi siyah-beyaz (`--brand` / `BRAND_COLOR`), ana ekran dört sürücünün rengini taşır (`--crew` / `CREW_COLORS`); `--stage` seçili karakterin rengini taşır. Sinematik başlıkları `shotTitle`, bitiş replikleri `loseLines`.
@@ -68,6 +68,17 @@ Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23)
 - [ ] Supabase Realtime ile saniyede ~10 konum mesajı (mesafe, şerit, güç, can) ve ara değerleme.
 - [ ] Lobi: oda linki, hazır durumu, geri sayım, sonuç ekranı.
 - Tam fizikli, çarpışmalı çok oyunculu önerilmez: otoriter sunucu gerekir.
+
+## Faz 6 — Oyuncu geri bildirimleri (2026-12-23)
+
+- [x] Zorluk: can yok. İlk çarpma polisi peşine takar (`POLICE_CHASE_DURATION`), bu sürede ikinci çarpma koşuyu bitirir; süre dolarsa polis gider ve döngü baştan başlar (`takeHit`). Süre sinematikte akmaz.
+- [x] Hızın üst sınırı yok, artış giderek yavaşlar (`SPEED_GAIN`). Trafik ve engeller zamana değil gidilen yola göre üretilir ve mesafeyle sıklaşır (`*_SPACING`).
+- [x] Geçiş garantisi: `RoadPath.ts` / `canPlace`, her yeni araç ve engelden önce açık bir rota kaldığını denetler. Üretimi değiştirirken bu denetimi atlama.
+- [x] Toplanabilen objeler: `src/models/PickupModels.ts` — büyük, beyaz konturlu modeller, ışık sütunu ve isim etiketi. Dönmez, sallanır; araç ve engellerle çakışmaz (`RoadBlock.passable`).
+- [x] İsim + PIN: ismi ilk alan sahibi olur (`supabase/season2.sql`). Tarayıcı tablolara dokunamaz, yalnız üç fonksiyonu çağırır; PIN özetlenir, 5 yanlışta isim 15 dk kilitlenir, cihazda rastgele anahtar saklanır.
+- [x] Skor tablosu sayfası (`LeaderboardScreen.ts`): ilk 50, kendi sıran, dönem ve sürücü filtresi. Bitiş ve mola ekranında ana sayfa düğmesi.
+- [ ] Yayın sırası: `season2.sql` çalıştırılır → `main`e gönderilir → canlı denenir → `season1-close.sql` çalıştırılır. Yerel tablo anahtarı v3.
+- [x] Bitiş sahnesinde polis ve karakter diyalogları: karakter başına üç konuşma (`bustTalks`), sırayla üç replik, ~7 sn (`startPoliceFine`). "GEÇ" ile atlanır.
 
 ## Sıra
 

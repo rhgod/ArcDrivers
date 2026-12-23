@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { animateSoldier, createSoldier } from '../models/DriverModels.ts';
+import { canPlace } from './RoadPath.ts';
+import type { RoadBlock } from './RoadPath.ts';
 import { sharedCone, sharedCylinder, sharedLambert } from '../models/SharedGeometry.ts';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -140,7 +142,11 @@ function createManhole() {
   return g;
 }
 
-const EARLY_GAME_SECONDS = 60; // Traffic is still slow here, so obstacles carry more of the challenge
+const OBSTACLE_RAMP_METERS = 18000;
+const OBSTACLE_SPACING = { start: 210, end: 140 }; // Road driven between two obstacles
+const MAX_OBSTACLES = 5;
+const SPAWN_Z = -112;
+const HIT_REACH = 1.35;
 const SOLDIER_LINES = ['Umut! Celbin geldi!', 'Kaçma asker!', 'Vatan görevi seni bekler!', 'Postalların hazır Umut!'];
 const SOLDIER_CHASE_SPEED = 3.6;
 const SOLDIER_COMMIT_DISTANCE = 28; // Stops tracking here, leaving the player room to dodge
@@ -148,6 +154,7 @@ const SOLDIER_COMMIT_DISTANCE = 28; // Stops tracking here, leaving the player r
 const LANES = [-4.15, 0, 4.15];
 
 type ObstacleCallbacks = {
+  getRoadBlocks?: () => RoadBlock[]; // Everything on the road, traffic included
   onHit?: (position: THREE.Vector3, label: string) => void;
   onCrush?: (position: THREE.Vector3) => void;
   onShout?: (soldier: THREE.Group, line: string) => void;
@@ -169,25 +176,25 @@ type ObstacleEntry = {
 /** Non-vehicle road hazards (barriers, cones, barrels, crates, manholes) and the soldiers out to draft Umut. */
 export class Obstacles {
   scene: THREE.Scene;
+  getRoadBlocks: () => RoadBlock[];
   onHit?: ObstacleCallbacks['onHit'];
   onCrush?: ObstacleCallbacks['onCrush'];
   onShout?: ObstacleCallbacks['onShout'];
   soldiersEnabled: boolean;
   soldierTimer: number;
-  elapsed: number;
   items: ObstacleEntry[];
-  spawnTimer: number;
+  spawnDistance: number; // Road left to drive before the next obstacle
 
-  constructor(scene: THREE.Scene, { onHit, onCrush, onShout }: ObstacleCallbacks = {}) {
+  constructor(scene: THREE.Scene, { getRoadBlocks, onHit, onCrush, onShout }: ObstacleCallbacks = {}) {
     this.scene = scene;
+    this.getRoadBlocks = getRoadBlocks ?? (() => this.getBlocks());
     this.onHit = onHit;
     this.onCrush = onCrush;
     this.onShout = onShout;
     this.soldiersEnabled = false;
     this.soldierTimer = 6;
     this.items = [];
-    this.spawnTimer = 3.2;
-    this.elapsed = 0;
+    this.spawnDistance = 65;
   }
 
   buildMesh(kind: ObstacleKind): THREE.Group {
@@ -201,7 +208,7 @@ export class Obstacles {
     }
   }
 
-  spawn(lane: number, z = -112, kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)]): void {
+  spawn(lane: number, z = SPAWN_Z, kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)]): void {
     const mesh = this.buildMesh(kind);
     mesh.position.set(LANES[lane], 0, z);
     this.scene.add(mesh);
@@ -219,24 +226,41 @@ export class Obstacles {
     });
   }
 
+  getBlocks(): RoadBlock[] {
+    return this.items
+      .filter((item) => !item.knocked && !item.crushed)
+      .map(({ mesh }) => ({ lane: this.laneAt(mesh.position.x), z: mesh.position.z, speed: 1, half: HIT_REACH }));
+  }
+
+  laneAt(x: number): number {
+    return THREE.MathUtils.clamp(Math.round(x / LANES[2]) + 1, 0, 2);
+  }
+
+  /** Lanes where something new still leaves the player a way through. */
+  findSafeLanes(z: number, worldSpeed: number, playerX: number, playerZ: number): number[] {
+    const blocks = this.getRoadBlocks();
+    const playerLane = this.laneAt(playerX);
+    return [0, 1, 2].filter((lane) => canPlace({ lane, z, speed: 1, half: HIT_REACH }, blocks, playerLane, playerZ, worldSpeed));
+  }
+
   /** Soldiers turn up now and then, and keep coming while Umut is in the tank that nothing else can stop. */
-  updateSoldierSpawns(dt: number, playerX: number, blockedLanes: Set<number>, tank: boolean): void {
+  updateSoldierSpawns(dt: number, worldSpeed: number, playerX: number, playerZ: number, tank: boolean): void {
     if (!this.soldiersEnabled) return;
     if (tank) this.soldierTimer = Math.min(this.soldierTimer, 2.2);
     this.soldierTimer -= dt;
     if (this.soldierTimer > 0 || this.items.filter((item) => item.kind === 'soldier').length >= 2) return;
     if (tank) {
       this.soldierTimer = 1.5 + Math.random() * 0.7;
-      this.spawn(THREE.MathUtils.clamp(Math.round(playerX / 4.15) + 1, 0, 2), -88, 'soldier');
+      this.spawn(this.laneAt(playerX), -88, 'soldier'); // The tank crushes everything else, so one lane is all he can close
       return;
     }
-    const freeLanes = [0, 1, 2].filter((lane) => !blockedLanes.has(lane));
-    if (freeLanes.length < 2) {
+    const freeLanes = this.findSafeLanes(SPAWN_Z, worldSpeed, playerX, playerZ);
+    if (!freeLanes.length) {
       this.soldierTimer = 0.25; // Dense traffic: wait for a gap instead of skipping the turn
       return;
     }
     this.soldierTimer = 7 + Math.random() * 4;
-    this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)], -112, 'soldier');
+    this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)], SPAWN_Z, 'soldier');
   }
 
   updateSoldier(item: ObstacleEntry, dt: number, playerX: number, playerZ: number, tank: boolean): void {
@@ -258,22 +282,21 @@ export class Obstacles {
     }
   }
 
-  update(dt: number, worldSpeed: number, playerX: number, playerZ: number, blockedLanes: Set<number>, powerUp: string | null = null, invulnerable = false): void {
-    this.elapsed += dt;
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.items.filter((item) => item.kind !== 'soldier').length < 3) {
-      this.spawnTimer = 4.2 + Math.random() * 2.8;
-      // Only spawn in a lane that doesn't already have a car near the spawn horizon
-      const freeLanes = [0, 1, 2].filter((l) => !blockedLanes.has(l));
-      if (freeLanes.length >= 2) {
+  update(dt: number, worldSpeed: number, playerX: number, playerZ: number, distance: number, powerUp: string | null = null, invulnerable = false): void {
+    this.spawnDistance -= worldSpeed * dt;
+    if (this.spawnDistance <= 0 && this.items.filter((item) => item.kind !== 'soldier').length < MAX_OBSTACLES) {
+      const freeLanes = this.findSafeLanes(SPAWN_Z, worldSpeed, playerX, playerZ);
+      if (freeLanes.length) {
         this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)]);
-      } else if (this.elapsed < EARLY_GAME_SECONDS) {
-        this.spawnTimer = 0.2; // Wait for a gap instead of losing the turn
+        const density = 1 - Math.exp(-distance / OBSTACLE_RAMP_METERS);
+        this.spawnDistance = THREE.MathUtils.lerp(OBSTACLE_SPACING.start, OBSTACLE_SPACING.end, density) * (0.75 + Math.random() * 0.5);
+      } else {
+        this.spawnDistance = 4; // Wait for a gap instead of losing the turn
       }
     }
 
     const tank = powerUp === 'umut';
-    this.updateSoldierSpawns(dt, playerX, blockedLanes, tank);
+    this.updateSoldierSpawns(dt, worldSpeed, playerX, playerZ, tank);
 
     for (let i = this.items.length - 1; i >= 0; i--) {
       const item = this.items[i];
@@ -310,9 +333,11 @@ export class Obstacles {
 
       if (item.kind === 'soldier') this.updateSoldier(item, dt, playerX, playerZ, tank);
 
-      const dz = Math.abs(mesh.position.z - playerZ);
+      // At top speed one slow frame can carry an obstacle clean over the car, so count that as contact too
+      const ahead = playerZ - mesh.position.z;
+      const skipped = ahead < -HIT_REACH && ahead + worldSpeed * dt > HIT_REACH;
       const dx = Math.abs(mesh.position.x - playerX);
-      if (dz < 1.35 && dx < 1.45) {
+      if ((Math.abs(ahead) < HIT_REACH || skipped) && dx < 1.45) {
         if (tank && item.kind !== 'soldier') {
           item.crushed = true;
           this.onCrush?.(mesh.position);
@@ -344,7 +369,6 @@ export class Obstacles {
     for (const item of this.items) this.scene.remove(item.mesh);
     this.items.length = 0;
     this.soldierTimer = 6;
-    this.spawnTimer = 3.2;
-    this.elapsed = 0;
+    this.spawnDistance = 65;
   }
 }

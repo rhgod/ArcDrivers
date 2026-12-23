@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { sharedBox, sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from '../models/SharedGeometry.ts';
+import { animatePickup, createPickup } from '../models/PickupModels.ts';
+import { isClear } from './RoadPath.ts';
+import type { RoadBlock } from './RoadPath.ts';
 import { World, type MapId } from './World.ts';
 import { Traffic } from './Traffic.ts';
 import { Obstacles } from './Obstacles.ts';
@@ -9,7 +11,8 @@ import { getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
-import type { ScoreEntry } from './LeaderboardService.ts';
+import type { EnterStatus, RankedEntry, ScoreEntry } from './LeaderboardService.ts';
+import { LeaderboardScreen } from './LeaderboardScreen.ts';
 import { createCharacterVehicle, createTank, createPoliceCar } from '../models/ProceduralVehicles.ts';
 import { createDriver, animateDriver, createPoliceOfficer } from '../models/DriverModels.ts';
 import { CHARACTERS, getCharacter } from './Characters.ts';
@@ -24,16 +27,19 @@ const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in 
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
 type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
-type MenuScreen = 'welcome' | 'select' | 'map' | 'over';
+type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board';
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
 const START_SPEED = 20;
-const TOP_SPEED = 59; // ~330 km/h on the HUD
-const SPEED_RAMP_SECONDS = 71;
+// Speed never stops climbing, but each gain takes longer: ~260 km/h after 1 min, ~360 after 3, ~470 after 10
+const SPEED_GAIN = 17;
+const SPEED_RAMP_SECONDS = 15;
 const KMH_PER_SPEED = 5.6;
 const POINTS_PER_METER = 0.5;
 const PICKUP_POINTS = 100;
+const PICKUP_SPAWN_Z = -106;
+const PICKUP_SPEED = 0.9; // Share of the player's speed, like traffic
 const MAX_COMBO = 8;
 // Time to land the next trick; it tightens with the multiplier so that big pools do get banked
 const COMBO_SECONDS = 5;
@@ -46,9 +52,16 @@ const TRICKS = {
   crushObstacle: { label: 'ENGEL EZİLDİ', points: 40 },
 };
 const LEADERBOARD_ROWS = 5;
+const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
+  wrong_pin: 'Bu isim alınmış ve PIN tutmuyor. Seninse tekrar dene, değilse başka isim seç.',
+  locked: 'Çok fazla yanlış PIN denendi. 15 dakika sonra tekrar dene.',
+  bad_name: 'Bu isim kullanılamıyor. Başka bir isim yaz.',
+  bad_pin: 'PIN 4 rakam olmalı.',
+};
 const GRADES: [string, number][] = [['S', 25000], ['A', 12000], ['B', 5000], ['C', 0]];
-const POLICE_CHASE_DURATION = 10;
-const MAX_HITS = 3; // 2 survivable crashes (1: angry shout, 2: police chase), 3: game over
+// A crash brings the police; another one before they give up ends the run
+const POLICE_CHASE_DURATION = 12;
+const CRASH_GRACE_SECONDS = 1.65;
 const ANGRY_LINES = [
   'Önüne baksana be!',
   'Arabama vurdun!',
@@ -83,62 +96,6 @@ function getElement<T extends HTMLElement = HTMLElement>(selector: string): T {
   return element;
 }
 
-function createPickupMesh(char: Character): THREE.Group {
-  const g = new THREE.Group();
-  const glowColor = new THREE.Color(char.accent);
-  const ring = new THREE.Mesh(
-    sharedTorus(0.72, 0.065, 8, 20),
-    new THREE.MeshBasicMaterial({ color: glowColor }),
-  );
-  ring.rotation.x = Math.PI / 2;
-  g.add(ring);
-
-  let core;
-  if (char.itemKey === 'GoPro') {
-    core = new THREE.Mesh(
-      sharedBox(0.5, 0.36, 0.3),
-      sharedLambert(0x1a2028),
-    );
-    const lens = new THREE.Mesh(
-      sharedCylinder(0.12, 0.12, 0.12, 10),
-      new THREE.MeshBasicMaterial({ color: 0x62dcff }),
-    );
-    lens.rotation.x = Math.PI / 2;
-    lens.position.z = 0.19;
-    core.add(lens);
-  } else if (char.itemKey === 'IQOS') {
-    core = new THREE.Mesh(
-      sharedCylinder(0.085, 0.085, 0.72, 10),
-      sharedLambert(0xf2eee6),
-    );
-    core.rotation.z = 0.42;
-  } else if (char.itemKey === 'Dumbell') {
-    core = new THREE.Group();
-    const bar = new THREE.Mesh(sharedCylinder(0.055, 0.055, 0.82, 8), sharedLambert(0xc8d2da));
-    bar.rotation.z = Math.PI / 2;
-    core.add(bar);
-    for (const s of [-1, 1]) {
-      const w = new THREE.Mesh(sharedCylinder(0.22, 0.22, 0.15, 8), sharedLambert(0x242b34));
-      w.rotation.z = Math.PI / 2;
-      w.position.x = s * 0.34;
-      core.add(w);
-    }
-  } else {
-    core = new THREE.Group();
-    const billMat = new THREE.MeshBasicMaterial({ color: 0x7be895, side: THREE.DoubleSide });
-    for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(sharedPlane(0.58, 0.3), billMat);
-      b.position.set((i - 1) * 0.12, (i - 1) * 0.1, 0);
-      b.rotation.set(0.2 * i, 0.35 * i, 0.15);
-      core.add(b);
-    }
-  }
-  core.position.y = 0.7;
-  g.add(core);
-  g.userData.core = core;
-  return g;
-}
-
 export class Game {
   canvas: HTMLCanvasElement;
   world: World;
@@ -146,6 +103,10 @@ export class Game {
   audio: AudioManager;
   audioVolumes: Record<AudioCategory, number>;
   leaderboard: LeaderboardService;
+  boardScreen: LeaderboardScreen;
+  boardReturn: MenuScreen; // Where the full table goes back to
+  entering: boolean;
+  offlineOffered: boolean; // The next submit plays without signing in
   leaderboardRequest: number; // Only the latest request may draw
   bubbles: SpeechBubbles;
   selectedCharacterId: CharacterId;
@@ -188,7 +149,6 @@ export class Game {
   crew: THREE.Group; // All four drivers, lined up on the title screen
   cutInDriver: CharacterId | null;
   cutInTime: number;
-  hits: number;
   invulnTimer: number;
   shakeAmount: number;
   policeCar: THREE.Group | null;
@@ -221,7 +181,8 @@ export class Game {
   powerFrameEl: HTMLElement;
   powerNameEl: HTMLElement;
   powerFillEl: HTMLElement;
-  livesHudEl: HTMLElement;
+  policeHudEl: HTMLElement;
+  policeFillEl: HTMLElement;
   pauseButtonEl: HTMLElement;
   pauseScreenEl: HTMLElement;
   skipButtonEl: HTMLElement;
@@ -230,6 +191,7 @@ export class Game {
   cutInFaceEl: HTMLCanvasElement;
   nicknameInputEl: HTMLInputElement;
   nicknameErrorEl: HTMLElement;
+  pinInputEl: HTMLInputElement;
   controlsToastEl: HTMLElement;
   controlsToastTimeout: ReturnType<typeof setTimeout> | null;
   toastTimeout: ReturnType<typeof setTimeout> | null;
@@ -248,13 +210,17 @@ export class Game {
       this.audio.setCategoryVolume(category, volume);
     }
     this.leaderboard = new LeaderboardService();
+    this.boardScreen = new LeaderboardScreen(this.leaderboard);
+    this.boardReturn = 'welcome';
+    this.entering = false;
+    this.offlineOffered = false;
     this.leaderboardRequest = 0;
     this.bubbles = new SpeechBubbles(getElement('#speech-layer'), this.world.camera, {
       speakAnimalese: (text, voice) => this.audio.speakAnimalese(text, voice),
     });
 
     this.selectedCharacterId = this.loadSavedCharacter();
-    this.playerName = this.loadSavedPlayerName();
+    this.playerName = this.leaderboard.session?.name ?? this.loadSavedPlayerName();
     this.player = null;
     this.isTankForm = false;
     this.showroomPad = this.createShowroomPad();
@@ -306,8 +272,7 @@ export class Game {
     this.crew.position.set(3.0, 0.05, 4.4);
     this.world.scene.add(this.crew);
 
-    // 3-strike crash system + police chase car
-    this.hits = 0;
+    // Crash grace window + police chase car
     this.invulnTimer = 0;
     this.shakeAmount = 0;
     this.policeCar = null;
@@ -330,7 +295,9 @@ export class Game {
     this.pickups = [];
     this.pickupTimer = 4.2;
 
+    const getRoadBlocks = () => this.getRoadBlocks();
     this.traffic = new Traffic(this.world.scene, {
+      getRoadBlocks,
       onCollision: (hitVehicle, gender) => this.handleCrash(hitVehicle, gender),
       onNearMiss: (position) => this.nearMiss(position),
       onBubble: (vehicle, name, line, duration, gender, variant = 'normal') => {
@@ -353,6 +320,7 @@ export class Game {
     });
 
     this.obstacles = new Obstacles(this.world.scene, {
+      getRoadBlocks,
       onHit: (pos, label) => this.handleObstacleHit(pos, label),
       onShout: (soldier, line) => this.bubbles.show(soldier, 'ASKER', line, 3200, {
         role: 'traffic',
@@ -386,7 +354,8 @@ export class Game {
     this.powerFrameEl = getElement('#power-frame');
     this.powerNameEl = getElement('#powerup-name');
     this.powerFillEl = getElement('#powerup-fill');
-    this.livesHudEl = getElement('#lives-hud');
+    this.policeHudEl = getElement('#police-hud');
+    this.policeFillEl = getElement('#police-fill');
     this.pauseButtonEl = getElement('#pause-button');
     this.pauseScreenEl = getElement('#pause-screen');
     this.skipButtonEl = getElement('#skip-button');
@@ -395,15 +364,17 @@ export class Game {
       select: getElement('#start-screen'),
       map: getElement('#map-screen'),
       over: getElement('#game-over-screen'),
+      board: getElement('#board-screen'),
     };
     this.cutInEl = getElement('#cut-in');
     this.cutInFaceEl = getElement<HTMLCanvasElement>('#cut-in-face');
     this.nicknameInputEl = getElement<HTMLInputElement>('#nickname-input');
     this.nicknameErrorEl = getElement('#nickname-error');
+    this.pinInputEl = getElement<HTMLInputElement>('#pin-input');
     this.controlsToastEl = getElement('#controls-toast');
     this.controlsToastTimeout = null;
     this.toastTimeout = null;
-    if (this.nicknameInputEl) this.nicknameInputEl.value = this.playerName;
+    this.updatePlayerCard();
     this.lastScoreText = '';
     this.lastSpeedText = '';
 
@@ -687,6 +658,7 @@ export class Game {
   talkInMenu(): void {
     const turn = this.menuLineIndex++;
     let char = getCharacter(this.selectedCharacterId);
+    if (this.menu === 'board') return; // A bubble would cover the table
     let speaker: THREE.Object3D | null = this.showroomDriver;
     let line = [char.line, ...char.selectLines][turn % (char.selectLines.length + 1)];
     if (this.menu === 'welcome') {
@@ -751,7 +723,18 @@ export class Game {
   bindUI(): void {
     getElement('#nickname-form').addEventListener('submit', (event) => {
       event.preventDefault();
-      this.showCharacterSelection();
+      void this.enterGame();
+    });
+    for (const input of [this.nicknameInputEl, this.pinInputEl]) {
+      input.addEventListener('input', () => this.showEnterError(null));
+    }
+    getElement('#switch-player-button').addEventListener('click', () => this.switchPlayer());
+    document.querySelectorAll('[data-open-board]').forEach((button) => {
+      button.addEventListener('click', () => this.openBoard());
+    });
+    getElement('#board-back-button').addEventListener('click', () => this.setMenu(this.boardReturn));
+    document.querySelectorAll('[data-go-home]').forEach((button) => {
+      button.addEventListener('click', () => this.returnToMenu('welcome'));
     });
     document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
       button.addEventListener('click', () => this.chooseMap(button.dataset.map as MapId));
@@ -808,6 +791,7 @@ export class Game {
           return;
         }
       }
+      if (this.menu === 'board' && event.key === 'Escape') this.setMenu(this.boardReturn);
       if ((event.key === 'Escape' || event.key.toLowerCase() === 'p') && !event.defaultPrevented) this.setPaused(!this.paused);
       // A focused button already turns Enter into its own click
       if (event.target instanceof HTMLButtonElement) return;
@@ -816,7 +800,8 @@ export class Game {
         return;
       }
       if (event.key !== 'Enter') return;
-      if (this.menu === 'select') this.showMapSelection();
+      if (this.menu === 'welcome' && !(event.target instanceof HTMLInputElement)) void this.enterGame();
+      else if (this.menu === 'select') this.showMapSelection();
       else if (this.menu === 'map' || this.menu === 'over') void this.start();
     });
     let touchStart: number | null = null;
@@ -829,22 +814,86 @@ export class Game {
     }, { passive: true });
   }
 
-  showCharacterSelection(): void {
-    const name = this.nicknameInputEl.value.trim();
-    if (!name) {
-      this.nicknameInputEl.setAttribute('aria-invalid', 'true');
-      this.nicknameErrorEl.hidden = false;
-      this.nicknameInputEl.focus();
-      return;
-    }
-
-    this.playerName = name.slice(0, 18);
+  /** Signed in: the name is a card. Otherwise: the name and PIN fields. */
+  updatePlayerCard(): void {
+    const { session, isShared } = this.leaderboard;
+    getElement('#player-card').hidden = !session;
+    getElement('#player-card-name').textContent = session?.name ?? '';
+    getElement('#player-fields').hidden = Boolean(session);
+    getElement('#pin-field').hidden = !isShared;
+    getElement('#pin-hint').hidden = !isShared;
     this.nicknameInputEl.value = this.playerName;
-    this.nicknameInputEl.removeAttribute('aria-invalid');
-    this.nicknameErrorEl.hidden = true;
-    try { localStorage.setItem(PLAYER_NAME_STORAGE_KEY, this.playerName); } catch { /* ignore */ }
+    this.pinInputEl.value = '';
+    this.showEnterError(null);
+  }
+
+  showEnterError(message: string | null, input?: HTMLInputElement): void {
+    this.offlineOffered = false;
+    getElement('#enter-label').textContent = 'KARAKTER SEÇ';
+    this.nicknameErrorEl.hidden = !message;
+    this.nicknameErrorEl.textContent = message ?? '';
+    for (const field of [this.nicknameInputEl, this.pinInputEl]) field.toggleAttribute('aria-invalid', field === input);
+    input?.focus();
+  }
+
+  switchPlayer(): void {
+    this.leaderboard.setSession(null);
+    this.playerName = '';
+    this.updatePlayerCard();
+    this.nicknameInputEl.focus();
+    void this.renderLeaderboard();
+  }
+
+  /** Signs in when needed, then moves on to the drivers. */
+  async enterGame(): Promise<void> {
+    if (this.entering) return;
+    if (!this.leaderboard.session) {
+      let name = this.nicknameInputEl.value.trim();
+      if (!name) return this.showEnterError('Devam etmek için takma adını yaz.', this.nicknameInputEl);
+      if (this.leaderboard.isShared && !this.offlineOffered) {
+        const pin = this.pinInputEl.value;
+        if (!/^\d{4}$/.test(pin)) return this.showEnterError(ENTER_ERRORS.bad_pin, this.pinInputEl);
+        const owned = await this.signIn(name, pin);
+        if (!owned) return;
+        name = owned; // Spelled the way its owner first wrote it
+      }
+      this.playerName = name;
+      try { localStorage.setItem(PLAYER_NAME_STORAGE_KEY, this.playerName); } catch { /* ignore */ }
+      this.updatePlayerCard();
+      void this.renderLeaderboard();
+    }
     this.setMenu('select');
     void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
+  }
+
+  async signIn(name: string, pin: string): Promise<string | null> {
+    const button = getElement<HTMLButtonElement>('#nickname-form [type="submit"]');
+    this.entering = true;
+    button.disabled = true;
+    try {
+      const { status, created } = await this.leaderboard.enter(name, pin);
+      if (status === 'ok') {
+        if (created) this.showToast('İSİM SENİN! PIN\'İNİ UNUTMA');
+        return this.leaderboard.session!.name;
+      }
+      this.showEnterError(ENTER_ERRORS[status], status === 'bad_name' ? this.nicknameInputEl : this.pinInputEl);
+    } catch (error) {
+      console.warn('Sign-in unavailable:', error);
+      this.showEnterError('Skor sunucusuna ulaşılamıyor. Şimdi oynarsan skorun yalnız bu cihazda kalır.');
+      this.offlineOffered = true;
+      getElement('#enter-label').textContent = 'YİNE DE OYNA';
+    } finally {
+      this.entering = false;
+      button.disabled = false;
+    }
+    return null;
+  }
+
+  openBoard(): void {
+    if (!this.menu || this.menu === 'board') return;
+    this.boardReturn = this.menu;
+    this.setMenu('board');
+    this.boardScreen.open(this.playerName);
   }
 
   setPaused(paused: boolean): void {
@@ -864,7 +913,7 @@ export class Game {
     if (this.state === 'ending') this.cinematics.finish();
   }
 
-  returnToMenu(): void {
+  returnToMenu(menu: 'select' | 'welcome' = 'select'): void {
     this.audio.stopGameplayAudio();
     this.endPowerUp();
     this.clearPolice();
@@ -880,6 +929,12 @@ export class Game {
     this.bubbles.clear();
     this.cinematics.finish();
     getElement('#hud').classList.add('hidden');
+    if (menu === 'welcome') {
+      this.updatePlayerCard();
+      this.setMenu('welcome');
+      void this.renderLeaderboard();
+      return;
+    }
     this.setMenu('select');
     void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
   }
@@ -898,10 +953,8 @@ export class Game {
     this.clearPolice();
     this.clearPoliceOfficer();
     this.clearCinematicDriver();
-    this.hits = 0;
     this.invulnTimer = 0;
     this.shakeAmount = 0;
-    this.updateLivesHud();
     this.state = 'playing';
     this.resetScore();
     this.elapsed = 0;
@@ -1068,14 +1121,31 @@ export class Game {
     this.audio.laneChange(direction);
   }
 
-  spawnPickup(): void {
+  getRoadBlocks(): RoadBlock[] {
+    return [
+      ...this.traffic.getBlocks(),
+      ...this.obstacles.getBlocks(),
+      ...this.pickups.map((p) => this.pickupBlock(p.lane, p.mesh.position.z)),
+    ];
+  }
+
+  pickupBlock(lane: number, z: number): RoadBlock {
+    return { lane, z, speed: PICKUP_SPEED, half: 1.3, passable: true };
+  }
+
+  /** Returns false when every lane has something in the way of the item. */
+  spawnPickup(): boolean {
     // STRICTLY ONLY spawn the currently selected character's signature item!
     const char = getCharacter(this.selectedCharacterId);
-    const lane = Math.floor(Math.random() * 3);
-    const mesh = createPickupMesh(char);
-    mesh.position.set(LANE_X[lane], 0.25, -106);
+    const blocks = this.getRoadBlocks();
+    const lanes = [0, 1, 2].filter((lane) => isClear(this.pickupBlock(lane, PICKUP_SPAWN_Z), blocks));
+    if (!lanes.length) return false;
+    const lane = lanes[Math.floor(Math.random() * lanes.length)];
+    const mesh = createPickup(char);
+    mesh.position.set(LANE_X[lane], 0, PICKUP_SPAWN_Z);
     this.world.scene.add(mesh);
     this.pickups.push({ mesh, char, lane });
+    return true;
   }
 
   clearPickups(): void {
@@ -1094,21 +1164,19 @@ export class Game {
     this.pickupTimer -= simDt;
     // Don't spawn another item while already powered up
     if (this.pickupTimer <= 0 && this.pickups.length < 1 && !this.powerUp && !this.pendingPowerUp) {
-      this.pickupTimer = 6.5 + Math.random() * 3.5;
-      this.spawnPickup();
+      this.pickupTimer = this.spawnPickup() ? 6.5 + Math.random() * 3.5 : 0.15;
     }
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
-      p.mesh.position.z += effectiveSpeed * 0.9 * simDt;
-      p.mesh.userData.core.rotation.y += simDt * 2.8;
-      p.mesh.position.y = 0.28 + Math.sin(this.totalTime * 4 + i) * 0.12;
+      p.mesh.position.z += effectiveSpeed * PICKUP_SPEED * simDt;
+      animatePickup(p.mesh, this.totalTime);
       const dz = Math.abs(p.mesh.position.z - player.position.z);
       const dx = Math.abs(p.mesh.position.x - player.position.x);
       if (dz < 2.25 && dx < 1.9) {
         this.audio.pickup();
         this.score += PICKUP_POINTS;
         this.effects.burst({
-          position: p.mesh.position.clone().add(new THREE.Vector3(0, 0.8, 0)),
+          position: p.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)),
           count: 14,
           color: new THREE.Color(p.char.accent).getHex(),
           speed: 4.5,
@@ -1245,22 +1313,17 @@ export class Game {
     }, 3200);
   }
 
-  updateLivesHud(): void {
-    if (!this.livesHudEl) return;
-    const left = Math.max(0, MAX_HITS - this.hits);
-    this.livesHudEl.innerHTML = Array.from({ length: MAX_HITS }, (_, i) => (
-      `<span class="life-pip ${i < left ? 'active' : 'lost'}"></span>`
-    )).join('');
-  }
-
-  spawnPolice(): void {
-    if (this.policeCar || !this.player) return;
-    this.policeCar = createPoliceCar();
+  startPoliceChase(): void {
+    if (!this.player) return;
     this.policeTimer = POLICE_CHASE_DURATION;
-    this.policeCar.rotation.order = 'YXZ';
-    this.policeCar.rotation.y = Math.PI;
-    this.policeCar.position.set(this.player.position.x, 0, 14.2);
-    this.world.scene.add(this.policeCar);
+    this.policeHudEl.classList.add('active');
+    if (!this.policeCar) { // Otherwise the last patrol is still dropping back and turns around
+      this.policeCar = createPoliceCar();
+      this.policeCar.rotation.order = 'YXZ';
+      this.policeCar.rotation.y = Math.PI;
+      this.policeCar.position.set(this.player.position.x, 0, 14.2);
+      this.world.scene.add(this.policeCar);
+    }
     this.audio.setPoliceSiren(true);
     this.policeShoutTimer = 1.6;
     this.bubbles.show(this.policeCar, 'POLİS', 'Sağa çek! Dur!', 3200, {
@@ -1270,13 +1333,33 @@ export class Game {
     });
   }
 
+  /** The police give up: the siren stops and the car drops back out of view. */
+  endPoliceChase(): void {
+    this.policeTimer = 0;
+    this.policeHudEl.classList.remove('active');
+    this.audio.setPoliceSiren(false);
+    this.showToast('POLİSİ ATLATTIN!');
+  }
+
   clearPolice(): void {
     if (this.policeCar) {
       this.world.scene.remove(this.policeCar);
       this.policeCar = null;
     }
     this.policeTimer = 0;
+    this.policeHudEl.classList.remove('active');
     this.audio.setPoliceSiren(false);
+  }
+
+  /** The first crash brings the police. Crashing again while they are behind ends the run. */
+  takeHit(message: string): void {
+    if (this.policeTimer > 0) {
+      this.end();
+      return;
+    }
+    this.invulnTimer = CRASH_GRACE_SECONDS;
+    this.startPoliceChase();
+    this.showToast(message);
   }
 
   clearPoliceOfficer(): void {
@@ -1296,9 +1379,7 @@ export class Game {
   handleObstacleHit(pos: THREE.Vector3, label = 'ENGEL!'): void {
     if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
 
-    this.hits++;
     this.burnCombo();
-    this.updateLivesHud();
     this.audio.crash();
     this.shakeAmount = 0.36;
     this.complainSoon();
@@ -1307,24 +1388,13 @@ export class Game {
       count: 14, color: 0xff8d3a, speed: 5.5, size: 0.13, life: 0.5, gravity: 2.8,
     });
 
-    if (this.hits === 1) {
-      this.invulnTimer = 1.65;
-      this.showToast(`${label} (2 HAK KALDI)`);
-    } else if (this.hits === 2) {
-      this.invulnTimer = 1.85;
-      this.spawnPolice();
-      this.showToast(`${label} SON 1 HAKKIN!`);
-    } else {
-      this.end();
-    }
+    this.takeHit(`${label} POLİS PEŞİNDE!`);
   }
 
   handleCrash(hitVehicle: THREE.Group | null, gender = 'male'): void {
     if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
 
-    this.hits++;
     this.burnCombo();
-    this.updateLivesHud();
     this.audio.crash();
     this.shakeAmount = 0.42;
     this.complainSoon();
@@ -1342,16 +1412,7 @@ export class Game {
       });
     }
 
-    if (this.hits === 1) {
-      this.invulnTimer = 1.65;
-      this.showToast('1. ÇARPMA! DİKKAT ET (2 HAK KALDI)');
-    } else if (this.hits === 2) {
-      this.invulnTimer = 1.85;
-      this.spawnPolice();
-      this.showToast('SON 1 HAKKIN!');
-    } else {
-      this.end();
-    }
+    this.takeHit('ÇARPTIN! POLİS PEŞİNDE!');
   }
 
   async end(): Promise<void> {
@@ -1375,7 +1436,7 @@ export class Game {
     }
     const officerSide = player.position.x > 1.8 ? -1 : 1;
     this.policeOfficer = createPoliceOfficer();
-    this.policeOfficer.position.set(player.position.x + officerSide * 2.2, 0, player.position.z);
+    this.policeOfficer.position.set(player.position.x + officerSide * 2.7, 0, player.position.z);
     this.policeOfficer.rotation.y = -officerSide * Math.PI / 2;
     this.world.scene.add(this.policeOfficer);
     if (player.userData.driver) player.userData.driver.visible = false;
@@ -1394,7 +1455,7 @@ export class Game {
     getElement('#hud').classList.add('hidden');
     this.pauseButtonEl.hidden = true;
     this.skipButtonEl.hidden = false;
-    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!);
+    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!, getCharacter(this.selectedCharacterId));
     this.skipButtonEl.hidden = true;
     this.clearPolice();
     this.clearPoliceOfficer();
@@ -1405,7 +1466,13 @@ export class Game {
     const char = getCharacter(this.selectedCharacterId);
     const result = Math.floor(this.score);
     const isRecord = result > this.leaderboard.getBest();
-    const entry: ScoreEntry = { player: this.playerName || 'Sürücü', character: char.name, score: result };
+    const entry: ScoreEntry = {
+      player: this.playerName || 'Sürücü',
+      character: char.name,
+      score: result,
+      distance: Math.floor(this.distance),
+      combo: this.bestCombo,
+    };
     this.leaderboard.saveLocal(entry);
     getElement('#final-score').textContent = result.toLocaleString('tr-TR');
     getElement('#final-grade').textContent = GRADES.find(([, min]) => result >= min)![0];
@@ -1424,28 +1491,30 @@ export class Game {
 
   /** Shares the finished run first, if there is one, so the table that comes back includes it. */
   async renderLeaderboard(finished?: ScoreEntry): Promise<void> {
-    const local = this.leaderboard.getScores().slice(0, LEADERBOARD_ROWS);
-    if (!this.leaderboard.isShared) return this.drawLeaderboard(local, 'SKOR TABLOSU');
-
+    const query = { limit: LEADERBOARD_ROWS };
+    const drawLocal = (title: string) => this.drawLeaderboard(this.leaderboard.getLocalTable(query, this.playerName), title);
     const request = ++this.leaderboardRequest;
+    if (!this.leaderboard.isShared) return drawLocal('SKOR TABLOSU');
+
     this.drawLeaderboard([], 'SKOR TABLOSU', 'Yükleniyor…');
     try {
-      if (finished) await this.leaderboard.submitShared(finished);
-      const shared = await this.leaderboard.getShared(LEADERBOARD_ROWS);
-      if (request === this.leaderboardRequest) this.drawLeaderboard(shared, 'SKOR TABLOSU');
+      const saved = finished ? await this.leaderboard.submitShared(finished) : true;
+      const shared = await this.leaderboard.getShared(query);
+      if (request !== this.leaderboardRequest) return;
+      this.drawLeaderboard(shared, saved ? 'SKOR TABLOSU' : 'GİRİŞ YAPMADIN • SKORUN BU CİHAZDA KALDI');
     } catch (error) {
       console.warn('Shared leaderboard unavailable, showing this device:', error);
-      if (request === this.leaderboardRequest) this.drawLeaderboard(local, 'BAĞLANTI YOK • BU CİHAZIN SKORLARI');
+      if (request === this.leaderboardRequest) drawLocal('BAĞLANTI YOK • BU CİHAZIN SKORLARI');
     }
   }
 
-  drawLeaderboard(scores: ScoreEntry[], title: string, emptyText = 'Henüz kayıt yok — ilk rekoru sen kır!'): void {
+  drawLeaderboard(scores: RankedEntry[], title: string, emptyText = 'Henüz kayıt yok — ilk rekoru sen kır!'): void {
     document.querySelectorAll('.leaderboard-box .eyebrow').forEach((el) => { el.textContent = title; });
     this.renderLeaderboardList(document.querySelector('#leaderboard-list'), scores, emptyText);
     this.renderLeaderboardList(document.querySelector('#welcome-leaderboard-list'), scores, emptyText);
   }
 
-  renderLeaderboardList(list: HTMLElement | null, scores: ScoreEntry[], emptyText: string): void {
+  renderLeaderboardList(list: HTMLElement | null, scores: RankedEntry[], emptyText: string): void {
     if (!list) return;
     list.replaceChildren();
     if (!scores.length) {
@@ -1455,20 +1524,20 @@ export class Game {
       list.append(empty);
       return;
     }
-    scores.forEach((entry, idx) => {
+    for (const entry of scores) {
       const row = document.createElement('li');
-      if (entry.player === this.playerName) row.className = 'lb-me';
+      if (entry.is_me) row.className = 'lb-me';
       const rank = document.createElement('span');
       rank.className = 'lb-rank';
-      rank.textContent = `0${idx + 1}`;
+      rank.textContent = String(entry.rank).padStart(2, '0');
       const player = document.createElement('span');
       player.className = 'lb-name';
-      player.textContent = entry.player ?? 'Sürücü';
+      player.textContent = entry.player;
       const score = document.createElement('strong');
       score.textContent = Number(entry.score).toLocaleString('tr-TR');
       row.append(rank, player, score);
       list.append(row);
-    });
+    }
   }
 
   animate(timestamp: number): void {
@@ -1512,8 +1581,7 @@ export class Game {
         this.powerFillEl.style.transform = 'scaleX(1)';
       }
 
-      // Accelerate quickly at first, then ease toward the top speed; denser traffic carries late difficulty
-      const baseSpeed = TOP_SPEED - (TOP_SPEED - START_SPEED) * Math.exp(-this.elapsed / SPEED_RAMP_SECONDS);
+      const baseSpeed = START_SPEED + SPEED_GAIN * Math.log1p(this.elapsed / SPEED_RAMP_SECONDS);
       // ALPER POWER-UP: significantly faster speed!
       const effectiveSpeed = this.powerUp === 'alper' ? baseSpeed * 1.5 : baseSpeed;
       this.speed = effectiveSpeed;
@@ -1641,14 +1709,16 @@ export class Game {
         wind: this.powerUp === 'borta' ? 1.15 : 0.65,
       });
 
-      // Update Police Chase Car behind player after 2nd crash!
+      // Runs on game time, so a power-up cinematic does not shake the police off
+      if (this.policeTimer > 0) {
+        this.policeTimer -= simDt;
+        this.policeFillEl.style.transform = `scaleX(${Math.max(0, this.policeTimer / POLICE_CHASE_DURATION)})`;
+        if (this.policeTimer <= 0) this.endPoliceChase();
+      }
       if (this.policeCar) {
-        this.policeTimer -= rawDt;
         if (this.policeTimer <= 0) {
-          this.clearPolice();
-          this.hits = 0;
-          this.updateLivesHud();
-          this.showToast('CANLAR YENİLENDİ!');
+          this.policeCar.position.z += simDt * 6;
+          if (this.policeCar.position.z > 15) this.clearPolice();
         } else {
           this.policeCar.position.x += (this.player.position.x + Math.sin(this.totalTime * 3.1) * 0.65 - this.policeCar.position.x) * Math.min(1, rawDt * 4.5);
           this.policeCar.position.z += (7.15 - this.policeCar.position.z) * Math.min(1, rawDt * 2.5);
@@ -1715,17 +1785,17 @@ export class Game {
         isInvuln,
       );
       // The last hit ends the run mid-frame; leave the cleared road alone
-      if (this.livesSpent()) return this.renderFrame(timestamp);
+      if (this.runEnded()) return this.renderFrame(timestamp);
       this.obstacles.update(
         simDt,
         effectiveSpeed,
         this.player.position.x,
         this.player.position.z,
-        this.traffic.getFarBlockedLanes(),
+        this.distance,
         this.powerUp,
         isInvuln,
       );
-      if (this.livesSpent()) return this.renderFrame(timestamp);
+      if (this.runEnded()) return this.renderFrame(timestamp);
       this.updatePickups(simDt, effectiveSpeed);
       this.audio.update(effectiveSpeed * KMH_PER_SPEED, rawDt);
 
@@ -1802,8 +1872,9 @@ export class Game {
     camera.rotateZ(0.05);
   }
 
-  livesSpent(): boolean {
-    return this.hits >= MAX_HITS;
+  /** A crash can end the run in the middle of an update. */
+  runEnded(): boolean {
+    return this.state !== 'playing';
   }
 
   renderFrame(timestamp: number): void {
