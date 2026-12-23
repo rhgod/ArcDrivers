@@ -399,6 +399,8 @@ h1 span, h2 span { color: var(--orange); }
   opacity: 0; transition: opacity .25s;
 }
 .cinema-bars.active { opacity: 1; }
+/* Clear the frame for the shot; bubbles and the skip button stay */
+#game-root:has(.cinema-bars.active) :is(.hud, .toast, .controls-toast, .mobile-controls) { opacity: 0; }
 .cinema-bars div { height: 0; background: #05070a; transition: height .25s; }
 .cinema-bars.active div { height: 9.5vh; }
 .toast {
@@ -492,7 +494,6 @@ h1 span, h2 span { color: var(--orange); }
   .nickname-row .primary-button { width: 100%; }
   .mobile-controls { display: flex; }
   .controls-toast { top: auto; bottom: 96px; max-width: calc(100vw - 24px); }
-  .cinema-bars.active div { height: 7vh; }
   .vignette {
     background: linear-gradient(180deg, rgba(5, 9, 15, .86) 0%, rgba(5, 9, 15, .62) 60%, rgba(5, 9, 15, .82) 100%);
   }

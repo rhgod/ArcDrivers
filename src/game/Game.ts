@@ -44,10 +44,12 @@ const TRAIL_GEOM = new THREE.PlaneGeometry(0.16, 1.15);
 TRAIL_GEOM.rotateX(-Math.PI / 2);
 const TRAIL_MAT = new THREE.MeshBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.62, depthWrite: false });
 
+const TANK_SCALE = 0.92;
+
 const POWERUP_LABELS: Record<CharacterId, string> = {
   alper: 'TURBO TEK TEKER',
-  borta: 'HERKES KAÇIYOR!',
-  burak: 'DRİFT ÇARPMA',
+  borta: 'TRAFİK PANİKTE!',
+  burak: 'YANDAN VUR, UÇUR!',
   umut: 'TANK MODU — EZ GEÇ!',
 };
 
@@ -280,12 +282,11 @@ export class Game {
 
     this.obstacles = new Obstacles(this.world.scene, {
       onHit: (pos, label) => this.handleObstacleHit(pos, label),
-      onSmash: (pos) => {
-        this.score += 90;
-        this.audio.drift();
-        this.showToast('ENGEL UÇTU  +90');
-        this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.6, 0)), count: 10, color: 0xffa83d, speed: 5.5, size: 0.12, life: 0.45, gravity: 3 });
-      },
+      onShout: (soldier, line) => this.bubbles.show(soldier, 'ASKER', line, 3200, {
+        role: 'traffic',
+        variant: 'reaction',
+        voice: 'male',
+      }),
       onCrush: (pos) => {
         this.score += 90;
         this.audio.tankBlast();
@@ -643,6 +644,7 @@ export class Game {
     this.pickupTimer = 4.0;
     this.traffic.clear();
     this.obstacles.clear();
+    this.obstacles.soldiersEnabled = char.id === 'umut';
     this.clearPickups();
     this.clearTrails();
     this.bubbles.clear();
@@ -686,7 +688,33 @@ export class Game {
     this.player.rotation.copy(rot);
     this.isTankForm = isTank;
     this.world.scene.add(this.player);
+    this.bubbles.retarget(player, this.player, isTank ? 2.75 : 2.1);
     this.cinematics.setTarget(this.player);
+  }
+
+  /** Umut's car buckles, bursts, and pops back out as a tank while the camera is on it. */
+  morphIntoTank(progress: number): void {
+    const swapAt = 0.42;
+    if (!this.isTankForm && this.player) {
+      const strain = Math.min(1, progress / swapAt);
+      this.player.scale.set(1 + strain * 0.16, 1 - strain * 0.3, 1 + strain * 0.05);
+      this.player.rotation.z = Math.sin(progress * 95) * 0.07 * strain;
+      if (progress < swapAt) return;
+
+      const flashPos = this.player.position.clone().add(new THREE.Vector3(0, 1.2, 0));
+      this.effects.burst({ position: flashPos, count: 24, color: 0xffc64b, speed: 7, size: 0.16, life: 0.55, gravity: 1.5 });
+      this.effects.smoke(flashPos, { count: 5, color: 0xd9d2bd, size: 1.7, life: 0.8, velocity: 1.6 });
+      this.effects.confetti(flashPos, 22);
+      this.audio.tankBlast();
+      this.audio.setVehicleType('tank');
+      this.swapPlayerVehicle(createTank({ withUmut: true }), true);
+    }
+    if (!this.player) return;
+    // Ease-out-back: overshoots a little, then settles at full size
+    const grow = Math.min(1, (progress - swapAt) / (1 - swapAt)) - 1;
+    const size = 1 + 2.7 * grow ** 3 + 1.7 * grow ** 2;
+    this.player.scale.setScalar(TANK_SCALE * (0.45 + 0.55 * size));
+    this.player.userData.turret.rotation.y = grow * 2.4;
   }
 
   activatePowerUp(char: Character): void {
@@ -697,15 +725,17 @@ export class Game {
 
     // The full hero shot plays once per run; later pickups only wait for the line to finish
     const brief = this.powerUpsThisRun++ > 0;
-    if (!this.cinematics.start(char, player, brief)) {
+    if (!this.cinematics.start(char, player, {
+      brief,
+      onTransform: char.id === 'umut' ? (progress) => this.morphIntoTank(progress) : undefined,
+    })) {
       this.pendingPowerUp = null;
       this.beginPowerUp(char);
     }
   }
 
   beginPowerUp(char: Character): void {
-    const player = this.player;
-    if (!player) return;
+    if (!this.player) return;
     this.powerUp = char.id;
     this.powerUpRemaining = POWERUP_DURATION;
     this.powerUpFxTimer = 0;
@@ -717,16 +747,7 @@ export class Game {
     } else if (char.id === 'burak') {
       this.audio.drift();
     } else if (char.id === 'umut') {
-      const flashPos = player.position.clone().add(new THREE.Vector3(0, 1.2, 0));
-      this.effects.burst({ position: flashPos, count: 20, color: 0xffc64b, speed: 7, size: 0.16, life: 0.55, gravity: 1.5 });
-      this.effects.confetti(flashPos, 22);
-      this.audio.tankBlast();
-      if (!this.isTankForm) {
-        const tank = createTank({ withUmut: true });
-        tank.scale.setScalar(0.92);
-        this.swapPlayerVehicle(tank, true);
-        this.audio.setVehicleType('tank');
-      }
+      this.morphIntoTank(1); // Normally already done by the cinematic
     }
 
     if (this.powerHudEl) {
@@ -970,11 +991,11 @@ export class Game {
   }
 
   async end(): Promise<void> {
-    const player = this.player;
-    if (this.state !== 'playing' || !player) return;
+    if (this.state !== 'playing' || !this.player) return;
     this.state = 'ending';
     this.audio.stopGameplayAudio();
-    this.endPowerUp();
+    this.endPowerUp(); // May swap the tank back to the car
+    const player = this.player;
     this.cinematics.finish();
     this.traffic.clear();
     this.obstacles.clear();
@@ -1198,6 +1219,7 @@ export class Game {
           this.player.userData.turret.rotation.y = Math.sin(this.totalTime * 3.0) * 0.18;
         }
       } else {
+        if (this.isTankForm) driverMode = 'tank';
         this.player.rotation.x *= settle;
         this.player.position.y *= settle;
       }

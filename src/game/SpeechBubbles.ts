@@ -4,6 +4,8 @@ const MAX_TRAFFIC_BUBBLES = 3;
 const TYPEWRITER_DELAY = 280;
 const TYPEWRITER_INTERVAL = 28;
 const FADE_DURATION = 200;
+const CINEMA_BAR_RATIO = 0.095; // Matches .cinema-bars in style.css
+const NEARBY_MARGIN = 14;
 const TRAFFIC_EDGE_LINGER = 3500;
 const VOWELS = /[aeıioöuü]/i;
 
@@ -115,7 +117,7 @@ export class SpeechBubbles {
       nextCharAt: now + TYPEWRITER_DELAY,
       expires: now + duration,
       removeAt: 0,
-      offsetY: options.nearby ? 3.15 : 2.75,
+      offsetY: options.nearby ? 2.1 : 2.75,
       role,
       variant,
       voice: options.voice,
@@ -129,6 +131,15 @@ export class SpeechBubbles {
     };
     this.entries.add(entry);
     return entry;
+  }
+
+  /** Keeps a bubble on its speaker when the speaker's model is swapped. */
+  retarget(from: THREE.Object3D, to: THREE.Object3D, nearbyOffsetY: number): void {
+    for (const entry of this.entries) {
+      if (entry.object !== from) continue;
+      entry.object = to;
+      if (entry.nearby) entry.offsetY = nearbyOffsetY;
+    }
   }
 
   /** Pushes every pending deadline back after the game stood still for `ms`. */
@@ -187,7 +198,7 @@ export class SpeechBubbles {
         || y > this.h - 4;
       if (entry.nearby && !outsideDepth) {
         const horizontalInset = halfWidth + 8;
-        const verticalInset = Math.min(this.h * 0.095, 48);
+        const verticalInset = this.h * CINEMA_BAR_RATIO + NEARBY_MARGIN;
         const minY = Math.min(height + verticalInset, this.h - 4);
         const maxY = Math.max(minY, this.h - verticalInset);
         x = THREE.MathUtils.clamp(x, horizontalInset, Math.max(horizontalInset, this.w - horizontalInset));

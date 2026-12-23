@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { animateSoldier, createSoldier } from '../models/DriverModels.ts';
 import { sharedCone, sharedCylinder, sharedLambert } from '../models/SharedGeometry.ts';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -38,6 +39,7 @@ const OBSTACLE_LABELS = {
   barrels: 'VARİLE ÇARPTIN!',
   crate: 'SANDIĞA ÇARPTIN!',
   manhole: 'ÇUKURA GİRDİN!',
+  soldier: 'ASKERE ALINIYORDUN!',
 };
 type ObstacleKind = keyof typeof OBSTACLE_LABELS;
 const OBSTACLE_KINDS: ObstacleKind[] = ['barrier', 'cones', 'barrels', 'crate', 'manhole'];
@@ -138,12 +140,16 @@ function createManhole() {
   return g;
 }
 
+const SOLDIER_LINES = ['Umut! Celbin geldi!', 'Kaçma asker!', 'Vatan görevi seni bekler!', 'Postalların hazır Umut!'];
+const SOLDIER_CHASE_SPEED = 3.6;
+const SOLDIER_COMMIT_DISTANCE = 28; // Stops tracking here, leaving the player room to dodge
+
 const LANES = [-4.15, 0, 4.15];
 
 type ObstacleCallbacks = {
   onHit?: (position: THREE.Vector3, label: string) => void;
-  onSmash?: (position: THREE.Vector3) => void;
   onCrush?: (position: THREE.Vector3) => void;
+  onShout?: (soldier: THREE.Group, line: string) => void;
 };
 
 type ObstacleEntry = {
@@ -156,22 +162,27 @@ type ObstacleEntry = {
   vy: number;
   spin: number;
   crushed: boolean;
+  shouted: boolean;
 };
 
-/** Non-vehicle road hazards (barriers, cones, barrels, wooden crates, open manholes). */
+/** Non-vehicle road hazards (barriers, cones, barrels, crates, manholes) and the soldiers out to draft Umut. */
 export class Obstacles {
   scene: THREE.Scene;
   onHit?: ObstacleCallbacks['onHit'];
-  onSmash?: ObstacleCallbacks['onSmash'];
   onCrush?: ObstacleCallbacks['onCrush'];
+  onShout?: ObstacleCallbacks['onShout'];
+  soldiersEnabled: boolean;
+  soldierTimer: number;
   items: ObstacleEntry[];
   spawnTimer: number;
 
-  constructor(scene: THREE.Scene, { onHit, onSmash, onCrush }: ObstacleCallbacks = {}) {
+  constructor(scene: THREE.Scene, { onHit, onCrush, onShout }: ObstacleCallbacks = {}) {
     this.scene = scene;
     this.onHit = onHit;
-    this.onSmash = onSmash;
     this.onCrush = onCrush;
+    this.onShout = onShout;
+    this.soldiersEnabled = false;
+    this.soldierTimer = 6;
     this.items = [];
     this.spawnTimer = 3.2;
   }
@@ -182,12 +193,12 @@ export class Obstacles {
       case 'cones': return createCones();
       case 'barrels': return createBarrels();
       case 'crate': return createCrate();
+      case 'soldier': return createSoldier();
       default: return createManhole();
     }
   }
 
-  spawn(lane: number, z = -112): void {
-    const kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)];
+  spawn(lane: number, z = -112, kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)]): void {
     const mesh = this.buildMesh(kind);
     mesh.position.set(LANES[lane], 0, z);
     this.scene.add(mesh);
@@ -201,12 +212,52 @@ export class Obstacles {
       vy: 0,
       spin: 0,
       crushed: false,
+      shouted: false,
     });
+  }
+
+  /** Soldiers turn up now and then, and keep coming while Umut is in the tank that nothing else can stop. */
+  updateSoldierSpawns(dt: number, playerX: number, blockedLanes: Set<number>, tank: boolean): void {
+    if (!this.soldiersEnabled) return;
+    if (tank) this.soldierTimer = Math.min(this.soldierTimer, 2.2);
+    this.soldierTimer -= dt;
+    if (this.soldierTimer > 0 || this.items.filter((item) => item.kind === 'soldier').length >= 2) return;
+    if (tank) {
+      this.soldierTimer = 1.5 + Math.random() * 0.7;
+      this.spawn(THREE.MathUtils.clamp(Math.round(playerX / 4.15) + 1, 0, 2), -88, 'soldier');
+      return;
+    }
+    const freeLanes = [0, 1, 2].filter((lane) => !blockedLanes.has(lane));
+    if (freeLanes.length < 2) {
+      this.soldierTimer = 0.25; // Dense traffic: wait for a gap instead of skipping the turn
+      return;
+    }
+    this.soldierTimer = 7 + Math.random() * 4;
+    this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)], -112, 'soldier');
+  }
+
+  updateSoldier(item: ObstacleEntry, dt: number, playerX: number, playerZ: number, tank: boolean): void {
+    const { mesh } = item;
+    const distance = playerZ - mesh.position.z;
+    // Only the tank is worth chasing across lanes: on the open road that could close the last free lane
+    const chasing = tank && distance > SOLDIER_COMMIT_DISTANCE;
+    let step = 0;
+    if (chasing) {
+      const reach = SOLDIER_CHASE_SPEED * dt;
+      step = THREE.MathUtils.clamp(playerX - mesh.position.x, -reach, reach);
+      mesh.position.x += step;
+    }
+    mesh.userData.time += dt;
+    animateSoldier(mesh, mesh.userData.time, dt > 0 ? step / (SOLDIER_CHASE_SPEED * dt) : 0);
+    if (!item.shouted && distance < 70) {
+      item.shouted = true;
+      this.onShout?.(mesh, SOLDIER_LINES[Math.floor(Math.random() * SOLDIER_LINES.length)]);
+    }
   }
 
   update(dt: number, worldSpeed: number, playerX: number, playerZ: number, blockedLanes: Set<number>, powerUp: string | null = null, invulnerable = false): void {
     this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.items.length < 3) {
+    if (this.spawnTimer <= 0 && this.items.filter((item) => item.kind !== 'soldier').length < 3) {
       this.spawnTimer = 4.2 + Math.random() * 2.8;
       // Only spawn in a lane that doesn't already have a car near the spawn horizon
       const freeLanes = [0, 1, 2].filter((l) => !blockedLanes.has(l));
@@ -214,6 +265,9 @@ export class Obstacles {
         this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)]);
       }
     }
+
+    const tank = powerUp === 'umut';
+    this.updateSoldierSpawns(dt, playerX, blockedLanes, tank);
 
     for (let i = this.items.length - 1; i >= 0; i--) {
       const item = this.items[i];
@@ -235,7 +289,9 @@ export class Obstacles {
         item.vy -= 14 * dt;
         mesh.position.z += worldSpeed * 0.6 * dt;
         mesh.rotation.y += item.spin * dt;
-        mesh.rotation.z += Math.sign(item.vx) * -5 * dt;
+        // Soldiers dive aside instead of tumbling like cones
+        if (item.kind !== 'soldier') mesh.rotation.z += Math.sign(item.vx) * -5 * dt;
+        else mesh.rotation.z = Math.max(-1.3, Math.min(1.3, mesh.rotation.z - Math.sign(item.vx) * 3 * dt));
         if (mesh.position.z > 22 || Math.abs(mesh.position.x) > 22) {
           this.scene.remove(mesh);
           this.items.splice(i, 1);
@@ -246,20 +302,14 @@ export class Obstacles {
       // Stationary obstacles scroll toward player at full worldSpeed!
       mesh.position.z += worldSpeed * dt;
 
+      if (item.kind === 'soldier') this.updateSoldier(item, dt, playerX, playerZ, tank);
+
       const dz = Math.abs(mesh.position.z - playerZ);
       const dx = Math.abs(mesh.position.x - playerX);
       if (dz < 1.35 && dx < 1.45) {
-        if (powerUp === 'umut') {
+        if (tank && item.kind !== 'soldier') {
           item.crushed = true;
           this.onCrush?.(mesh.position);
-          continue;
-        } else if (powerUp === 'burak') {
-          item.knocked = true;
-          const dir = mesh.position.x >= playerX ? 1 : -1;
-          item.vx = dir * 16;
-          item.vy = 5.5;
-          item.spin = dir * 9;
-          this.onSmash?.(mesh.position);
           continue;
         } else if (powerUp === 'borta' || invulnerable) {
           // Safe pass during Börta power-up, cinematic freeze-frame, or grace window
@@ -270,7 +320,7 @@ export class Obstacles {
           const dir = mesh.position.x >= playerX ? 1 : -1;
           item.vx = dir * 12;
           item.vy = 4.2;
-          item.spin = dir * 7;
+          item.spin = item.kind === 'soldier' ? 0 : dir * 7;
           this.onHit?.(mesh.position, item.label);
           if (!this.items.length) return; // The final hit clears the road
           continue;
@@ -287,5 +337,6 @@ export class Obstacles {
   clear() {
     for (const item of this.items) this.scene.remove(item.mesh);
     this.items.length = 0;
+    this.soldierTimer = 6;
   }
 }

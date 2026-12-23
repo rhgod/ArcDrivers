@@ -19,6 +19,7 @@ const FEMALE_LINES = [
   'Önüne bak, aman!',
 ];
 const KNOCKED_LINES = ['Yoldan çıktık!', 'Nasıl drift bu?!', 'O hareket öyle yapılmaz!'];
+const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest must still be dodged
 const CRUSHED_LINES = ['Ezildim!', 'Tank geçti üstümden!', 'Arabam dümdüz oldu!'];
 
 type TrafficOptions = {
@@ -46,6 +47,8 @@ type TrafficEntry = {
   chatted: boolean;
   passed: boolean;
   fleeing: boolean;
+  panics: boolean | null; // Decided once, when Börta's power-up first reaches this car
+  alongside: boolean;
   fleeDir: number;
   knocked: boolean;
   knockVx: number;
@@ -67,6 +70,7 @@ export class Traffic {
   vehicles: TrafficEntry[];
   spawnTimer: number;
   lastPanicVoiceAt: number;
+  panicQuota: number;
   lastTrafficVoiceAt: number;
 
   constructor(scene: THREE.Scene, { onCollision, onNearMiss, onBubble, onPassed, onSmash, onCrush }: TrafficOptions = {}) {
@@ -80,6 +84,7 @@ export class Traffic {
     this.vehicles = [];
     this.spawnTimer = 0.6;
     this.lastPanicVoiceAt = 0;
+    this.panicQuota = Math.random();
     this.lastTrafficVoiceAt = -Infinity;
   }
 
@@ -96,7 +101,7 @@ export class Traffic {
     vehicle.position.set(LANES[lane ?? Math.floor(Math.random() * 3)], 0, z);
     vehicle.rotation.y = 0;
     this.scene.add(vehicle);
-    const entry = {
+    const entry: TrafficEntry = {
       vehicle,
       lane: lane ?? 1,
       gender,
@@ -105,6 +110,8 @@ export class Traffic {
       chatted: false,
       passed: false,
       fleeing: false,
+      panics: null,
+      alongside: false,
       fleeDir: 1,
       knocked: false,
       knockVx: 0,
@@ -116,6 +123,14 @@ export class Traffic {
     };
     this.vehicles.push(entry);
     return entry;
+  }
+
+  /** Spreads panic evenly, so any handful of cars holds close to PANIC_SHARE instead of streaks. */
+  rollPanic(): boolean {
+    this.panicQuota += PANIC_SHARE;
+    if (this.panicQuota < 1) return false;
+    this.panicQuota -= 1;
+    return true;
   }
 
   update(dt: number, worldSpeed: number, playerX: number, playerZ: number, score: number, powerUp: CharacterId | null = null, invulnerable = false): void {
@@ -185,8 +200,9 @@ export class Traffic {
         );
       }
 
-      // BÖRTA POWER-UP: All traffic panics, yells "Eyvah kadın sürücü!", and flees away from her!
-      if (powerUp === 'borta' && vehicle.position.z < playerZ + 4) {
+      // BÖRTA POWER-UP: part of the traffic panics, yells "Eyvah kadın sürücü!", and flees away from her!
+      if (powerUp === 'borta') item.panics ??= this.rollPanic();
+      if (powerUp === 'borta' && item.panics && vehicle.position.z < playerZ + 4) {
         if (!item.fleeing) {
           item.fleeing = true;
           // Choose flee direction away from Börta's lane (push out toward road shoulders)
@@ -221,7 +237,9 @@ export class Traffic {
 
       // Collision handling depends on active character power-up!
       if (dz < hitZ && dx < 1.58) {
-        if (powerUp === 'burak') {
+        // Already beside the car, or clipping it mid lane change: a side hit. Square on means Burak drove into it.
+        const sideHit = item.alongside || dx > 0.8;
+        if (powerUp === 'burak' && sideHit) {
           // Burak knocks the car off the road with his drift!
           item.knocked = true;
           const dir = vehicle.position.x >= playerX ? 1 : -1;
@@ -239,7 +257,7 @@ export class Traffic {
           const line = CRUSHED_LINES[Math.floor(Math.random() * CRUSHED_LINES.length)];
           this.onBubble?.(vehicle, item.gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂', line, 3200, item.gender, 'reaction');
           continue;
-        } else if (powerUp === 'borta') {
+        } else if (powerUp === 'borta' && item.fleeing) {
           // Never crash while cars are actively fleeing from Börta
           item.fleeing = true;
           item.fleeDir = vehicle.position.x >= playerX ? 1 : -1;
@@ -257,6 +275,8 @@ export class Traffic {
           return;
         }
       }
+
+      item.alongside = dz < hitZ && dx >= 1.58;
 
       if (!item.near && !item.fleeing && vehicle.position.z > playerZ - 7 && vehicle.position.z < playerZ + 1.5 && dx < 2.9 && dx >= 1.58) {
         item.near = true;

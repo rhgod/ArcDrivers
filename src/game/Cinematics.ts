@@ -6,6 +6,8 @@ import type { World } from './World.ts';
 import type { AudioManager } from '../audio/AudioManager.ts';
 
 const CINEMATIC_DURATION = 2.1;
+const TRANSFORM_DURATION = 0.9;
+const RETURN_DURATION = 0.55; // Camera swing back behind the vehicle
 const POLICE_FINE_DURATION = 5;
 
 type PowerUpEvent = {
@@ -14,6 +16,9 @@ type PowerUpEvent = {
   target: THREE.Group;
   elapsed: number;
   duration: number;
+  returnFrom?: THREE.Vector3; // Camera offset from the target when the swing back starts
+  returnAt: number; // When the camera starts heading back to the chase view
+  transform?: { start: number; end: number; update: (progress: number) => void };
   resolve?: () => void;
 };
 type PoliceFineEvent = {
@@ -64,14 +69,26 @@ export class Cinematics {
     this.tempCamPos = new THREE.Vector3();
   }
 
-  start(profile: Character, targetObject: THREE.Group, brief = false): boolean {
+  start(profile: Character, targetObject: THREE.Group, { brief = false, onTransform }: {
+    brief?: boolean;
+    onTransform?: (progress: number) => void;
+  } = {}): boolean {
     if (!targetObject || !profile) return false;
+    // Even a brief shot lets the character finish the line before anything else happens
+    const lineEnd = getLineDuration(profile.line);
+    let returnAt = brief ? lineEnd + 0.15 : CINEMATIC_DURATION - RETURN_DURATION;
+    let transform: PowerUpEvent['transform'];
+    if (onTransform) {
+      transform = { start: lineEnd + 0.05, end: lineEnd + 0.05 + TRANSFORM_DURATION, update: onTransform };
+      returnAt = transform.end + (brief ? 0 : 0.2);
+    }
     this.active = {
       profile,
       target: targetObject,
       elapsed: 0,
-      // Even a brief shot lets the character finish the line before the power-up starts
-      duration: brief ? Math.min(CINEMATIC_DURATION, getLineDuration(profile.line) + 0.2) : CINEMATIC_DURATION,
+      duration: returnAt + RETURN_DURATION,
+      returnAt,
+      transform,
     };
 
     this.bars.classList.add('active');
@@ -128,7 +145,11 @@ export class Cinematics {
     event.elapsed += dt;
     const t = event.elapsed;
     const progress = THREE.MathUtils.clamp(t / event.duration, 0, 1);
-    const { profile, target } = event;
+    if (event.transform && t >= event.transform.start) {
+      const { start, end, update } = event.transform;
+      update(Math.min(1, (t - start) / (end - start)));
+    }
+    const { profile, target } = event; // The transform may have swapped the target
 
     // Player drives toward -Z (front is -Z, rear is +Z).
     // Place cinematic camera slightly ahead & to the side for crisp 3/4 front hero shots of driver + action!
@@ -160,16 +181,25 @@ export class Cinematics {
     }
 
     // Smoothly swoop in, hold briefly, then sweep back toward the normal rear chase camera
-    const easeOut = THREE.MathUtils.smoothstep(progress, 0.72, 1.0);
+    const easeOut = THREE.MathUtils.smoothstep(t, event.returnAt, event.duration);
     this.tempCamPos.copy(target.position).add(offset);
     if (easeOut > 0) {
-      this.tempCamPos.lerp(new THREE.Vector3(target.position.x * 0.16, 4.9, 12.2), easeOut);
+      // Orbit around the vehicle instead of cutting past it, so it never leaves the frame
+      const from = event.returnFrom ??= this.world.camera.position.clone().sub(target.position);
+      const to = new THREE.Vector3(target.position.x * 0.16, 4.9, 12.2).sub(target.position);
+      const angle = THREE.MathUtils.lerp(Math.atan2(from.x, from.z), Math.atan2(to.x, to.z), easeOut);
+      const radius = THREE.MathUtils.lerp(Math.hypot(from.x, from.z), Math.hypot(to.x, to.z), easeOut);
+      this.world.camera.position.set(
+        target.position.x + Math.sin(angle) * radius,
+        target.position.y + THREE.MathUtils.lerp(from.y, to.y, easeOut),
+        target.position.z + Math.cos(angle) * radius,
+      );
+    } else {
+      this.world.camera.position.lerp(this.tempCamPos, Math.min(1, dt * 4.6));
     }
-
-    this.world.camera.position.lerp(this.tempCamPos, Math.min(1, dt * 4.6));
     this.lookTarget.copy(target.position).add(lookOffset);
     if (easeOut > 0) {
-      this.lookTarget.lerp(new THREE.Vector3(target.position.x * 0.08, 0.9, -9), easeOut);
+      this.lookTarget.lerp(new THREE.Vector3(target.position.x * 0.08, 0.9, -9), easeOut ** 3);
     }
     this.world.camera.lookAt(this.lookTarget);
     this.world.camera.fov += (targetFov + (57 - targetFov) * easeOut - this.world.camera.fov) * Math.min(1, dt * 5);

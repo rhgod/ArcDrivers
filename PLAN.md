@@ -28,7 +28,13 @@ Durum işaretleri: `[ ]` yapılacak, `[x]` bitti. Her faz ayrı commit; faz sonu
 
 ## Faz 2 — Yeni özellikler (yayından önce)
 
-Kapsamı kullanıcı belirleyecek.
+Kapsamı kullanıcı belirliyor.
+
+- [x] Sinematik: balon bantların içinde ve konuşanın hemen üstünde, HUD gizli, kamera dönüşü aracın çevresinden.
+- [x] Börta: trafiğin %40'ı kaçar (`PANIC_SHARE`), kalanına çarpmak can götürür. Engellerden hâlâ etkilenmez.
+- [x] Burak: driftte yandan çarpma bedava, önden çarpma ve engeller can götürür.
+- [x] Umut: tank dönüşümü sinematikte (replik bitince); askerler (`Obstacles.ts`) tankta kovalar, ezilmez, can götürür.
+- [ ] Karar bekliyor: engeller 3 dk'da ~5-8 kez çıkıyor; kodun hedefi 4-7 sn'de bir. Yoğun trafikte sıra boşa gidiyor.
 
 Küçük kusurlar giderildi: skor birimi hizası, çift font yüklemesi, depolama kapalıyken çökme.
 

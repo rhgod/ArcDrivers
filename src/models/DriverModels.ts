@@ -378,6 +378,65 @@ export function createPoliceOfficer() {
   return root;
 }
 
+const VEST_MAT = new THREE.MeshBasicMaterial({ color: 0xd8f24a });
+const PAPER_MAT = new THREE.MeshBasicMaterial({ color: 0xfff6dc });
+
+/** Recruiting soldier who waves Umut's draft papers in the middle of the road. */
+export function createSoldier(): THREE.Group {
+  const root = new THREE.Group();
+  const uniform = lambert(0x6f7d4c);
+  const uniformDark = lambert(0x4a5633);
+  const boot = lambert(0x1b1d18);
+  const skin = lambert(0xe2b997);
+
+  const legs = [-1, 1].map((side) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.11, 0.82, 0);
+    box(hip, 0.17, 0.66, 0.18, uniformDark, 0, -0.36, 0);
+    box(hip, 0.18, 0.18, 0.29, boot, 0, -0.73, 0.05);
+    root.add(hip);
+    return hip;
+  });
+  box(root, 0.47, 0.56, 0.27, uniform, 0, 1.09, 0);
+  box(root, 0.48, 0.08, 0.29, boot, 0, 0.83, 0);
+  // Reflective bands keep him readable from far away at night
+  box(root, 0.485, 0.06, 0.285, VEST_MAT, 0, 1.0, 0);
+  for (const side of [-1, 1]) box(root, 0.06, 0.4, 0.285, VEST_MAT, side * 0.13, 1.18, 0);
+
+  const { headPivot } = createHead({ skinColor: 0xe2b997, hairColor: 0x2a2620, style: 'short' });
+  headPivot.position.set(0, 1.38, 0.01);
+  root.add(headPivot);
+  // Helmet
+  box(headPivot, 0.31, 0.12, 0.32, uniformDark, 0, 0.32, 0);
+  box(headPivot, 0.24, 0.07, 0.25, uniformDark, 0, 0.41, 0);
+
+  const [leftArm, rightArm] = [-1, 1].map((side) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.3, 1.3, 0);
+    box(shoulder, 0.13, 0.5, 0.14, uniform, 0, -0.22, 0);
+    box(shoulder, 0.1, 0.1, 0.11, skin, 0, -0.5, 0);
+    root.add(shoulder);
+    return shoulder;
+  });
+  box(rightArm, 0.34, 0.44, 0.02, PAPER_MAT, 0, -0.7, 0);
+
+  root.scale.setScalar(1.3);
+  root.userData = { headPivot, legs, leftArm, rightArm, time: 0 };
+  return root;
+}
+
+/** `run` is the sideways effort from -1 to 1; at 0 he stands his ground and waves. */
+export function animateSoldier(soldier: THREE.Group, time: number, run: number): void {
+  const { legs, leftArm, rightArm } = soldier.userData;
+  const effort = Math.abs(run);
+  soldier.rotation.y = run * 0.9;
+  soldier.position.y = effort * Math.abs(Math.sin(time * 13)) * 0.09;
+  legs[0].rotation.x = Math.sin(time * 13) * 0.75 * effort;
+  legs[1].rotation.x = -legs[0].rotation.x;
+  leftArm.rotation.set(-1.45, 0, 0.12);
+  rightArm.rotation.set(0, 0, 2.75 + Math.sin(time * 9) * 0.3);
+}
+
 export function animatePoliceOfficer(officer: THREE.Group | null, time: number): void {
   if (!officer?.userData?.leftArm) return;
   const { headPivot, leftArm, rightArm } = officer.userData;
