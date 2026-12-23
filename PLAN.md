@@ -26,20 +26,19 @@ Durum işaretleri: `[ ]` yapılacak, `[x]` bitti. Her faz ayrı commit; faz sonu
 - [x] Bitiş sinematiği "GEÇ" düğmesi, `Enter` veya boşlukla atlanır.
 - [x] Gizli ekranlardaki düğmeler odak almaz; sürüşte `Enter` koşuyu baştan başlatmaz.
 
-## Faz 2 — Mobil
+## Faz 2 — Yeni özellikler (yayından önce)
 
-- [ ] Yön düğmeleri menülerde de görünüyor; yalnız sürüşte göster.
-- [ ] Yatay telefonda (812x375) düğmeler menü içeriğinin üstüne biniyor; mevcut `max-height` kuralı yalnız 821px üstünde çalışıyor.
-- [ ] Dikeyde takma ad kutusu çok ince, skor "M" birimi alt satıra düşüyor.
-- [ ] Şerit değişimi `click`/`touchend` yerine `pointerdown` ve eşik aşılınca `touchmove` ile tetiklensin (gecikme azalır). `touch-action: none`, `100dvh`, safe-area ekle.
-- [ ] Çizim çağrısı en çok 412/kare. Gerçek telefonda FPS düşükse: araç parçalarını malzemeye göre birleştir, düşük FPS'te piksel oranını düşür.
-- [ ] Fontlar hem `index.html` hem `style.css` içinden yükleniyor; `@import` satırını sil.
+Kapsamı kullanıcı belirleyecek.
+
+Küçük kusurlar giderildi: skor birimi hizası, çift font yüklemesi, depolama kapalıyken çökme.
+
+Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23). Mevcut dokunmatik kontroller duruyor.
 
 ## Faz 3 — Yayın
 
 - [ ] Statik barındırma. Öneri: Vercel veya Netlify, GitHub deposuna bağlı otomatik yayın. GitHub Pages seçilirse `vite.config.ts` içine `base: '/ArcDrivers/'` gerekir.
 - [ ] OG başlık/görsel (WhatsApp/Discord önizlemesi), favicon, "Linki paylaş" düğmesi.
-- [ ] Kabul: link bir bilgisayarda ve iki farklı telefonda açılıp koşu tamamlanır.
+- [ ] Kabul: link iki farklı bilgisayarda açılıp koşu tamamlanır.
 
 ## Faz 4 — Ortak skor tablosu
 
@@ -61,7 +60,7 @@ Skorlar şu an `localStorage`'da; herkes yalnız kendi skorunu görür.
 
 ## Sıra
 
-0 → 1 → 2 → 3 → 4 → 5. Faz 3, Faz 1'den hemen sonra öne alınabilir; arkadaşlardan erken geri bildirim gelir.
+2 (özellikler) → 3 (yayın) → 4 → 5. Yayın, özellikler bitmeden yapılmaz.
 
 ## Test notu
 

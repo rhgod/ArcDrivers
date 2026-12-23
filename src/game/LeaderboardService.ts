@@ -6,16 +6,22 @@ const STORAGE_KEY = 'arcdrivers.leaderboard.v1';
  *   1. Install `@supabase/supabase-js` and create a client with VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY.
  *   2. Replace `getScores()` and `submit()` below with queries to a `scores` table.
  */
+export type ScoreEntry = {
+  id: string;
+  player: string;
+  character: string;
+  score: number;
+  date: string;
+};
+
 export class LeaderboardService {
-  storage: Storage;
+  /** Used when the browser blocks storage or it is full, so scores still last for this visit. */
+  sessionScores: ScoreEntry[] | null = null;
 
-  constructor(storage: Storage = globalThis.localStorage) {
-    this.storage = storage;
-  }
-
-  getScores() {
+  getScores(): ScoreEntry[] {
+    if (this.sessionScores) return this.sessionScores;
     try {
-      const value = JSON.parse(this.storage.getItem(STORAGE_KEY) || '[]');
+      const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
       return Array.isArray(value) ? value : [];
     } catch {
       return [];
@@ -27,7 +33,7 @@ export class LeaderboardService {
   }
 
   async submit(score: number, player = 'Sürücü', character = 'ALPER') {
-    const entry = {
+    const entry: ScoreEntry = {
       id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
       player,
       character,
@@ -35,7 +41,11 @@ export class LeaderboardService {
       date: new Date().toISOString(),
     };
     const scores = [entry, ...this.getScores()].sort((a, b) => b.score - a.score).slice(0, 10);
-    this.storage.setItem(STORAGE_KEY, JSON.stringify(scores));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
+    } catch {
+      this.sessionScores = scores;
+    }
     return entry;
   }
 }

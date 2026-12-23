@@ -9,6 +9,7 @@ import { SpeechBubbles } from './SpeechBubbles.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
+import type { ScoreEntry } from './LeaderboardService.ts';
 import { createCharacterVehicle, createTank, createPoliceCar } from '../models/ProceduralVehicles.ts';
 import { createDriver, animateDriver, createPoliceOfficer } from '../models/DriverModels.ts';
 import { CHARACTERS, getCharacter } from './Characters.ts';
@@ -1039,7 +1040,7 @@ export class Game {
     this.renderLeaderboardList(document.querySelector('#welcome-leaderboard-list'), scores);
   }
 
-  renderLeaderboardList(list: HTMLElement | null, scores: Awaited<ReturnType<LeaderboardService['getScores']>>): void {
+  renderLeaderboardList(list: HTMLElement | null, scores: ScoreEntry[]): void {
     if (!list) return;
     list.replaceChildren();
     if (!scores.length) {
