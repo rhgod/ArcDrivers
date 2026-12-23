@@ -110,19 +110,20 @@ button { cursor: pointer; }
 .pause-screen .gameover-actions { margin-top: 18px; }
 
 /* Character selection: torn paper, hard slants and one loud colour per driver */
-#start-screen { inset: 0; width: auto; max-height: none; padding: 0; overflow: hidden; transform: none; pointer-events: none; transition: opacity .15s; }
-#start-screen.hidden { transition: opacity .15s, visibility 0s .15s; }
+.screen.start-screen { inset: 0; width: auto; max-height: none; padding: 0; overflow: hidden; transform: none; pointer-events: none; transition: opacity .15s; }
+.screen.start-screen.hidden { transition: opacity .15s, visibility 0s .15s; }
 .start-screen > * { position: absolute; }
+.start-screen button { pointer-events: auto; } /* The screen itself lets clicks through */
+.start-screen.hidden button { pointer-events: none; }
 .select-title { left: 4vw; top: 88px; margin: 0; }
 
 .roster { left: 0; top: 50%; width: min(41vw, 620px); display: grid; gap: clamp(6px, 1.1vh, 12px); transform: translateY(-36%) rotate(-3deg); }
 .char-card {
   --cut: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%);
   position: relative; height: clamp(62px, 11.5vh, 104px); padding: 0; border: 0;
-  color: var(--paper); background: none; text-align: left; cursor: pointer; pointer-events: auto;
+  color: var(--paper); background: none; text-align: left; cursor: pointer;
   width: 78%; transition: width .28s cubic-bezier(.2, 1.4, .4, 1);
 }
-.start-screen.hidden .char-card { pointer-events: none; }
 .char-card::before, .char-card::after { content: ''; position: absolute; inset: 0; clip-path: var(--cut); }
 .char-card::before { background: rgba(246, 244, 238, .3); }
 .char-card::after { inset: 2px 3px 2px 0; background: #1a1a1f; }
@@ -154,16 +155,22 @@ button { cursor: pointer; }
 .select-facts dt { width: 44px; flex-shrink: 0; padding: 1px 0; text-align: center; font: 900 12px/1.2 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: var(--ink); background: var(--paper); transform: skewX(-14deg); }
 .select-facts dd { margin: 0; font: 700 17px/1.25 'Barlow Condensed', sans-serif; letter-spacing: .02em; }
 .select-start {
-  margin: -4px 10px 0 0; padding: 12px 46px 14px 40px; border: 0; cursor: pointer; pointer-events: auto;
+  margin: -4px 10px 0 0; padding: 12px 46px 14px 40px; border: 0; cursor: pointer;
   font: 900 30px/1 'Barlow Condensed', sans-serif; letter-spacing: .01em; color: var(--ink); background: var(--paper);
   clip-path: polygon(3% 0, 100% 10%, 95% 100%, 0 88%); transition: transform .16s, background .16s, color .16s;
 }
-.start-screen.hidden .select-start { pointer-events: none; }
 .select-start:hover, .select-start:focus-visible { outline: none; color: var(--paper); background: var(--ink); transform: scale(1.07) rotate(-2deg); }
-#start-screen .map-picker { position: static; display: flex; gap: 4px; margin: 8px 6px 8px 0; transform: rotate(-1deg); }
-.map-picker button { border: 0; padding: 7px 20px 8px; color: var(--paper); background: var(--ink); font: 900 19px/1 var(--display); clip-path: polygon(5% 0, 100% 8%, 95% 100%, 0 92%); transition: transform .15s; }
-.map-picker button[aria-pressed='true'] { color: var(--ink); background: var(--paper); transform: scale(1.08); }
-.map-picker button:focus-visible { outline: none; text-decoration: underline; }
+.select-back { margin: 8px 24px 0 0; padding: 8px 26px 9px 22px; font-size: 19px; color: var(--paper); background: var(--ink); }
+.select-back:hover, .select-back:focus-visible { color: var(--ink); background: var(--paper); }
+
+.map-picker { left: 0; top: 54%; width: min(41vw, 620px); display: grid; gap: 16px; transform: translateY(-50%) rotate(-3deg); }
+.map-card { position: relative; width: 84%; height: 25vh; padding: 0; border: 0; color: var(--paper); background: var(--ink); text-align: left; clip-path: polygon(0 0, 100% 0, calc(100% - 60px) 100%, 0 100%); transition: width .28s cubic-bezier(.2, 1.4, .4, 1); }
+.map-card canvas { position: absolute; left: 0; top: 4px; width: calc(100% - 5px); height: calc(100% - 8px); object-fit: cover; clip-path: polygon(0 0, 100% 0, calc(100% - 58px) 100%, 0 100%); filter: grayscale(1) brightness(.6); transition: filter .2s; }
+.map-card strong { position: absolute; left: 4vw; bottom: 14px; padding: 5px 20px 3px 16px; background: var(--ink); font: 900 clamp(32px, 5.6vh, 54px)/1 var(--display); clip-path: polygon(0 6%, 100% 0, 95% 100%, 2% 94%); }
+.map-card:hover, .map-card:focus-visible { width: 90%; outline: none; }
+.map-card[aria-pressed='true'] { width: 100%; background: var(--stage); }
+.map-card[aria-pressed='true'] canvas { filter: none; top: 8px; width: calc(100% - 12px); height: calc(100% - 16px); }
+.map-card[aria-pressed='true'] strong { color: var(--ink); background: var(--paper); font-size: clamp(38px, 7vh, 66px); }
 .select-hint { left: 3vw; bottom: 2vh; margin: 0; padding: 6px 18px 6px 12px; background: var(--ink); clip-path: polygon(0 0, 100% 6%, 97% 100%, 0 96%); display: flex; align-items: center; gap: 6px; font: 800 13px 'Barlow Condensed', sans-serif; letter-spacing: .1em; color: var(--paper); }
 
 
@@ -279,6 +286,7 @@ button { cursor: pointer; }
   .select-title { top: 62px; }
   .roster { width: 92vw; top: 118px; transform: rotate(-2deg); }
   .char-card { height: 50px; width: 70%; }
+  .map-picker { width: 80vw; }
   .char-card strong, .char-card.selected strong { font-size: 32px; }
   .select-hint { display: none; }
   .nickname-row { flex-wrap: wrap; }

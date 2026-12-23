@@ -16,6 +16,7 @@ export type Character = {
   stageColor: string; // Backdrop of the selection screen
   power: string;
   selectLines: string[];
+  mapLines: Record<'night' | 'day', string>;
   startLines: string[];
   loseLines: string[];
   shotTitle: string; // Shouted across the power-up cut-in
@@ -48,6 +49,7 @@ export const CHARACTERS: Character[] = [
       'Ön teker süs, bana arka yeter.',
       'Bugün trend oluyoruz!',
     ],
+    mapLines: { night: 'Gece çekimi, efsane olur!', day: 'Işık tam, tek teker çekelim!' },
     startLines: [
       'Kayıt başladı, gidiyoruz!',
       'Üç, iki, bir... Aksiyon!',
@@ -104,6 +106,7 @@ export const CHARACTERS: Character[] = [
       'Beni bekletme, yol bekler.',
       'Kornaya basmam, bakışım yeter.',
     ],
+    mapLines: { night: 'Gece benim saatim.', day: 'Güneş gözlüğüm hazır.' },
     startLines: [
       'Hadi, şehir bizi bekliyor.',
       'Emniyet kemeri, müzik, gaz!',
@@ -160,6 +163,7 @@ export const CHARACTERS: Character[] = [
       'Bacak günü mü? Gaz günü!',
       'Formun bozuk, direksiyonu ver.',
     ],
+    mapLines: { night: 'Gece antrenmanı en iyisi.', day: 'Sabah koşusu, ama arabayla!' },
     startLines: [
       'Kemerini bağla kardeşim!',
       'Isınma bitti, sete giriyoruz!',
@@ -216,6 +220,7 @@ export const CHARACTERS: Character[] = [
       'Hesabı böleriz, tankı bölmem.',
       'Celp geldi, ben çoktan gittim.',
     ],
+    mapLines: { night: 'Karanlıkta beni bulamazlar.', day: 'Gündüz gözüyle mi? Riskli!' },
     startLines: [
       'Bas gaza, askerler geliyor!',
       'Beni görmediniz, tamam mı?',

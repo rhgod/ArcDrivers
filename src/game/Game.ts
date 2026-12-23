@@ -24,7 +24,7 @@ const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in 
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
 type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
-type MenuScreen = 'welcome' | 'select' | 'over';
+type MenuScreen = 'welcome' | 'select' | 'map' | 'over';
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
@@ -350,6 +350,7 @@ export class Game {
     this.menuScreens = {
       welcome: getElement('#welcome-screen'),
       select: getElement('#start-screen'),
+      map: getElement('#map-screen'),
       over: getElement('#game-over-screen'),
     };
     this.cutInEl = getElement('#cut-in');
@@ -543,7 +544,7 @@ export class Game {
     this.previews.setActive(menu === 'select');
     this.crew.visible = menu === 'welcome';
     this.showroomPad.visible = menu !== null;
-    this.showroomGroup.visible = menu === 'select' || menu === 'over';
+    this.showroomGroup.visible = menu !== null && menu !== 'welcome';
     this.world.camera.fov = menu ? 40 : 57;
     this.world.camera.updateProjectionMatrix();
     this.bubbles.clear();
@@ -650,6 +651,8 @@ export class Game {
       char = CHARACTERS[index];
       speaker = this.crew.children[index];
       line = char.selectLines[Math.floor(turn / CHARACTERS.length) % char.selectLines.length];
+    } else if (this.menu === 'map') {
+      line = turn % 2 ? line : char.mapLines[this.world.map];
     } else if (this.menu === 'over') {
       line = this.pickLine(char.loseLines);
     }
@@ -676,6 +679,22 @@ export class Game {
     try { localStorage.setItem(MAP_STORAGE_KEY, map); } catch { /* ignore */ }
   }
 
+  showMapSelection(): void {
+    document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
+      this.world.drawPreview(button.dataset.map as MapId, button.querySelector('canvas')!);
+    });
+    this.setMenu('map');
+    this.menuLineIndex = 0; // Opens with the line about the map
+  }
+
+  /** Picks a map on the map screen and lets the driver comment on it. */
+  chooseMap(map: MapId): void {
+    if (map === this.world.map) return;
+    this.selectMap(map);
+    this.menuLineIndex = 0;
+    this.talkInMenu();
+  }
+
   loadMap(): MapId {
     try { return localStorage.getItem(MAP_STORAGE_KEY) === 'day' ? 'day' : 'night'; } catch { return 'night'; }
   }
@@ -692,8 +711,10 @@ export class Game {
       this.showCharacterSelection();
     });
     document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
-      button.addEventListener('click', () => this.selectMap(button.dataset.map as MapId));
+      button.addEventListener('click', () => this.chooseMap(button.dataset.map as MapId));
     });
+    getElement('#map-button').addEventListener('click', () => this.showMapSelection());
+    getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
     getElement('#start-button').addEventListener('click', () => this.start());
     getElement('#restart-button').addEventListener('click', () => this.start());
     document.querySelector('#change-char-button')?.addEventListener('click', () => this.returnToMenu());
@@ -726,11 +747,19 @@ export class Game {
         const key = event.key.toLowerCase();
         if (key === 'arrowup' || key === 'w') this.stepSelection(-1);
         else if (key === 'arrowdown' || key === 's') this.stepSelection(1);
-        else if (key === 'arrowleft' || key === 'a') this.selectMap('night');
-        else if (key === 'arrowright' || key === 'd') this.selectMap('day');
         // Enter confirms the highlighted driver even while a roster strip has focus
         const focused = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.char-card') : null;
         if (event.key === 'Enter' && focused?.dataset.char === this.selectedCharacterId) {
+          event.preventDefault();
+          this.showMapSelection();
+          return;
+        }
+      } else if (this.menu === 'map') {
+        const key = event.key.toLowerCase();
+        if (['arrowup', 'w', 'arrowleft', 'a'].includes(key)) this.chooseMap('night');
+        else if (['arrowdown', 's', 'arrowright', 'd'].includes(key)) this.chooseMap('day');
+        else if (key === 'escape') this.setMenu('select');
+        else if (key === 'enter' && event.target instanceof HTMLElement && event.target.closest('.map-card')) {
           event.preventDefault();
           void this.start();
           return;
@@ -743,7 +772,9 @@ export class Game {
         this.skipEnding();
         return;
       }
-      if (event.key === 'Enter' && (this.menu === 'select' || this.menu === 'over')) void this.start();
+      if (event.key !== 'Enter') return;
+      if (this.menu === 'select') this.showMapSelection();
+      else if (this.menu === 'map' || this.menu === 'over') void this.start();
     });
     let touchStart: number | null = null;
     this.canvas.addEventListener('touchstart', (event) => { touchStart = event.changedTouches[0].clientX; }, { passive: true });

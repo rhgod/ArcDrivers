@@ -491,6 +491,29 @@ export class World {
     this.setStage();
   }
 
+  /** Paints the empty road of a map onto a card; the next frame redraws the main view. */
+  drawPreview(map: MapId, target: HTMLCanvasElement): void {
+    const { camera, scene } = this;
+    const { aspect, fov } = camera;
+    const current = this.map;
+    const hidden = scene.children.filter((child) => child !== this.environment && !(child instanceof THREE.Light) && child.visible);
+    hidden.forEach((child) => { child.visible = false; });
+    this.setMap(map);
+    camera.aspect = target.width / target.height;
+    camera.fov = 50;
+    camera.position.set(0, 4.9, 12.2);
+    camera.lookAt(0, 3, -9);
+    camera.updateProjectionMatrix();
+    this.render();
+    target.getContext('2d')?.drawImage(this.renderer.domElement, 0, 0, target.width, target.height);
+
+    camera.aspect = aspect;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    hidden.forEach((child) => { child.visible = true; });
+    this.setMap(current);
+  }
+
   setLights(map: MapId): void {
     const { hemi, sun } = this.looks[map];
     this.hemi.color.set(hemi[0]);

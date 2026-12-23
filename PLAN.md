@@ -38,7 +38,7 @@ Kapsamı kullanıcı belirliyor.
 - [x] Güç açıkken ekran kenarı karakter rengiyle parlar (`.power-frame`), son 1,5 sn yanıp söner.
 - [x] Seçim ekranı: karakter renginde poster fonu (`makeStageTexture`), yüz şeritleri, kesik harfler, konuşan karakterler. Replikler `Characters.ts` içinde (`selectLines`, `startLines`, `ambientLines`, `hitLines`, `nearMissLines`).
 - [x] Tüm arayüz ve sinematikler poster dilinde. Oyunun kendisi siyah-beyaz (`--brand` / `BRAND_COLOR`), ana ekran dört sürücünün rengini taşır (`--crew` / `CREW_COLORS`); `--stage` seçili karakterin rengini taşır. Sinematik başlıkları `shotTitle`, bitiş replikleri `loseLines`.
-- [x] Gündüz haritası: `World.setMap('day' | 'night')`, görünüm değerleri `looks` içinde. Seçim ekranında ←/→ ile seçilir.
+- [x] Gündüz haritası: `World.setMap('day' | 'night')`, görünüm değerleri `looks` içinde. Karakterden sonraki `#map-screen` ekranında seçilir, kart görselleri `drawPreview` ile çizilir.
 
 Küçük kusurlar giderildi: skor birimi hizası, çift font yüklemesi, depolama kapalıyken çökme.
 

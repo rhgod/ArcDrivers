@@ -104,13 +104,22 @@
             <div><dt>EŞYA</dt><dd id="select-item"></dd></div>
             <div><dt>GÜÇ</dt><dd id="select-power"></dd></div>
           </dl>
-          <div id="map-picker" class="map-picker" role="group" aria-label="Harita">
-            <button type="button" data-map="night" aria-pressed="true">☾ GECE</button>
-            <button type="button" data-map="day" aria-pressed="false">☀ GÜNDÜZ</button>
-          </div>
-          <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
+          <button id="map-button" class="select-start" type="button"><span>HARİTAYA GEÇ</span></button>
         </div>
-        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SÜRÜCÜ <span class="keycap">←</span><span class="keycap">→</span> HARİTA <span class="keycap">↵</span> BAŞLA</p>
+        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> DEVAM</p>
+      </section>
+
+      <section id="map-screen" class="screen start-screen hidden" aria-label="Harita seçimi">
+        <h2 class="headline select-title"><span>HARİTANI</span> <span>SEÇ!</span></h2>
+        <div id="map-picker" class="map-picker" role="group" aria-label="Harita">
+          <button type="button" class="map-card" data-map="night" aria-pressed="true"><canvas width="720" height="300"></canvas><strong>GECE</strong></button>
+          <button type="button" class="map-card" data-map="day" aria-pressed="false"><canvas width="720" height="300"></canvas><strong>GÜNDÜZ</strong></button>
+        </div>
+        <div class="select-profile">
+          <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
+          <button id="map-back-button" class="select-start select-back" type="button"><span>← SÜRÜCÜYE DÖN</span></button>
+        </div>
+        <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> BAŞLA <span class="keycap">ESC</span> GERİ</p>
       </section>
 
       <section id="game-over-screen" class="screen game-over-screen hidden">
