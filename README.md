@@ -1,6 +1,6 @@
 # ArcDrivers
 
-**İstanbul gecelerinde trafiğe meydan oku.** ArcDrivers, Three.js ile geliştirilen üç şeritli bir arcade sürüş oyunudur. Dört karakterden birini seç, trafiğe karşı sür ve özel güçlerini kullanarak kombo yaparak en yüksek skora ulaş.
+**İstanbul gecelerinde trafiğe meydan oku.** ArcDrivers, Three.js ile geliştirilen üç şeritli bir arcade sürüş oyunudur. Dört karakterden birini seç, trafiğe karşı sür ve özel güçlerini ve kombolarını kullanarak en yüksek skora ulaş.
 
 ## Öne çıkanlar
 
