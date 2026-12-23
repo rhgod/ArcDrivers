@@ -8,25 +8,23 @@ Durum işaretleri: `[ ]` yapılacak, `[x]` bitti. Her faz ayrı commit; faz sonu
 - `bun run build` geçiyor; JS 590 kB (gzip 155 kB). Konsol hatası görülmedi.
 - 3 dk'lık simülasyon (60 FPS adım, çarpışma kapalı, Alper): aşılamaz 3 şerit duvarı 0, iç içe geçen trafik 0. Trafik üretimine dokunma.
 - JS + çizim komutu maliyeti masaüstünde ~1,2 ms/kare. GPU ve gerçek telefon ölçülmedi.
-- TS geçişi henüz commit edilmemiş (`.js` silinmiş, `.ts` takip dışı).
+- Çalışma dalı: `pruzsuz-oynanis`.
 
-## Faz 0 — Güvenli zemin
+## Faz 0 — Güvenli zemin (bitti)
 
-- [ ] TS geçişini tek commit olarak kaydet.
-- [ ] `package-lock.json` sil, yalnız `bun.lock` kalsın.
-- [ ] `three` (0.180) ile `@types/three` (0.188) sürümlerini eşitle.
-- [ ] Kullanılmayan `src/models/ModelLoader.ts`: GLB model gelmeyecekse sil.
+- [x] TS geçişi commit edildi, `package-lock.json` silindi, three tip sürümü 0.180'e eşitlendi.
+- [ ] `src/models/ModelLoader.ts` kullanılmıyor ama AGENTS.md isteğe bağlı GLB desteğinden söz ettiği için duruyor. GLB gelmeyecekse sil.
 
-## Faz 1 — Hatalar ve pürüzler
+## Faz 1 — Hatalar ve pürüzler (bitti)
 
-- [ ] **GPU bellek sızıntısı (ölçüldü):** geometri sayısı 30. sn'de 92, 180. sn'de 681. Araç, engel, pickup ve sürücü her üretimde yeni geometri açıyor, `scene.remove` bunları bırakmıyor. Çözüm: `ProceduralVehicles`, `DriverModels`, `Obstacles`, `createPickupMesh` içindeki geometrileri modül düzeyinde paylaş. Kabul: aynı testte sayı sabitlenir.
-- [ ] **Hız sınırsız:** `Game.ts` `20 + elapsed * 0.55`; 3. dk'da 635 km/h. Yumuşak tavan koy (öneri: ~330 km/h'e yaklaşan eğri), zorluk trafik sıklığından gelsin.
-- [ ] **3. canda engel çarpması:** `Obstacles.update` döngüsü içinde `onHit → end() → clear()` listeyi boşaltıyor; döngü sürerse `item` undefined olup hata verir. `onHit` sonrası `return`.
-- [ ] **FPS'e bağlı hareket:** `rotation.z = lateralVelocity * 3.5` kare başı yer değiştirme kullanıyor, `*= 0.86` gibi sönümler de dt'siz. dt'ye bölünmüş hız + `exp(-k*dt)` kullan; yatmayı yumuşat (şu an 0,28 sınırına anında vuruyor).
-- [ ] **Duraklatma yok:** `P`/`Esc` ve ekran düğmesi ekle. Sekme gizlenince otomatik duraklat ve `AudioContext.suspend()`; şu an sekme gizliyken oyun durur ama ses için bir durdurma yok.
-- [ ] **Güç sinematiği akışı kesiyor:** her pickup'ta 2,1 sn ağır çekim. Koşudaki ilk seferde tam, sonrakilerde kısa olsun. AGENTS.md kuralı: replik bitmeden güç başlamaz, balon kadrajda kalır.
-- [ ] Bitiş sinematiği (5 sn) atlanabilsin; hızlı "tekrar dene" için önemli.
-- [ ] `Enter` düğme odaktayken hem `click` hem `keydown` ile `start()` çağırabiliyor; tek girişe indir.
+- [x] Bellek sızıntısı: geometriler `src/models/SharedGeometry.ts` önbelleğinden. Yeni model eklerken `shared*` yardımcılarını kullan.
+- [x] Hız ~330 km/h'e yumuşakça yaklaşır (`TOP_SPEED`, `SPEED_RAMP_SECONDS`); 3. dk ~311 km/h.
+- [x] 3. canda engel çarpması hatası giderildi.
+- [x] Yatma ve sönüm FPS'ten bağımsız (30/60/144'te aynı eğri).
+- [x] Duraklatma: `P`/`Esc`, düğme, sekme gizlenince otomatik; ses de askıya alınır.
+- [x] Güç sinematiği koşuda ilk kez 2,1 sn, sonra replik bitene kadar (~1,2–1,4 sn).
+- [x] Bitiş sinematiği "GEÇ" düğmesi, `Enter` veya boşlukla atlanır.
+- [x] Gizli ekranlardaki düğmeler odak almaz; sürüşte `Enter` koşuyu baştan başlatmaz.
 
 ## Faz 2 — Mobil
 

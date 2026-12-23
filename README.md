@@ -27,4 +27,5 @@ bun run build
 ## Kontroller
 
 - `A` / `D` veya `←` / `→`: şerit değiştir
+- `P` veya `Esc`: duraklat
 - Mobilde kaydırma veya ekrandaki yön düğmeleri: şerit değiştir

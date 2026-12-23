@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { animateDriver, animatePoliceOfficer } from '../models/DriverModels.ts';
+import { getLineDuration } from './SpeechBubbles.ts';
 import type { Character } from './Characters.ts';
 import type { World } from './World.ts';
 import type { AudioManager } from '../audio/AudioManager.ts';
@@ -12,6 +13,7 @@ type PowerUpEvent = {
   profile: Character;
   target: THREE.Group;
   elapsed: number;
+  duration: number;
   resolve?: () => void;
 };
 type PoliceFineEvent = {
@@ -62,12 +64,14 @@ export class Cinematics {
     this.tempCamPos = new THREE.Vector3();
   }
 
-  start(profile: Character, targetObject: THREE.Group): boolean {
+  start(profile: Character, targetObject: THREE.Group, brief = false): boolean {
     if (!targetObject || !profile) return false;
     this.active = {
       profile,
       target: targetObject,
       elapsed: 0,
+      // Even a brief shot lets the character finish the line before the power-up starts
+      duration: brief ? Math.min(CINEMATIC_DURATION, getLineDuration(profile.line) + 0.2) : CINEMATIC_DURATION,
     };
 
     this.bars.classList.add('active');
@@ -123,7 +127,7 @@ export class Cinematics {
 
     event.elapsed += dt;
     const t = event.elapsed;
-    const progress = THREE.MathUtils.clamp(t / CINEMATIC_DURATION, 0, 1);
+    const progress = THREE.MathUtils.clamp(t / event.duration, 0, 1);
     const { profile, target } = event;
 
     // Player drives toward -Z (front is -Z, rear is +Z).
@@ -171,7 +175,7 @@ export class Cinematics {
     this.world.camera.fov += (targetFov + (57 - targetFov) * easeOut - this.world.camera.fov) * Math.min(1, dt * 5);
     this.world.camera.updateProjectionMatrix();
 
-    if (t >= CINEMATIC_DURATION) this.finish();
+    if (t >= event.duration) this.finish();
   }
 
   updatePoliceFine(event: PoliceFineEvent, dt: number): void {

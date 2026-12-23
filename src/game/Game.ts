@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sharedBox, sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from '../models/SharedGeometry.ts';
 import { World } from './World.ts';
 import { Traffic } from './Traffic.ts';
 import { Obstacles } from './Obstacles.ts';
@@ -23,6 +24,9 @@ type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
+const START_SPEED = 20;
+const TOP_SPEED = 59; // ~330 km/h on the HUD
+const SPEED_RAMP_SECONDS = 71;
 const POLICE_CHASE_DURATION = 10;
 const MAX_HITS = 3; // 2 survivable crashes (1: angry shout, 2: police chase), 3: game over
 const ANGRY_LINES = [
@@ -56,7 +60,7 @@ function createPickupMesh(char: Character): THREE.Group {
   const g = new THREE.Group();
   const glowColor = new THREE.Color(char.accent);
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.72, 0.065, 8, 20),
+    sharedTorus(0.72, 0.065, 8, 20),
     new THREE.MeshBasicMaterial({ color: glowColor }),
   );
   ring.rotation.x = Math.PI / 2;
@@ -65,11 +69,11 @@ function createPickupMesh(char: Character): THREE.Group {
   let core;
   if (char.itemKey === 'GoPro') {
     core = new THREE.Mesh(
-      new THREE.BoxGeometry(0.5, 0.36, 0.3),
-      new THREE.MeshLambertMaterial({ color: 0x1a2028 }),
+      sharedBox(0.5, 0.36, 0.3),
+      sharedLambert(0x1a2028),
     );
     const lens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 0.12, 10),
+      sharedCylinder(0.12, 0.12, 0.12, 10),
       new THREE.MeshBasicMaterial({ color: 0x62dcff }),
     );
     lens.rotation.x = Math.PI / 2;
@@ -77,17 +81,17 @@ function createPickupMesh(char: Character): THREE.Group {
     core.add(lens);
   } else if (char.itemKey === 'IQOS') {
     core = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.085, 0.72, 10),
-      new THREE.MeshLambertMaterial({ color: 0xf2eee6 }),
+      sharedCylinder(0.085, 0.085, 0.72, 10),
+      sharedLambert(0xf2eee6),
     );
     core.rotation.z = 0.42;
   } else if (char.itemKey === 'Dumbell') {
     core = new THREE.Group();
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.82, 8), new THREE.MeshLambertMaterial({ color: 0xc8d2da }));
+    const bar = new THREE.Mesh(sharedCylinder(0.055, 0.055, 0.82, 8), sharedLambert(0xc8d2da));
     bar.rotation.z = Math.PI / 2;
     core.add(bar);
     for (const s of [-1, 1]) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.15, 8), new THREE.MeshLambertMaterial({ color: 0x242b34 }));
+      const w = new THREE.Mesh(sharedCylinder(0.22, 0.22, 0.15, 8), sharedLambert(0x242b34));
       w.rotation.z = Math.PI / 2;
       w.position.x = s * 0.34;
       core.add(w);
@@ -96,7 +100,7 @@ function createPickupMesh(char: Character): THREE.Group {
     core = new THREE.Group();
     const billMat = new THREE.MeshBasicMaterial({ color: 0x7be895, side: THREE.DoubleSide });
     for (let i = 0; i < 3; i++) {
-      const b = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.3), billMat);
+      const b = new THREE.Mesh(sharedPlane(0.58, 0.3), billMat);
       b.position.set((i - 1) * 0.12, (i - 1) * 0.1, 0);
       b.rotation.set(0.2 * i, 0.35 * i, 0.15);
       core.add(b);
@@ -132,6 +136,10 @@ export class Game {
   speed: number;
   state: GameState;
   lastFrame: number;
+  paused: boolean;
+  starting: boolean;
+  lateralSpeed: number;
+  powerUpsThisRun: number;
   lastNearMissAt: number;
   speechTimer: number;
   playerSpeakingUntil: number;
@@ -163,6 +171,9 @@ export class Game {
   powerNameEl: HTMLElement;
   powerFillEl: HTMLElement;
   livesHudEl: HTMLElement;
+  pauseButtonEl: HTMLElement;
+  pauseScreenEl: HTMLElement;
+  skipButtonEl: HTMLElement;
   welcomeScreenEl: HTMLElement;
   characterScreenEl: HTMLElement;
   nicknameInputEl: HTMLInputElement;
@@ -206,9 +217,13 @@ export class Game {
     this.score = 0;
     this.elapsed = 0;
     this.totalTime = 0;
-    this.speed = 19;
+    this.speed = START_SPEED;
     this.state = 'ready';
     this.lastFrame = 0;
+    this.paused = false;
+    this.starting = false;
+    this.lateralSpeed = 0;
+    this.powerUpsThisRun = 0;
     this.lastNearMissAt = -5;
     this.speechTimer = 0;
     this.playerSpeakingUntil = 0;
@@ -288,6 +303,9 @@ export class Game {
     this.powerNameEl = getElement('#powerup-name');
     this.powerFillEl = getElement('#powerup-fill');
     this.livesHudEl = getElement('#lives-hud');
+    this.pauseButtonEl = getElement('#pause-button');
+    this.pauseScreenEl = getElement('#pause-screen');
+    this.skipButtonEl = getElement('#skip-button');
     this.welcomeScreenEl = getElement('#welcome-screen');
     this.characterScreenEl = getElement('#start-screen');
     this.nicknameInputEl = getElement<HTMLInputElement>('#nickname-input');
@@ -367,6 +385,7 @@ export class Game {
     });
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !panel.hidden) {
+        event.preventDefault(); // Do not also toggle pause
         setOpen(false);
         toggle.focus();
       }
@@ -489,12 +508,32 @@ export class Game {
       getElement('#sound-toggle').setAttribute('aria-pressed', String(this.audio.enabled));
     });
     this.bindAudioSettings();
+    this.pauseButtonEl.addEventListener('click', () => this.setPaused(true));
+    getElement('#resume-button').addEventListener('click', () => this.setPaused(false));
+    getElement('#pause-menu-button').addEventListener('click', () => this.returnToMenu());
+    this.skipButtonEl.addEventListener('click', () => this.skipEnding());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.setPaused(true);
+        this.audio.suspend();
+      } else if (!this.paused) {
+        this.audio.resume();
+      }
+    });
     getElement('#left-control').addEventListener('click', () => this.changeLane(-1));
     getElement('#right-control').addEventListener('click', () => this.changeLane(1));
     window.addEventListener('keydown', (event) => {
       if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
       if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.changeLane(-1);
       if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.changeLane(1);
+      if (event.repeat) return;
+      if ((event.key === 'Escape' || event.key.toLowerCase() === 'p') && !event.defaultPrevented) this.setPaused(!this.paused);
+      // A focused button already turns Enter into its own click
+      if (event.target instanceof HTMLButtonElement) return;
+      if (this.state === 'ending' && (event.key === 'Enter' || event.key === ' ')) {
+        this.skipEnding();
+        return;
+      }
       if (event.key === 'Enter' && this.state !== 'playing'
         && this.welcomeScreenEl.classList.contains('hidden')
         && (this.state === 'over' || !this.characterScreenEl.classList.contains('hidden'))) {
@@ -530,12 +569,32 @@ export class Game {
     this.previews?.setActive(true);
   }
 
+  setPaused(paused: boolean): void {
+    if (this.paused === paused || (paused && this.state !== 'playing')) return;
+    this.paused = paused;
+    this.pauseScreenEl.classList.toggle('hidden', !paused);
+    this.pauseButtonEl.hidden = paused || this.state !== 'playing';
+    if (paused) {
+      this.audio.suspend();
+      getElement('#resume-button').focus();
+    } else {
+      this.audio.resume();
+    }
+  }
+
+  skipEnding(): void {
+    if (this.state === 'ending') this.cinematics.finish();
+  }
+
   returnToMenu(): void {
+    this.audio.stopGameplayAudio();
     this.endPowerUp();
     this.clearPolice();
     this.clearPoliceOfficer();
     this.clearCinematicDriver();
     this.state = 'ready';
+    this.setPaused(false);
+    this.pauseButtonEl.hidden = true;
     this.traffic.clear();
     this.obstacles.clear();
     this.clearPickups();
@@ -553,9 +612,13 @@ export class Game {
   }
 
   async start(): Promise<void> {
-    const player = this.player;
-    if (!player) return;
-    await this.audio.start();
+    if (!this.player || this.starting || this.state === 'playing' || this.state === 'ending') return;
+    this.starting = true;
+    try {
+      await this.audio.start();
+    } finally {
+      this.starting = false;
+    }
     this.audio.startGameplayAudio();
     const char = getCharacter(this.selectedCharacterId);
     this.endPowerUp();
@@ -569,7 +632,9 @@ export class Game {
     this.state = 'playing';
     this.score = 0;
     this.elapsed = 0;
-    this.speed = 19;
+    this.speed = START_SPEED;
+    this.lateralSpeed = 0;
+    this.powerUpsThisRun = 0;
     this.lane = 1;
     this.targetLane = 1;
     this.lastNearMissAt = -5;
@@ -588,6 +653,7 @@ export class Game {
     // Ensure clean hero vehicle (not leftover tank) & matching engine voice
     if (this.isTankForm) this.swapPlayerVehicle(createCharacterVehicle(char.id), false);
     this.audio.setVehicleType(char.id === 'alper' ? 'bike' : 'car');
+    const player = this.player;
     player.visible = true;
     player.position.set(0, 0, PLAYER_Z);
     player.rotation.set(0, Math.PI, 0);
@@ -603,6 +669,8 @@ export class Game {
     this.updateBest();
     this.showToast(`${char.item.toLocaleUpperCase('tr-TR')} TOPLA!`);
     this.showControlsHint();
+    this.pauseButtonEl.hidden = false;
+    if (document.hidden) this.setPaused(true);
   }
 
   swapPlayerVehicle(newVehicle: THREE.Group, isTank: boolean): void {
@@ -626,7 +694,9 @@ export class Game {
     this.pendingPowerUp = char;
     this.playerSpeakingUntil = this.totalTime + 2.2;
 
-    if (!this.cinematics.start(char, player)) {
+    // The full hero shot plays once per run; later pickups only wait for the line to finish
+    const brief = this.powerUpsThisRun++ > 0;
+    if (!this.cinematics.start(char, player, brief)) {
       this.pendingPowerUp = null;
       this.beginPowerUp(char);
     }
@@ -697,7 +767,7 @@ export class Game {
   }
 
   changeLane(direction: number): void {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.paused) return;
     const next = THREE.MathUtils.clamp(this.targetLane + direction, 0, 2);
     if (next === this.targetLane) return;
     this.targetLane = next;
@@ -936,7 +1006,10 @@ export class Game {
     this.policeTimer = 0;
     this.audio.setPoliceSiren(false);
     getElement('#hud').classList.add('hidden');
+    this.pauseButtonEl.hidden = true;
+    this.skipButtonEl.hidden = false;
     await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!);
+    this.skipButtonEl.hidden = true;
     this.clearPolice();
     this.clearPoliceOfficer();
     this.clearCinematicDriver();
@@ -993,7 +1066,14 @@ export class Game {
 
   animate(timestamp: number): void {
     requestAnimationFrame(this.animate);
-    const rawDt = this.lastFrame ? Math.min((timestamp - this.lastFrame) / 1000, 0.05) : 0;
+    if (this.paused) {
+      this.world.render();
+      return;
+    }
+    const gap = this.lastFrame ? timestamp - this.lastFrame : 0;
+    const rawDt = Math.min(gap / 1000, 0.05);
+    // Speech runs on wall-clock time, so carry it across pauses and hidden tabs
+    if (gap > 250) this.bubbles.delay(gap);
     this.lastFrame = timestamp;
     this.totalTime += rawDt;
     this.effects.update(rawDt);
@@ -1023,8 +1103,8 @@ export class Game {
         this.powerFillEl.style.transform = 'scaleX(1)';
       }
 
-      // Unlimited continuous acceleration (no speed cap!)
-      const baseSpeed = 20 + this.elapsed * 0.55;
+      // Accelerate quickly at first, then ease toward the top speed; denser traffic carries late difficulty
+      const baseSpeed = TOP_SPEED - (TOP_SPEED - START_SPEED) * Math.exp(-this.elapsed / SPEED_RAMP_SECONDS);
       // ALPER POWER-UP: significantly faster speed!
       const effectiveSpeed = this.powerUp === 'alper' ? baseSpeed * 1.5 : baseSpeed;
       this.speed = effectiveSpeed;
@@ -1034,8 +1114,13 @@ export class Game {
       const targetX = LANE_X[this.targetLane];
       const previousX = this.player.position.x;
       this.player.position.x += (targetX - this.player.position.x) * (1 - Math.exp(-simDt * 10.8));
-      const lateralVelocity = this.player.position.x - previousX;
-      const steer = THREE.MathUtils.clamp(lateralVelocity * 3.8, -1, 1);
+      // Smoothed units per second, so the lean looks the same at any frame rate
+      if (simDt > 0) {
+        const lateral = (this.player.position.x - previousX) / simDt;
+        this.lateralSpeed += (lateral - this.lateralSpeed) * (1 - Math.exp(-simDt * 14));
+      }
+      const steer = THREE.MathUtils.clamp(this.lateralSpeed * 0.06, -1, 1);
+      const settle = Math.exp(-rawDt * 6.3);
 
       let driverMode = 'drive';
       let yawExtra = 0;
@@ -1057,7 +1142,7 @@ export class Game {
         }
       } else if (this.powerUp === 'borta') {
         driverMode = 'smoke';
-        this.player.rotation.x *= 0.9;
+        this.player.rotation.x *= settle;
         this.player.position.y = 0;
         // Roll down front side windows smoothly
         const baseY = this.player.userData.sideWinBaseY;
@@ -1079,7 +1164,7 @@ export class Game {
         }
       } else if (this.powerUp === 'burak') {
         driverMode = 'drift';
-        this.player.rotation.x *= 0.9;
+        this.player.rotation.x *= settle;
         this.player.position.y = 0;
         const driftWave = Math.sin(this.totalTime * 5.2);
         yawExtra = driftWave * 0.34;
@@ -1106,18 +1191,18 @@ export class Game {
         }
       } else if (this.powerUp === 'umut') {
         driverMode = 'tank';
-        this.player.rotation.x *= 0.9;
+        this.player.rotation.x *= settle;
         this.player.position.y = 0;
         if (this.player.userData.turret) {
           this.player.userData.turret.rotation.y = Math.sin(this.totalTime * 3.0) * 0.18;
         }
       } else {
-        this.player.rotation.x *= 0.86;
-        this.player.position.y *= 0.86;
+        this.player.rotation.x *= settle;
+        this.player.position.y *= settle;
       }
 
-      this.player.rotation.z = THREE.MathUtils.clamp(-lateralVelocity * 3.5, -0.28, 0.28) + rollExtra;
-      this.player.rotation.y = Math.PI - THREE.MathUtils.clamp(lateralVelocity * 0.22, -0.2, 0.2) + yawExtra;
+      this.player.rotation.z = THREE.MathUtils.clamp(-this.lateralSpeed * 0.016, -0.28, 0.28) + rollExtra;
+      this.player.rotation.y = Math.PI - THREE.MathUtils.clamp(this.lateralSpeed * 0.006, -0.2, 0.2) + yawExtra;
 
       // Scroll drift tire marks backward & expire them
       for (let i = this.trails.length - 1; i >= 0; i--) {
@@ -1197,7 +1282,7 @@ export class Game {
         this.world.camera.lookAt(this.player.position.x * 0.08, 0.9, -9);
         this.world.camera.rotation.z += (this.player.rotation.z * 0.12 - this.world.camera.rotation.z) * Math.min(1, rawDt * 3.2);
         // Clamp visual FOV ratio smoothly even as speed increases endlessly
-        const speedRatio = THREE.MathUtils.clamp((baseSpeed - 20) / 30, 0, 1);
+        const speedRatio = THREE.MathUtils.clamp((baseSpeed - START_SPEED) / 30, 0, 1);
         const targetFov = this.powerUp === 'alper' ? 70 : 57 + speedRatio * 7;
         if (Math.abs(this.world.camera.fov - targetFov) > 0.1) {
           this.world.camera.fov += (targetFov - this.world.camera.fov) * Math.min(1, rawDt * 4);
@@ -1216,6 +1301,8 @@ export class Game {
         this.powerUp,
         isInvuln,
       );
+      // The last hit ends the run mid-frame; leave the cleared road alone
+      if (this.livesSpent()) return this.renderFrame(timestamp);
       this.obstacles.update(
         simDt,
         effectiveSpeed,
@@ -1225,6 +1312,7 @@ export class Game {
         this.powerUp,
         isInvuln,
       );
+      if (this.livesSpent()) return this.renderFrame(timestamp);
       this.updatePickups(simDt, effectiveSpeed);
       this.audio.update(effectiveSpeed * 5.6, rawDt);
 
@@ -1291,7 +1379,7 @@ export class Game {
       this.world.camera.position.y += (targetCamY - this.world.camera.position.y) * Math.min(1, rawDt * 2.5);
       this.world.camera.position.z += (targetCamZ - this.world.camera.position.z) * Math.min(1, rawDt * 2.5);
       this.world.camera.lookAt(showShowroom ? 1.55 : 0, 1.0, showShowroom ? 3.2 : -9);
-      this.world.camera.rotation.z *= 0.94;
+      this.world.camera.rotation.z *= Math.exp(-rawDt * 3.7);
     }
 
     if (this.state === 'ending' && this.cinematics.active && this.player) {
@@ -1303,6 +1391,14 @@ export class Game {
         this.effects.smoke(smokePosition, { count: 2, color: 0x727b84, size: 1.15, life: 1.4, velocity: 0.45 });
       }
     }
+    this.renderFrame(timestamp);
+  }
+
+  livesSpent(): boolean {
+    return this.hits >= MAX_HITS;
+  }
+
+  renderFrame(timestamp: number): void {
     this.bubbles.update(timestamp);
     this.world.render();
   }

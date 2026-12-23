@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sharedCone, sharedCylinder, sharedLambert } from '../models/SharedGeometry.ts';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const MAT_ORANGE = new THREE.MeshLambertMaterial({ color: 0xff621f });
@@ -65,8 +66,8 @@ function createBarrier() {
 
 function createCones() {
   const g = new THREE.Group();
-  const coneGeom = new THREE.ConeGeometry(0.24, 0.74, 8);
-  const ringGeom = new THREE.CylinderGeometry(0.13, 0.19, 0.16, 8);
+  const coneGeom = sharedCone(0.24, 0.74, 8);
+  const ringGeom = sharedCylinder(0.13, 0.19, 0.16, 8);
   const positions = [[-0.68, 0.28], [0, -0.18], [0.68, 0.28]];
   for (const [x, z] of positions) {
     box(g, 0.52, 0.08, 0.52, MAT_DARK, x, 0.04, z);
@@ -82,8 +83,8 @@ function createCones() {
 
 function createBarrels() {
   const g = new THREE.Group();
-  const cyl = new THREE.CylinderGeometry(0.36, 0.36, 1.05, 10);
-  const band = new THREE.CylinderGeometry(0.375, 0.375, 0.24, 10);
+  const cyl = sharedCylinder(0.36, 0.36, 1.05, 10);
+  const band = sharedCylinder(0.375, 0.375, 0.24, 10);
   for (const [x, z] of [[-0.48, 0.06], [0.48, -0.06]]) {
     const drum = new THREE.Mesh(cyl, MAT_ORANGE);
     drum.position.set(x, 0.53, z);
@@ -117,18 +118,18 @@ function createCrate() {
 function createManhole() {
   const g = new THREE.Group();
   // Dark open hole disc
-  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 0.04, 12), MAT_DARK);
+  const hole = new THREE.Mesh(sharedCylinder(0.88, 0.88, 0.04, 12), MAT_DARK);
   hole.position.y = 0.02;
   g.add(hole);
   // Open heavy lid leaned beside it
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.76, 0.08, 10), new THREE.MeshLambertMaterial({ color: 0x454e59 }));
+  const lid = new THREE.Mesh(sharedCylinder(0.76, 0.76, 0.08, 10), sharedLambert(0x454e59));
   lid.position.set(0.82, 0.08, 0.15);
   lid.rotation.z = 0.16;
   g.add(lid);
   // Bright yellow caution sign triangle standing behind hole so player spots it clearly!
   const pole = box(g, 0.09, 1.12, 0.09, MAT_DARK, -0.78, 0.56, -0.35);
   pole.castShadow = false;
-  const sign = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.78, 3), MAT_YELLOW);
+  const sign = new THREE.Mesh(sharedCone(0.46, 0.78, 3), MAT_YELLOW);
   sign.position.set(-0.78, 1.22, -0.35);
   sign.rotation.x = Math.PI / 2;
   g.add(sign);
@@ -271,6 +272,7 @@ export class Obstacles {
           item.vy = 4.2;
           item.spin = dir * 7;
           this.onHit?.(mesh.position, item.label);
+          if (!this.items.length) return; // The final hit clears the road
           continue;
         }
       }

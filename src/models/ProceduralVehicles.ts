@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from './SharedGeometry.ts';
 import { createDriver, createTrafficDriver } from './DriverModels.ts';
 import type { CharacterId } from '../game/Characters.ts';
 
@@ -96,15 +97,7 @@ SHADOW_GEOM.rotateX(-Math.PI / 2);
 const BEAM_GEOM = new THREE.PlaneGeometry(2.2, 4.6);
 BEAM_GEOM.rotateX(-Math.PI / 2);
 
-const lambertCache = new Map();
-function lambert(color: THREE.ColorRepresentation): THREE.MeshLambertMaterial {
-  let m = lambertCache.get(color);
-  if (!m) {
-    m = new THREE.MeshLambertMaterial({ color });
-    lambertCache.set(color, m);
-  }
-  return m;
-}
+const lambert = sharedLambert;
 
 function box(
   parent: THREE.Object3D,
@@ -192,7 +185,7 @@ function addHollowCabinAndDriver(root: THREE.Group, {
   const steerGroup = new THREE.Group();
   steerGroup.position.set(0.35, beltY + 0.08, frontZ - 0.42);
   steerGroup.rotation.x = -0.35;
-  const wheelRing = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.022, 6, 12), MAT_RUBBER);
+  const wheelRing = new THREE.Mesh(sharedTorus(0.135, 0.022, 6, 12), MAT_RUBBER);
   steerGroup.add(wheelRing);
   root.add(steerGroup);
   root.userData.steeringWheel = steerGroup;
@@ -249,14 +242,14 @@ function addHollowCabinAndDriver(root: THREE.Group, {
   // Semi-transparent windshields & side windows (opacity: 0.4)
   const wsRun = frontZ - roofFrontZ;
   const wsLen = Math.hypot(wsRun, h);
-  const ws = new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.1, wsLen - 0.02), MAT_GLASS);
+  const ws = new THREE.Mesh(sharedPlane(cw - 0.1, wsLen - 0.02), MAT_GLASS);
   ws.position.set(0, sideY, (frontZ + roofFrontZ) / 2);
   ws.rotation.x = -Math.atan2(wsRun, h);
   root.add(ws);
 
   const rsRun = Math.abs(backZ - roofBackZ);
   const rsLen = Math.hypot(rsRun, h);
-  const rs = new THREE.Mesh(new THREE.PlaneGeometry(cw - 0.12, rsLen - 0.02), MAT_GLASS);
+  const rs = new THREE.Mesh(sharedPlane(cw - 0.12, rsLen - 0.02), MAT_GLASS);
   rs.position.set(0, sideY, (backZ + roofBackZ) / 2);
   rs.rotation.x = Math.atan2(rsRun, h);
   root.add(rs);
@@ -371,7 +364,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
     // Sharp horizontal chrome grille bar + circular VW badge
     box(root, 0.98, 0.045, 0.05, MAT_CHROME, 0, 0.72, length / 2 + 0.02);
     box(root, 0.88, 0.14, 0.04, MAT_INTERIOR, 0, 0.68, length / 2 + 0.01);
-    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.04, 12), MAT_CHROME);
+    const badge = new THREE.Mesh(sharedCylinder(0.095, 0.095, 0.04, 12), MAT_CHROME);
     badge.rotation.x = Math.PI / 2;
     badge.position.set(0, 0.72, length / 2 + 0.032);
     root.add(badge);
@@ -444,10 +437,10 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
   const makeWheel = (z: number): THREE.Group => {
     const g = new THREE.Group();
     g.position.set(0, 0.4, z);
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.095, 7, 14), MAT_RUBBER);
+    const tire = new THREE.Mesh(sharedTorus(0.35, 0.095, 7, 14), MAT_RUBBER);
     tire.rotation.y = Math.PI / 2;
     g.add(tire);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 5, 12), orange);
+    const rim = new THREE.Mesh(sharedTorus(0.27, 0.025, 5, 12), orange);
     rim.rotation.y = Math.PI / 2;
     g.add(rim);
     root.add(g);
@@ -517,7 +510,7 @@ export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): TH
 
   const turret = new THREE.Group();
   turret.position.set(0, 1.08, -0.05);
-  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.94, 0.56, 8), olive);
+  const dome = new THREE.Mesh(sharedCylinder(0.76, 0.94, 0.56, 8), olive);
   dome.rotation.y = Math.PI / 8;
   dome.position.y = 0.28;
   turret.add(dome);
@@ -528,7 +521,7 @@ export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): TH
 
   // Cannon + muzzle brake
   box(turret, 0.52, 0.28, 0.38, oliveDark, 0, 0.32, 0.84);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 2.35, 8), oliveDark);
+  const barrel = new THREE.Mesh(sharedCylinder(0.09, 0.12, 2.35, 8), oliveDark);
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.34, 1.85);
   turret.add(barrel);
@@ -538,7 +531,7 @@ export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): TH
   box(turret, 0.03, 1.25, 0.03, track, -0.55, 1.1, -0.45);
 
   // Open commander hatch ring + swung-open lid
-  const hatchRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.055, 6, 12), oliveDark);
+  const hatchRing = new THREE.Mesh(sharedTorus(0.32, 0.055, 6, 12), oliveDark);
   hatchRing.rotation.x = Math.PI / 2;
   hatchRing.position.set(0, 0.57, -0.02);
   turret.add(hatchRing);

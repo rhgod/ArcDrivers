@@ -11,6 +11,7 @@ ArcDrivers is a browser-based, three-lane arcade driving game built with TypeScr
 - `src/game/World.ts`, `Traffic.ts`, `Obstacles.ts`, and `Effects.ts`: world simulation and gameplay entities.
 - `src/game/Characters.ts`, `Cinematics.ts`, and `SpeechBubbles.ts`: character data, dialogue, and cinematic flows.
 - `src/models/`: procedural vehicle/driver models and optional model loading.
+- `src/models/SharedGeometry.ts`: shared geometry/material caches; use these for anything built during a run instead of `new THREE.*Geometry`.
 - `src/audio/AudioManager.ts`: generated music, vehicle audio, voice, and sound effects.
 - `src/style.css` and `index.html`: presentation, overlays, and accessible UI markup.
 

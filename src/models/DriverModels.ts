@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { sharedIcosahedron, sharedLambert } from './SharedGeometry.ts';
 import type { CharacterId } from '../game/Characters.ts';
 
-const lambert = (color: THREE.ColorRepresentation): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color });
+const lambert = sharedLambert;
 
 // Shared cached geometries & materials for ultra-low allocation overhead
 const EYE_MAT = new THREE.MeshBasicMaterial({ color: 0x16191f });
@@ -50,7 +51,7 @@ function createHead({ skinColor, hairColor, style = 'short', female = false, nec
   headPivot.add(cranium);
 
   // Crisp low-poly head (8-segment stylized sphere)
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.125, 1), skinMat);
+  const skull = new THREE.Mesh(sharedIcosahedron(0.125, 1), skinMat);
   skull.scale.set(female ? 0.88 : 0.96, 1.06, 0.96);
   cranium.add(skull);
 

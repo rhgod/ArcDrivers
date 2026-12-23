@@ -18,6 +18,7 @@
         <a class="brand" href="#" aria-label="ArcDrivers ana sayfa"><span class="brand-mark">A</span><span>ARC<span class="brand-light">DRIVERS</span></span></a>
         <div class="live-indicator"><i></i> NIGHT RUN <span>•</span> ISTANBUL</div>
         <div class="audio-tools">
+          <button id="pause-button" class="icon-button" type="button" aria-label="Oyunu duraklat" title="Duraklat (P)" hidden><span aria-hidden="true">Ⅱ</span></button>
           <button id="audio-settings-toggle" class="icon-button" type="button" aria-label="Ses ayarlarını aç" aria-controls="audio-settings" aria-expanded="false" title="Ses ayarları"><span aria-hidden="true">☷</span></button>
           <button id="sound-toggle" class="icon-button" type="button" aria-label="Sesi aç veya kapat" aria-pressed="true" title="Sesi aç/kapat"><span id="sound-icon">♫</span></button>
         </div>
@@ -109,6 +110,15 @@
         </div>
       </section>
 
+      <section id="pause-screen" class="screen pause-screen hidden" role="dialog" aria-label="Oyun duraklatıldı">
+        <h2>MOLA<br /><span>VERDİN.</span></h2>
+        <div class="gameover-actions">
+          <button id="resume-button" class="primary-button" type="button"><span>DEVAM ET</span><b>→</b></button>
+          <button id="pause-menu-button" class="secondary-button" type="button"><span>SÜRÜCÜ DEĞİŞTİR</span></button>
+        </div>
+      </section>
+      <button id="skip-button" class="secondary-button skip-button" type="button" hidden><span>GEÇ</span></button>
+
       <div id="toast" class="toast"></div>
       <div id="controls-toast" class="controls-toast" aria-live="polite">
         <span class="controls-title">KONTROLLER</span>
@@ -116,6 +126,8 @@
         <span class="controls-label">ŞERİT DEĞİŞTİR</span>
         <span class="controls-divider">•</span>
         <span class="controls-label">← / →</span>
+        <span class="controls-divider">•</span>
+        <span class="keycap">P</span><span class="controls-label">DURAKLAT</span>
       </div>
       <div class="mobile-controls"><button id="left-control" aria-label="Sola git">‹</button><button id="right-control" aria-label="Sağa git">›</button></div>
       <div class="loading-screen" id="loading-screen"><span class="loading-mark">A</span><span>ŞEHİR UYANIYOR</span></div>

@@ -133,6 +133,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
   width: min(560px, 91vw);
   transition: opacity .45s, transform .5s;
 }
+.screen.hidden { visibility: hidden; transition: opacity .45s, transform .5s, visibility 0s .5s; }
+.icon-button[hidden], .skip-button[hidden] { display: none; }
+.pause-screen { padding: 26px; background: rgba(8, 13, 20, .82); border: 1px solid rgba(255, 255, 255, .14); }
+.skip-button { position: absolute; z-index: 7; right: 4.5vw; bottom: calc(9.5vh + 18px); }
 .screen.hidden, .hud.hidden {
   opacity: 0;
   pointer-events: none;

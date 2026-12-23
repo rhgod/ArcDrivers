@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 const MAX_TRAFFIC_BUBBLES = 3;
+const TYPEWRITER_DELAY = 280;
 const TYPEWRITER_INTERVAL = 28;
 const FADE_DURATION = 200;
 const TRAFFIC_EDGE_LINGER = 3500;
@@ -35,6 +36,11 @@ type BubbleEntry = {
   lingerUntil: number;
   removing: boolean;
 };
+
+/** Seconds until a line has been fully typed out. */
+export function getLineDuration(text: string): number {
+  return (TYPEWRITER_DELAY + Array.from(text).length * TYPEWRITER_INTERVAL) / 1000;
+}
 
 export class SpeechBubbles {
   layer: HTMLElement;
@@ -106,7 +112,7 @@ export class SpeechBubbles {
       line,
       chars,
       visibleChars: 0,
-      nextCharAt: now + 280,
+      nextCharAt: now + TYPEWRITER_DELAY,
       expires: now + duration,
       removeAt: 0,
       offsetY: options.nearby ? 3.15 : 2.75,
@@ -123,6 +129,16 @@ export class SpeechBubbles {
     };
     this.entries.add(entry);
     return entry;
+  }
+
+  /** Pushes every pending deadline back after the game stood still for `ms`. */
+  delay(ms: number): void {
+    for (const entry of this.entries) {
+      entry.nextCharAt += ms;
+      entry.expires += ms;
+      entry.removeAt += ms;
+      entry.lingerUntil += ms;
+    }
   }
 
   update(now = performance.now()): void {

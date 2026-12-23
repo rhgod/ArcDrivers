@@ -189,7 +189,7 @@ export class AudioManager {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
     this.context ??= new AudioContextClass();
-    if (this.context.state === 'suspended') await this.context.resume();
+    if (this.context.state !== 'running') await this.context.resume();
     if (this.master) {
       this.startMusicLoop();
       return;
@@ -261,6 +261,15 @@ export class AudioManager {
     this.sirenOsc.start();
 
     this.startMusicLoop();
+  }
+
+  /** Freezes all sound, including already scheduled notes, while the game is paused or hidden. */
+  suspend(): void {
+    void this.context?.suspend().catch(() => {});
+  }
+
+  resume(): void {
+    void this.context?.resume().catch(() => {});
   }
 
   startMusicLoop(): void {
