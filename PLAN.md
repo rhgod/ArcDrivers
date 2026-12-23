@@ -48,8 +48,9 @@ Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23)
 
 ## Faz 3 — Yayın
 
-- [ ] Statik barındırma. Öneri: Vercel veya Netlify, GitHub deposuna bağlı otomatik yayın. GitHub Pages seçilirse `vite.config.ts` içine `base: '/ArcDrivers/'` gerekir.
-- [ ] OG başlık/görsel (WhatsApp/Discord önizlemesi), favicon, "Linki paylaş" düğmesi.
+- [x] GitHub Pages (kullanıcı kararı, 2026-12-23): https://rhgod.github.io/ArcDrivers/ — `main`e her gönderimde `.github/workflows/pages.yml` yayınlar. Sürüm `0.9.0-beta`.
+- [x] OG başlık/görsel (`public/og.jpg`), favicon.
+- [ ] "Linki paylaş" düğmesi.
 - [ ] Kabul: link iki farklı bilgisayarda açılıp koşu tamamlanır.
 
 ## Faz 4 — Ortak skor tablosu

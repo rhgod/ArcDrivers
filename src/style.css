@@ -70,6 +70,7 @@ button { cursor: pointer; }
   color: var(--ink); background: var(--paper); clip-path: polygon(3% 0, 100% 10%, 95% 100%, 0 88%);
   transition: transform .16s, background .16s, color .16s;
 }
+.beta-tag { align-self: flex-start; margin-left: -14px; padding: 3px 12px; color: var(--ink); background: var(--paper); font: 900 22px/1.1 var(--display); transform: rotate(6deg); }
 .primary-button { color: var(--on-stage); background: var(--stage); }
 .primary-button b { margin-left: 12px; font-weight: 900; }
 .secondary-button { font-size: 20px; }
