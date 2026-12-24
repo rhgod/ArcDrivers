@@ -1,6 +1,6 @@
-// v4: season 3. Earlier scores were earned under other rules and cannot be compared
-const STORAGE_KEY = 'arcdrivers.leaderboard.v4';
-const SEASON = 3;
+// v5: season 4. Earlier scores were earned under other rules and cannot be compared
+const STORAGE_KEY = 'arcdrivers.leaderboard.v5';
+const SEASON = 4;
 const SESSION_KEY = 'arcdrivers.session.v1';
 const PENDING_KEY = 'arcdrivers.pending.v1';
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
