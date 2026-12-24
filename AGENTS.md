@@ -63,10 +63,11 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 - `bun run typecheck`, `bun run build` (includes the typecheck). There are no automated tests; do not claim any.
 - Dev server: `arc-dev` in `.claude/launch.json`, port 5199.
+- `?fps` in the address shows a frame rate readout while driving (`FpsMeter.ts`), for players' machines. It stores and sends nothing.
 - The browser pane throttles frames, so FPS measured there is meaningless. Stub `requestAnimationFrame` and step `game.animate(ms)` by hand. Restart the server after edits before importing modules from the console, or a second copy of them loads.
 - If git reports a certificate error on Windows, use `git -c http.sslBackend=schannel …`; never disable verification.
 
 ## Open
 
-- Confirm real FPS on players' machines.
+- Confirm real FPS on players' machines: ask them to play with `?fps` and share the numbers. Collecting them in Supabase was turned down.
 - Live races: confirm on real devices and connections.

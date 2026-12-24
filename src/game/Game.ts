@@ -18,6 +18,7 @@ import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
 import type { EnterStatus, RankedEntry, ScoreEntry } from './LeaderboardService.ts';
 import { LeaderboardScreen } from './LeaderboardScreen.ts';
+import { FpsMeter } from './FpsMeter.ts';
 import { createCharacterVehicle, createTank, createPoliceCar, createTrafficVehicle } from '../models/ProceduralVehicles.ts';
 import { createDriver, animateDriver, createPoliceOfficer, createSoldier } from '../models/DriverModels.ts';
 import { CHARACTERS, getCharacter } from './Characters.ts';
@@ -141,6 +142,7 @@ export class Game {
   speed: number;
   state: GameState;
   lastFrame: number;
+  fpsMeter = FpsMeter.create(getElement('#game-root')); // Only with ?fps in the address
   frameDt: number;
   paused: boolean;
   starting: boolean;
@@ -1192,6 +1194,7 @@ export class Game {
     this.shakeAmount = 0;
     this.state = 'playing';
     this.resetScore();
+    this.fpsMeter?.reset();
     this.elapsed = 0;
     this.speed = START_SPEED;
     this.lateralSpeed = 0;
@@ -1879,6 +1882,7 @@ export class Game {
   animate(timestamp: number): void {
     requestAnimationFrame(this.animate);
     if (this.paused) {
+      this.fpsMeter?.pause();
       this.world.render();
       return;
     }
@@ -1888,6 +1892,7 @@ export class Game {
     if (gap > 250) this.bubbles.delay(gap);
     this.lastFrame = timestamp;
     if (this.state === 'playing' && gap <= 250) this.world.adaptResolution(gap);
+    if (this.state === 'playing') this.fpsMeter?.addFrame(gap, this.world.getPixelRatio());
     this.frameDt = rawDt;
     this.totalTime += rawDt;
     this.effects.update(rawDt);
