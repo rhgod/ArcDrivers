@@ -14,6 +14,7 @@ import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
 import { createGhost, RaceGhosts } from './RaceGhosts.ts';
 import { RaceScreen } from './RaceScreen.ts';
 import { ShareCard } from './ShareCard.ts';
+import { ReleaseNotes } from './ReleaseNotes.ts';
 import { MoodStickers, rollMood } from './Moods.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
@@ -225,6 +226,7 @@ export class Game {
   raceGhosts: RaceGhosts;
   raceScreen: RaceScreen;
   shareCard: ShareCard;
+  releaseNotes: ReleaseNotes;
   moodStickers: MoodStickers;
   compact = false; // Small screens keep only the edges of the picture for the HUD
   traffic: Traffic;
@@ -476,6 +478,7 @@ export class Game {
     this.buildCharacterSelector();
     this.previews = new CharacterPreviews();
     this.shareCard = new ShareCard();
+    this.releaseNotes = new ReleaseNotes();
     this.moodStickers = new MoodStickers();
     this.bindUI();
     this.fitScreen();
@@ -1006,7 +1009,7 @@ export class Game {
     getElement('#left-control').addEventListener('click', () => this.changeLane(-1));
     getElement('#right-control').addEventListener('click', () => this.changeLane(1));
     window.addEventListener('keydown', (event) => {
-      if (this.shareCard.isOpen) return; // The dialog handles its own keys
+      if (this.shareCard.isOpen || this.releaseNotes.isOpen) return; // The dialog handles its own keys
       if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
       if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.changeLane(-1);
       if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.changeLane(1);
@@ -1377,7 +1380,7 @@ export class Game {
     this.shakeAmount = 0;
     this.state = 'playing';
     this.resetScore();
-    this.progress.startRun(this.selectedCharacterId, new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()));
+    this.progress.startRun(this.selectedCharacterId);
     // A race has its own road and its own standings
     // The timed mode only has its own record to beat
     this.milestones = this.race ? [] : this.hunt ? milestones(huntBest(), []) : milestones(this.leaderboard.getBest(), this.rivals);

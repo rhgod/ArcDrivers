@@ -41,6 +41,11 @@ button { cursor: pointer; }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; color: var(--paper); background: var(--crew); font-size: 21px; clip-path: polygon(8% 0, 100% 8%, 92% 100%, 0 90%); }
 .brand-light { margin-left: 3px; color: var(--brand); }
 .live-indicator { display: none; }
+/* The version tag takes the brand's corner on the home screen, where the headline is the logo */
+.version-tag { display: none; position: absolute; left: 4vw; max-width: calc(100% - 8vw - 100px); overflow: hidden; padding: 6px 12px; border: 0; color: var(--paper); background: var(--ink); font: 800 14px/1.15 var(--display); letter-spacing: .05em; text-align: left; text-overflow: ellipsis; white-space: pre; }
+.version-tag.test { color: var(--ink); background: #ffd23f; }
+.version-tag:hover, .version-tag:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+#game-root:has(.welcome-screen:not(.hidden)) .version-tag { display: block; }
 #game-root:has(.welcome-screen:not(.hidden)) .brand { visibility: hidden; } /* The headline is the logo there */
 .audio-tools { display: flex; align-items: center; gap: 7px; }
 .icon-button, .audio-settings-close {
@@ -428,6 +433,11 @@ button { cursor: pointer; }
 .share-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .share-actions a { text-decoration: none; }
 .share-actions [hidden] { display: none; }
+.release-dialog { text-align: left; }
+.release-dialog h2 { margin: 0; font: 900 32px/1 var(--display); }
+.release-dialog h3 { margin: 14px 0 6px; font: 900 20px/1.1 var(--display); }
+.release-dialog ul { margin: 0 0 16px; padding-left: 20px; font: 600 17px/1.3 var(--display); }
+.release-dialog li { margin-bottom: 5px; }
 
 .fps-meter { position: absolute; bottom: 4px; left: 50%; z-index: 9; padding: 3px 10px; color: var(--paper); background: var(--ink); font: 700 14px/1.1 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
 .loading-screen { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--paper); background: var(--ink); font: 900 26px/1 var(--display); transition: opacity .4s; }
@@ -669,6 +679,7 @@ button { cursor: pointer; }
 @media (orientation: landscape) {
   #game-root.compact .screen, #game-root.compact .welcome-screen { top: 4px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: 18px; row-gap: 6px; padding: 2px 14px 10px; }
   #game-root.compact .screen:not(.welcome-screen) { top: 52px; }
+  #game-root.compact .version-tag { left: 51%; max-width: calc(49% - 112px); } /* The headline has the left corner here */
   #game-root.compact .headline { justify-content: flex-start; transform-origin: left center; font-size: 24px; }
   #game-root.compact .primary-button { padding-block: 9px; font-size: 21px; }
   #game-root.compact .secondary-button { padding-block: 8px; font-size: 16px; }

@@ -33,6 +33,7 @@
       </div>
       <header class="topbar">
         <a class="brand" href="#" aria-label="ArcDrivers ana sayfa"><span class="brand-mark">A</span><span>ARC<span class="brand-light">DRIVERS</span></span></a>
+        <button id="version-tag" class="version-tag" type="button" aria-haspopup="dialog" title="Yenilikler"></button>
         <div class="live-indicator"><i></i> NIGHT RUN <span>•</span> ISTANBUL</div>
         <div class="audio-tools">
           <button id="pause-button" class="icon-button" type="button" aria-label="Oyunu duraklat" title="Duraklat (P)" hidden><span aria-hidden="true">Ⅱ</span></button>
@@ -200,7 +201,7 @@
         <div class="stage-space" aria-hidden="true"></div>
         <div class="garage-panel">
           <div class="garage-wallet"><strong id="garage-coins"></strong><small id="garage-days"></small></div>
-          <span class="eyebrow">GÖREVLER • SÜRÜŞTE BİRER KEZ</span>
+          <span class="eyebrow">GÖREVLER • HER BİRİ GÜNDE BİR KEZ</span>
           <ul id="garage-missions" class="garage-missions"></ul>
           <span class="eyebrow">MARKET</span>
           <div id="garage-items" class="garage-items"></div>
@@ -277,6 +278,11 @@
           <button id="share-copy-link" class="secondary-button" type="button"><span>LİNKİ KOPYALA</span></button>
           <button id="share-close" class="secondary-button" type="button"><span>KAPAT</span></button>
         </div>
+      </dialog>
+      <dialog id="release-dialog" class="share-dialog release-dialog" aria-labelledby="release-title">
+        <h2 id="release-title">YENİLİKLER</h2>
+        <div id="release-list"></div>
+        <button id="release-close" class="secondary-button" type="button"><span>KAPAT</span></button>
       </dialog>
       <button id="skip-button" class="secondary-button skip-button" type="button" hidden><span>GEÇ</span></button>
 

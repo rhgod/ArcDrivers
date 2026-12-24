@@ -1,14 +1,14 @@
 /**
  * The wallet, each driver's three missions and what has been bought. Kept on this device.
  * A finished mission pays coins and opens the next, harder one in its place, which starts counting on the next
- * run: each of the three pays at most once per run, or a long run would earn without end.
+ * day: each of a driver's three pays at most once a day (Istanbul's), so that no mission can flood the wallet.
  */
 import { ITEMS, REWARD_MISSIONS } from './Catalog.ts';
 import type { Item } from './Catalog.ts';
 import type { CharacterId } from './Characters.ts';
 
 const STORAGE_KEY = 'arcdrivers.progress.v2';
-const REWARDS = [45, 70, 100];
+const REWARDS = [120, 180, 250];
 const WALLET_SEASON = 4; // Coins saved before this season's prices are dropped once; purchases and missions stay
 
 export type Counter = 'nearMiss' | 'combo' | 'bank' | 'distance' | 'escape' | 'power' | 'coin' | 'live' | 'scare' | 'smash' | 'crush';
@@ -43,7 +43,7 @@ const MISSIONS: Record<CharacterId, [Template, Template, Template]> = {
   ],
 };
 
-/** `paid`: its slot has paid in this run, so it waits for the next one. */
+/** `paid`: its slot has paid today, so it waits for tomorrow. */
 export type Mission = { short: string; text: string; progress: number; target: number; reward: number; paid: boolean };
 export type Slot = 'skin' | 'trail';
 type Saved = {
@@ -55,14 +55,17 @@ type Saved = {
   equipped: Partial<Record<CharacterId, Partial<Record<Slot, string>>>>;
   days: number;
   lastDay: string;
+  paid: Partial<Record<CharacterId, string[]>>; // The day each mission slot last paid
 };
 
-const empty = (): Saved => ({ coins: 0, wallet: WALLET_SEASON, progress: {}, done: {}, owned: [], equipped: {}, days: 0, lastDay: '' });
+const empty = (): Saved => ({ coins: 0, wallet: WALLET_SEASON, progress: {}, done: {}, owned: [], equipped: {}, days: 0, lastDay: '', paid: {} });
+const istanbulDay = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
 
 export class Progress {
   data: Saved = empty();
   /** What the current run earned, for the result screen. */
-  run = { picked: 0, finished: [] as Mission[], paid: [false, false, false] };
+  run = { picked: 0, finished: [] as Mission[] };
+  today = istanbulDay(); // Held for a whole run, so that one crossing midnight cannot be paid twice
 
   constructor() {
     try {
@@ -80,9 +83,10 @@ export class Progress {
     } catch { /* Progress then lasts for this visit */ }
   }
 
-  /** `today` is the Istanbul date. The day count never resets. */
-  startRun(driver: CharacterId, today: string): void {
-    this.run = { picked: 0, finished: [], paid: [false, false, false] };
+  /** The day count never resets. */
+  startRun(driver: CharacterId): void {
+    const today = this.today = istanbulDay();
+    this.run = { picked: 0, finished: [] };
     const progress = this.data.progress[driver] ??= [0, 0, 0];
     MISSIONS[driver].forEach((mission, i) => { if (mission.run) progress[i] = 0; });
     if (this.data.lastDay !== today) {
@@ -102,7 +106,7 @@ export class Progress {
         progress: Math.min(target, Math.floor(this.data.progress[driver]?.[i] ?? 0)),
         target,
         reward: REWARDS[tier],
-        paid: this.run.paid[i],
+        paid: this.data.paid[driver]?.[i] === this.today,
       };
     });
   }
@@ -118,7 +122,7 @@ export class Progress {
     // A combo's height and a banked pool are records to reach; everything else adds up
     const peak = counter === 'combo' || counter === 'bank';
     MISSIONS[driver].forEach((template, i) => {
-      if (template.counter !== counter || this.run.paid[i]) return;
+      if (template.counter !== counter || this.data.paid[driver]?.[i] === this.today) return;
       const progress = this.data.progress[driver] ??= [0, 0, 0];
       progress[i] = peak ? Math.max(progress[i], amount) : progress[i] + amount;
       const mission = this.missions(driver)[i];
@@ -126,7 +130,7 @@ export class Progress {
       finished.push({ ...mission, progress: mission.target });
       const done = this.data.done[driver] ??= [0, 0, 0];
       done[i]++;
-      this.run.paid[i] = true;
+      (this.data.paid[driver] ??= [])[i] = this.today;
       progress[i] = 0;
       this.data.coins += mission.reward;
     });
