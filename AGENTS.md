@@ -16,7 +16,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/ShareCard.ts`: the score poster sent after a run.
 - `src/game/RoadPlan.ts`, `RaceRoom.ts`, `RaceGhosts.ts`, `RaceScreen.ts`: live races. `Speed.ts`: the speed curve.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
-- `src/models/`: procedural vehicles, drivers and pickups; `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
+- `src/models/`: procedural vehicles, drivers and pickups; `VehicleParts.ts` shapes the drivers' own vehicles (lofted car shell, wheels); `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
 - `src/audio/AudioManager.ts`: generated music, engines, voice, effects.
 - `src/style.css`, `index.html`: overlays and markup.
 

@@ -28,37 +28,88 @@ function prism(shape: THREE.Shape, width: number, bevel: number): THREE.BufferGe
   }).translate(0, 0, -depth / 2).rotateY(-Math.PI / 2);
 }
 
+/** Height of a side-view line at `z`; the points run from the tail to the nose. */
+export function heightAt(line: readonly Point[], z: number): number {
+  const next = line.findIndex(([pz]) => pz >= z);
+  if (next === 0) return line[0][1];
+  if (next < 0) return line[line.length - 1][1];
+  const [z0, y0] = line[next - 1];
+  const [z1, y1] = line[next];
+  return y0 + ((y1 - y0) * (z - z0)) / (z1 - z0);
+}
+
+/** How high the underside has to clear the wheels at `z`. */
+export function archAt(z: number, arches: readonly number[], radius: number, hub: number, sill: number): number {
+  return arches.reduce((y, axle) => {
+    const offset = Math.abs(z - axle);
+    return offset < radius ? Math.max(y, hub + Math.sqrt(radius * radius - offset * offset)) : y;
+  }, sill);
+}
+
+export type Hull = {
+  line: readonly Point[]; // Beltline and bonnet, tail to nose
+  halfWidth: number;
+  arches: readonly number[];
+  radius?: number;
+  hub?: number;
+  sill?: number;
+};
+
 /**
- * A side view (points from the rear end to the front, over the top) stretched across the car, with chamfered edges.
- * `arches` cuts the wheel openings out of the underside.
+ * A car body lofted through cross sections: sill, a shoulder that swells over each wheel, a ledge tucked in under the
+ * windows and a crowned deck. Both ends draw in, and the arches are openings in the body itself.
  */
-export function sideProfile(
-  key: string,
-  top: readonly Point[],
-  width: number,
-  material: THREE.Material,
-  { bottom = 0.3, arches = [], radius = 0.43, hub = 0.36, bevel = 0.06 }: {
-    bottom?: number;
-    arches?: readonly number[];
-    radius?: number;
-    hub?: number;
-    bevel?: number;
-  } = {},
-): THREE.Mesh {
-  const geometry = cached(`profile:${key}`, () => {
-    const shape = new THREE.Shape();
-    const [rear, front] = [top[0], top[top.length - 1]];
-    const reach = Math.sqrt(radius * radius - (bottom - hub) ** 2);
-    const start = Math.asin((bottom - hub) / radius);
-    shape.moveTo(rear[0], rear[1]);
-    shape.lineTo(rear[0] + 0.04, bottom);
-    for (const z of [...arches].sort((a, b) => a - b)) {
-      shape.lineTo(z - reach, bottom);
-      shape.absarc(z, hub, radius, Math.PI - start, start, true);
+export function carShell(key: string, { line, halfWidth, arches, radius = 0.43, hub = 0.36, sill = 0.31 }: Hull, material: THREE.Material): THREE.Mesh {
+  const geometry = cached(`shell:${key}`, () => {
+    const tail = line[0][0];
+    const nose = line[line.length - 1][0];
+    const stations = [tail, tail + 0.07, tail + 0.24, nose - 0.24, nose - 0.07, nose, ...line.map(([z]) => z)];
+    for (const axle of arches) {
+      for (let i = 0; i <= 8; i++) stations.push(axle - Math.cos((i / 8) * Math.PI) * radius);
+      stations.push(axle - radius - 0.1, axle + radius + 0.1);
     }
-    shape.lineTo(front[0] - 0.04, bottom);
-    for (const [z, y] of [...top].reverse()) shape.lineTo(z, y);
-    return prism(shape, width, bevel);
+    const zs = [...new Set(stations.filter((z) => z >= tail && z <= nose).map((z) => Math.round(z * 1000) / 1000))].sort((a, b) => a - b);
+
+    const sections = zs.map((z) => {
+      const end = Math.min(z - tail, nose - z);
+      const draw = end >= 0.24 ? 0 : (1 - end / 0.24) ** 2; // Plan view rounds off into both ends
+      const belt = heightAt(line, z);
+      // Beyond the axles the underside lifts and tucks in, so the tyres show from in front and behind
+      const overhang = Math.min(1, Math.max(0, ...arches.map((axle) => (Math.abs(z) - Math.abs(axle) - radius * 0.7) / 0.15)));
+      const bottom = Math.max(archAt(z, arches, radius, hub, sill), sill + overhang * 0.13) + draw * 0.03;
+      const flare = Math.max(0, ...arches.map((axle) => 1 - Math.abs(z - axle) / (radius + 0.1)));
+      const wide = halfWidth - draw * 0.08 - 0.025 + Math.min(0.035, flare * 0.06);
+      const shoulder = Math.max(bottom + 0.035, belt - 0.14);
+      const right: [number, number][] = [
+        [wide - 0.035 - overhang * 0.2, bottom], [wide, shoulder], [halfWidth - 0.11 - draw * 0.08, belt], [0, belt + 0.025],
+      ];
+      const ring = [...right, ...right.slice(0, -1).reverse().map(([x, y]): [number, number] => [-x, y])];
+      return ring.map(([x, y]) => new THREE.Vector3(x, y, z));
+    });
+
+    const points: THREE.Vector3[] = [];
+    const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3): void => {
+      points.push(a, b, c, a, c, d);
+    };
+    const count = sections[0].length;
+    for (let s = 0; s < sections.length - 1; s++) {
+      const [a, b] = [sections[s], sections[s + 1]];
+      for (let i = 0; i < count; i++) {
+        const j = (i + 1) % count; // The last strip closes the underside
+        quad(a[i], a[j], b[j], b[i]);
+      }
+    }
+    // End faces
+    for (const [ring, flip] of [[sections[0], true], [sections[sections.length - 1], false]] as const) {
+      for (let i = 1; i < count - 1; i++) {
+        const [b, c] = flip ? [ring[i + 1], ring[i]] : [ring[i], ring[i + 1]];
+        points.push(ring[0], b, c);
+      }
+    }
+    const shell = new THREE.BufferGeometry().setFromPoints(points);
+    shell.computeVertexNormals(); // Unshared corners, so every facet stays flat
+    shell.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(points.length * 2), 2));
+    return shell;
   });
   return new THREE.Mesh(geometry, material);
 }
@@ -86,12 +137,6 @@ export function chamfered(w: number, h: number, cut: number): [number, number][]
   const x = w / 2;
   const y = h / 2;
   return [[-x + cut, -y], [x - cut, -y], [x, -y + cut], [x, y - cut], [x - cut, y], [-x + cut, y], [-x, y - cut], [-x, -y + cut]];
-}
-
-/** Half ring over a wheel, lying flat against the side of the car. */
-export function archFlare(radius: number, tube: number, material: THREE.Material): THREE.Mesh {
-  const geometry = cached(`arch:${radius},${tube}`, () => new THREE.TorusGeometry(radius, tube, 4, 14, Math.PI).rotateY(Math.PI / 2));
-  return new THREE.Mesh(geometry, material);
 }
 
 /** A round bar from one point to another. */
