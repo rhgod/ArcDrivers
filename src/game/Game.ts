@@ -27,6 +27,7 @@ import { CURRENCY } from './Catalog.ts';
 import { MissionHud } from './MissionHud.ts';
 import { GarageScreen } from './GarageScreen.ts';
 import { Coins } from './Coins.ts';
+import { huntBest, saveHuntBest, TimeHunt } from './TimeHunt.ts';
 import type { Milestone, Rival } from './Goals.ts';
 import { FpsMeter } from './FpsMeter.ts';
 import { createCharacterVehicle, createTank, createPoliceCar, createTrafficVehicle } from '../models/ProceduralVehicles.ts';
@@ -39,6 +40,7 @@ const PLAYER_Z = 2.0; // Moved further forward so the ENTIRE vehicle & driver ar
 const CHAR_STORAGE_KEY = 'arcdrivers.character.v1';
 const PLAYER_NAME_STORAGE_KEY = 'arcdrivers.playerName.v1';
 const MAP_STORAGE_KEY = 'arcdrivers.map.v1';
+const MODE_STORAGE_KEY = 'arcdrivers.mode.v1';
 const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in daylight
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
@@ -46,6 +48,7 @@ type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
 type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board' | 'room' | 'garage';
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
+type GameMode = 'normal' | 'timed';
 const POWERUP_DURATION = 6.2;
 const PICKUP_POINTS = 100;
 // Seconds of clear road before the next item; the wait starts only once the last item and its power are gone
@@ -68,6 +71,7 @@ const LEADERBOARD_ROWS = 5;
 const RIVAL_ROWS = 100; // The most the table gives at once
 const MILESTONE_TOAST_MS = 1800;
 const ENDING_TAP_DELAY_MS = 600;
+const TIME_UP_MS = 1300;
 const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
   wrong_pin: 'Bu isim alınmış ve PIN tutmuyor. Seninse tekrar dene, değilse başka isim seç.',
   locked: 'Çok fazla yanlış PIN denendi. 15 dakika sonra tekrar dene.',
@@ -204,6 +208,8 @@ export class Game {
   room: RaceRoom | null; // Set from entering a room until leaving it
   invitedTo: string | null; // Room code of the link the game was opened with
   race: { seed: number; plan: RoadPlan } | null; // Set from the start of a race until its results are closed
+  mode: GameMode = 'normal';
+  hunt: TimeHunt | null = null; // Set only for a timed run
   countdownTimer: number; // 0 when no race is about to start
   roomDrawTimer: number;
   raceGhosts: RaceGhosts;
@@ -940,6 +946,12 @@ export class Game {
     window.addEventListener('pageshow', (event) => { if (event.persisted && this.room) this.returnToMenu(); });
     getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
     getElement('#start-button').addEventListener('click', () => this.start());
+    document.querySelectorAll<HTMLElement>('#mode-picker button').forEach((button) => {
+      button.addEventListener('click', () => this.chooseMode(button.dataset.mode as GameMode));
+    });
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(MODE_STORAGE_KEY); } catch { /* ignore */ }
+    this.chooseMode(saved === 'timed' ? 'timed' : 'normal');
     getElement('#restart-button').addEventListener('click', () => this.playAgain());
     document.querySelectorAll('[data-open-garage]').forEach((button) => {
       button.addEventListener('click', () => this.openGarage());
@@ -1326,6 +1338,8 @@ export class Game {
     if (seed !== undefined && !this.room) return; // Left while the sound was starting
     this.race = seed === undefined ? null : { seed, plan: new RoadPlan(seed, PLAYER_Z) };
     if (!this.race) this.leaveRoom();
+    getElement('#time-hunt').hidden = true;
+    this.hunt = !this.race && this.mode === 'timed' ? new TimeHunt(getElement('#time-hunt')) : null;
     this.traffic.planned = Boolean(this.race);
     this.obstacles.planned = Boolean(this.race);
     this.raceScreen.hudEl.hidden = !this.race;
@@ -1342,7 +1356,8 @@ export class Game {
     this.resetScore();
     this.progress.startRun(this.selectedCharacterId, new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()));
     // A race has its own road and its own standings
-    this.milestones = this.race ? [] : milestones(this.leaderboard.getBest(), this.rivals);
+    // The timed mode only has its own record to beat
+    this.milestones = this.race ? [] : this.hunt ? milestones(huntBest(), []) : milestones(this.leaderboard.getBest(), this.rivals);
     this.fpsMeter?.reset();
     this.elapsed = 0;
     this.speed = START_SPEED;
@@ -1623,6 +1638,7 @@ export class Game {
       if (dz < 2.25 && dx < 1.9) {
         this.audio.pickup();
         this.score += PICKUP_POINTS;
+        this.hunt?.pickup(this.elapsed);
         this.effects.burst({
           position: p.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)),
           count: 14,
@@ -1682,6 +1698,16 @@ export class Game {
     this.moodStickers.clear();
   }
 
+  /** Picks the mode on the map screen; it is remembered for the next run. */
+  chooseMode(mode: GameMode): void {
+    this.mode = mode;
+    document.querySelectorAll<HTMLElement>('#mode-picker button').forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    });
+    getElement('#mode-note').textContent = mode === 'timed' ? 'KIL PAYI GEÇ, SÜRE KAZAN • SKOR TABLOSUNA YAZILMAZ' : '';
+    try { localStorage.setItem(MODE_STORAGE_KEY, mode); } catch { /* ignore */ }
+  }
+
   /** Each trick raises the multiplier by its steps and adds its points to the pool, which is banked only once the combo ends clean. */
   landTrick(kind: keyof typeof TRICKS): void {
     const { label, points, steps } = TRICKS[kind];
@@ -1698,6 +1724,7 @@ export class Game {
     this.countProgress('combo', this.combo);
     const gained = points * this.combo;
     this.comboPool += gained;
+    this.hunt?.trick(kind, this.combo, this.elapsed);
     this.audio.comboStep(this.combo);
     this.shakeAmount = Math.max(this.shakeAmount, heat * 0.13);
     this.comboTrickEl.textContent = `${label}  +${gained}`;
@@ -1789,6 +1816,7 @@ export class Game {
       score: Math.floor(this.score),
       color: getCharacter(this.selectedCharacterId).stageColor,
       url: getElement<HTMLMetaElement>('meta[property="og:url"]').content, // The live game, also from a local copy
+      message: this.hunt ? `ArcDrivers Süre Avı'nda ${Math.floor(this.score).toLocaleString('tr-TR')} puan yaptım. Sen de dene!` : undefined,
     });
   }
 
@@ -1865,6 +1893,12 @@ export class Game {
       return;
     }
     this.invulnTimer = CRASH_GRACE_SECONDS;
+    if (this.hunt) { // Time is what a crash costs here
+      this.hunt.crash();
+      if (this.hunt.remaining <= 0) void this.end();
+      else this.showToast('ÇARPTIN!');
+      return;
+    }
     this.startPoliceChase();
     this.showToast(message);
   }
@@ -1920,22 +1954,19 @@ export class Game {
     this.takeHit('ÇARPTIN! POLİS PEŞİNDE!');
   }
 
-  async end(): Promise<void> {
-    if (this.state !== 'playing' || !this.player) return;
-    this.state = 'ending';
-    this.endedAt = performance.now();
-    this.reportRace();
-    this.raceGhosts.clear();
-    this.audio.stopGameplayAudio();
-    this.endPowerUp(); // May swap the tank back to the car
-    const player = this.player;
-    this.cinematics.finish();
-    this.traffic.clear();
-    this.obstacles.clear();
-    this.clearPickups();
-    this.coins.clear();
-    this.clearTrails();
-    if (this.player) this.player.visible = true;
+  /** A timed run ends on the clock: no patrol car and no fine. */
+  async finishOnTime(): Promise<void> {
+    this.clearPolice();
+    this.bubbles.clear();
+    getElement('#hud').classList.add('hidden');
+    getElement('#time-hunt').hidden = true;
+    this.pauseButtonEl.hidden = true;
+    this.showToast('SÜRE DOLDU!', TIME_UP_MS);
+    await new Promise((resolve) => setTimeout(resolve, TIME_UP_MS));
+  }
+
+  /** The patrol car pulls in and the officer writes the ticket. */
+  async finishWithFine(player: THREE.Group): Promise<void> {
     if (!this.policeCar && this.player) {
       this.policeCar = createPoliceCar();
       this.policeCar.rotation.order = 'YXZ';
@@ -1971,11 +2002,31 @@ export class Game {
     this.clearPoliceOfficer();
     this.clearCinematicDriver();
     player.visible = false;
+  }
+
+  async end(): Promise<void> {
+    if (this.state !== 'playing' || !this.player) return;
+    this.state = 'ending';
+    this.endedAt = performance.now();
+    this.reportRace();
+    this.raceGhosts.clear();
+    this.audio.stopGameplayAudio();
+    this.endPowerUp(); // May swap the tank back to the car
+    const player = this.player;
+    this.cinematics.finish();
+    this.traffic.clear();
+    this.obstacles.clear();
+    this.clearPickups();
+    this.coins.clear();
+    this.clearTrails();
+    if (this.player) this.player.visible = true;
+    if (this.hunt) await this.finishOnTime();
+    else await this.finishWithFine(player);
     this.state = 'over';
     this.audio.gameOver();
     const char = getCharacter(this.selectedCharacterId);
     const result = Math.floor(this.score);
-    const best = this.leaderboard.getBest();
+    const best = this.hunt ? huntBest() : this.leaderboard.getBest();
     const entry: ScoreEntry = {
       player: this.playerName || 'Sürücü',
       character: char.name,
@@ -1983,7 +2034,11 @@ export class Game {
       distance: Math.floor(this.distance),
       combo: this.bestCombo,
     };
-    if (!this.race) this.leaderboard.saveLocal(entry); // A race has its own road, so its score stays out of the tables
+    // A race has its own road and the timed mode its own rules, so both stay out of the tables
+    if (this.hunt) saveHuntBest(result);
+    else if (!this.race) this.leaderboard.saveLocal(entry);
+    getElement('#final-mode').textContent = this.hunt ? 'SÜRE AVI SKORU' : 'SKOR';
+    getElement('#game-over-screen .leaderboard-box').hidden = Boolean(this.hunt);
     getElement('#final-score').textContent = result.toLocaleString('tr-TR');
     getElement('#final-grade').textContent = GRADES.find(([, min]) => result >= min)![0];
     getElement('#final-distance').textContent = `${Math.floor(this.distance).toLocaleString('tr-TR')} M`;
@@ -1996,11 +2051,11 @@ export class Game {
     this.setMenu('over');
     this.updateBest();
     if (this.race) this.drawRaceResult();
-    else this.renderLeaderboard(entry);
+    else this.renderLeaderboard(this.hunt ? undefined : entry);
   }
 
   drawResultNote(score: number): void {
-    getElement('#record-note').textContent = resultNote(score, this.bestBeforeRun, this.rivals);
+    getElement('#record-note').textContent = resultNote(score, this.bestBeforeRun, this.hunt ? [] : this.rivals);
   }
 
   /** Celebrates the record or a rival the moment the banked score goes past it. */
@@ -2015,7 +2070,7 @@ export class Game {
   }
 
   updateBest(): void {
-    getElement('#best-score').textContent = formatScore(this.leaderboard.getBest());
+    getElement('#best-score').textContent = formatScore(this.hunt ? huntBest() : this.leaderboard.getBest());
   }
 
   /** Shares the finished run and any that are still waiting first, so the table that comes back includes them. */
@@ -2105,6 +2160,10 @@ export class Game {
       // Near-freeze bullet-time slow-motion during cinematics so player never crashes or loses track!
       const simDt = rawDt * (this.cinematics.active ? 0.04 : 1);
       this.elapsed += simDt;
+      if (this.hunt?.tick(simDt)) {
+        void this.end();
+        return this.renderFrame(timestamp);
+      }
 
       // Post-hit invulnerability blink & camera shake decay
       if (this.invulnTimer > 0) {

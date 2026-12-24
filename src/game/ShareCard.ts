@@ -5,6 +5,7 @@ export type ShareRun = {
   score: number;
   color: string;
   url: string;
+  message?: string; // Replaces the usual line, for a mode with its own scores
 };
 
 const SIZE = 1080;
@@ -81,7 +82,7 @@ export class ShareCard {
     const blob = await drawCard(run);
     this.file = new File([blob], 'arcdrivers-skor.png', { type: 'image/png' });
     this.url = run.url;
-    this.text = `ArcDrivers'ta ${run.score.toLocaleString('tr-TR')} puan yaptım. Sen de kendini dene!`;
+    this.text = run.message ?? `ArcDrivers'ta ${run.score.toLocaleString('tr-TR')} puan yaptım. Sen de kendini dene!`;
     URL.revokeObjectURL(this.downloadEl.href);
     this.imageEl.src = this.downloadEl.href = URL.createObjectURL(blob);
     this.sendEl.hidden = !navigator.canShare?.({ files: [this.file] });
