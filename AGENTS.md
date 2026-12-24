@@ -71,5 +71,4 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 ## Open
 
-- Confirm real FPS on players' machines: ask them to play with `?fps` and share the numbers. Collecting them in Supabase was turned down.
 - Live races: confirm on real devices and connections.
