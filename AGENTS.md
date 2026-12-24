@@ -38,7 +38,8 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - Every spawn must pass `canPlace` in `RoadPath.ts`, so a drivable route always stays open. Using only two lanes too long triggers roadwork (`updateRoadwork`).
 - Combo points wait in a pool: banked when the combo ends cleanly, lost on a crash. Each passed car counts as its own near miss.
 - Power-up order: cinematic, line finishes in the bubble (visible in the cinematic frame), then effects and HUD, then a short invulnerability (`POWERUP_GRACE_SECONDS`). The power timer starts after it, and near misses do not pay during it.
-- Alper: live stream, near misses raise the combo by two; must not go faster. Börta: only part of the traffic flees (`PANIC_SHARE`), the rest still hurts; immune to obstacles. Burak: side hits are free while drifting, head-on hits and obstacles are not. Umut: tank crushes traffic, chasing soldiers still hurt.
+- Balance: with equal skill all four drivers should score about the same (`TRICKS`); measure all four before changing a power. No trick raises the multiplier by more than one.
+- Alper: live stream, near misses pay more points; must not go faster. Börta: only part of the traffic flees (`PANIC_SHARE`, once within `PANIC_DISTANCE`) and each one that does counts for the combo; the rest still hurts; immune to obstacles. Burak: side hits are free while drifting, head-on hits and obstacles are not. Umut: tank crushes traffic and obstacles, which is all it pays (no near misses), chasing soldiers still hurt. A soldier takes an ordinary obstacle's turn.
 
 ## Performance rules
 
@@ -49,10 +50,10 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 ## Leaderboard
 
-- Names are claimed with a PIN. The browser may only call the functions in `supabase/season2.sql` and `season2-run-ids.sql`, never the tables.
+- Names are claimed with a PIN. The browser may only call the functions in `supabase/season2.sql`, `season2-run-ids.sql` and `season3.sql`, never the tables.
 - `.env` is committed on purpose: the URL and publishable key are public. Never put a secret key there.
 - Without a connection the game falls back to scores on this device. A signed-in player's run waits in the browser until the server confirms it and is sent again on the next table refresh or `online` event; its `p_run_id` keeps a repeat from adding a second row.
-- Season 2 is live; season 1 (`public.scores`) is a closed archive. The Supabase connector reaches the "ArcDrivers" project, which is the live database: ask before changing schema or player data, and add every schema change to `supabase/` as SQL.
+- Season 3 is live. Evrim had every earlier score deleted; `submit_run` answers but drops runs that do not say season 3 (`SEASON`), so old open games cannot add old-rule scores. The Supabase connector reaches the "ArcDrivers" project, which is the live database: ask before changing schema or player data, and add every schema change to `supabase/` as SQL.
 - Scores from tests must not reach the live table: stub `game.leaderboard.submitShared` and `saveLocal`.
 
 ## Live races

@@ -199,6 +199,7 @@ export class Obstacles {
   soldierTimer: number;
   items: ObstacleEntry[];
   spawnDistance: number; // Road left to drive before the next obstacle
+  turnsTaken: number; // Ordinary obstacles to leave out, because a soldier stood in for them
   unusedSeconds: number[]; // Per lane, time since the player last drove in it
   roadworkAfter: number; // Unused seconds that bring roadwork
   roadworkDistance: number; // Road left to drive before roadwork may be tried again
@@ -214,6 +215,7 @@ export class Obstacles {
     this.soldierTimer = 6;
     this.items = [];
     this.spawnDistance = 65;
+    this.turnsTaken = 0;
     this.unusedSeconds = [0, 0, 0];
     this.roadworkAfter = rollRoadworkDelay();
     this.roadworkDistance = 0;
@@ -253,6 +255,19 @@ export class Obstacles {
       shouted: false,
     });
     return mesh;
+  }
+
+  /** A soldier takes an ordinary obstacle's turn, so Umut meets no more hazards than the other drivers. */
+  spawnSoldier(lane: number, z = OBSTACLE_SPAWN_Z): void {
+    this.turnsTaken++;
+    this.spawn(lane, z, 'soldier');
+  }
+
+  /** Is this obstacle's turn already used up by a soldier? */
+  giveUpTurn(): boolean {
+    if (!this.turnsTaken) return false;
+    this.turnsTaken--;
+    return true;
   }
 
   /** A barrier with an arrow towards the open lane: -1 left, 1 right. */
@@ -319,7 +334,7 @@ export class Obstacles {
       return;
     }
     this.soldierTimer = 7 + Math.random() * 4;
-    this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)], OBSTACLE_SPAWN_Z, 'soldier');
+    this.spawnSoldier(freeLanes[Math.floor(Math.random() * freeLanes.length)]);
   }
 
   updateSoldier(item: ObstacleEntry, dt: number, playerX: number, playerZ: number, tank: boolean): void {
@@ -346,7 +361,7 @@ export class Obstacles {
     if (!this.planned && this.spawnDistance <= 0 && this.items.filter((item) => item.kind !== 'soldier').length < MAX_OBSTACLES) {
       const freeLanes = this.findSafeLanes(OBSTACLE_SPAWN_Z, worldSpeed, playerX, playerZ);
       if (freeLanes.length) {
-        this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)]);
+        if (!this.giveUpTurn()) this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)]);
         const density = 1 - Math.exp(-distance / OBSTACLE_RAMP_METERS);
         this.spawnDistance = THREE.MathUtils.lerp(OBSTACLE_SPACING.start, OBSTACLE_SPACING.end, density) * (0.75 + Math.random() * 0.5);
       } else {
@@ -430,6 +445,7 @@ export class Obstacles {
     this.items.length = 0;
     this.soldierTimer = 6;
     this.spawnDistance = 65;
+    this.turnsTaken = 0;
     this.unusedSeconds.fill(0);
     this.roadworkAfter = rollRoadworkDelay();
     this.roadworkDistance = 0;

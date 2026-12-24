@@ -17,7 +17,7 @@ export class LeaderboardScreen {
   body = document.querySelector<HTMLElement>('#board-rows')!;
   note = document.querySelector<HTMLElement>('#board-note')!;
   scroller = document.querySelector<HTMLElement>('#board-scroll')!;
-  week = false;
+  period = 'all'; // 'all', 'week' or 'today'
   character: string | null = null;
   playerName = '';
   request = 0; // Only the latest request may draw
@@ -41,7 +41,7 @@ export class LeaderboardScreen {
     periods.hidden = !service.isShared; // Runs on this device carry no date
     periods.querySelectorAll<HTMLButtonElement>('button').forEach((button) => {
       button.addEventListener('click', () => {
-        this.week = button.dataset.period === 'week';
+        this.period = button.dataset.period ?? 'all';
         this.press(periods, button);
       });
     });
@@ -58,7 +58,7 @@ export class LeaderboardScreen {
   }
 
   async load(): Promise<void> {
-    const query = { limit: BOARD_ROWS, character: this.character, week: this.week };
+    const query = { limit: BOARD_ROWS, character: this.character, week: this.period === 'week', today: this.period === 'today' };
     const request = ++this.request;
     if (!this.service.isShared) {
       this.draw(this.service.getLocalTable(query, this.playerName), 'BU CİHAZIN SKORLARI');

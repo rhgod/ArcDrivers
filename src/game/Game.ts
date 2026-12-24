@@ -46,13 +46,15 @@ const MAX_COMBO = 8;
 // Time to land the next trick; it tightens with the multiplier so that big pools do get banked
 const COMBO_SECONDS = 5;
 const MAX_COMBO_SECONDS = 2.5;
-// Near misses risk a life, so they pay more than anything a power-up does for free
+// Every power is worth about the same over a run; measure all four drivers again before changing one of these.
+// The tank pays no near misses, so its crushes pay more than a brush does.
 const TRICKS = {
   nearMiss: { label: 'YAKIN GEÇİŞ', points: 100, steps: 1 },
-  nearMissLive: { label: 'CANLI YAYINDA!', points: 100, steps: 2 }, // Alper's power protects him from nothing, so it pays double. The double step alone does that
+  nearMissLive: { label: 'CANLI YAYINDA!', points: 140, steps: 1 }, // Alper's power protects him from nothing, so it pays more, without racing up the multiplier
+  scare: { label: 'PANİKLE KAÇTI', points: 60, steps: 1 }, // Börta's fleeing cars can't be brushed, so they count by themselves
   smash: { label: 'YOLDAN ÇIKTI', points: 80, steps: 1 },
-  crush: { label: 'EZİLDİ', points: 60, steps: 1 },
-  crushObstacle: { label: 'ENGEL EZİLDİ', points: 40, steps: 1 },
+  crush: { label: 'EZİLDİ', points: 220, steps: 1 },
+  crushObstacle: { label: 'ENGEL EZİLDİ', points: 180, steps: 1 },
 };
 const LEADERBOARD_ROWS = 5;
 const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
@@ -86,7 +88,7 @@ const POWERUP_WARNING = 1.5; // Seconds left when the screen frame starts to fli
 const TANK_SCALE = 0.92;
 
 const POWERUP_LABELS: Record<CharacterId, string> = {
-  alper: 'YAKIN GEÇ, ÇİFT KOMBO!',
+  alper: 'YAKIN GEÇ, FAZLA KAZAN!',
   borta: 'TRAFİK PANİKTE!',
   burak: 'YANDAN VUR, UÇUR!',
   umut: 'TANK MODU — EZ GEÇ!',
@@ -342,6 +344,9 @@ export class Game {
         this.audio.tankBlast();
         this.landTrick('crush');
         this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.6, 0)), count: 18, color: 0xff8c3d, speed: 7, size: 0.16, life: 0.65, gravity: 3.5 });
+      },
+      onScare: () => {
+        if (this.invulnTimer <= 0 && this.powerGrace <= 0) this.landTrick('scare');
       },
     });
 
@@ -1117,10 +1122,10 @@ export class Game {
         // Waits for nobody: with a power still running this one is missed
         if (!this.pickups.length && !this.powerUp && !this.pendingPowerUp) this.addPickup(lane, PICKUP_SPAWN_Z + since * PICKUP_SPEED);
       } else if (item.type === 'soldier') {
-        if (this.obstacles.soldiersEnabled) this.obstacles.spawn(lane, OBSTACLE_SPAWN_Z + since, 'soldier');
+        if (this.obstacles.soldiersEnabled) this.obstacles.spawnSoldier(lane, OBSTACLE_SPAWN_Z + since);
       } else if (item.detour !== undefined) {
         this.obstacles.spawnRoadwork(lane, item.detour, OBSTACLE_SPAWN_Z + since);
-      } else {
+      } else if (!this.obstacles.giveUpTurn()) {
         this.obstacles.spawn(lane, OBSTACLE_SPAWN_Z + since, item.kind);
       }
     }
@@ -1562,7 +1567,7 @@ export class Game {
   landTrick(kind: keyof typeof TRICKS): void {
     const { label, points, steps } = TRICKS[kind];
     if (!this.combo) this.moodStickers.clear(); // The last combo's stickers left with it
-    this.combo = Math.min(MAX_COMBO, this.combo + steps);
+    this.combo = THREE.MathUtils.clamp(this.combo + steps, 1, MAX_COMBO);
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const heat = (this.combo - 1) / (MAX_COMBO - 1);
     this.comboWindow = THREE.MathUtils.lerp(COMBO_SECONDS, MAX_COMBO_SECONDS, heat);
@@ -1623,7 +1628,7 @@ export class Game {
   }
 
   nearMiss(position: THREE.Vector3): void {
-    if (this.invulnTimer > 0 || this.powerGrace > 0) return; // No risk, no reward
+    if (this.invulnTimer > 0 || this.powerGrace > 0 || this.powerUp === 'umut') return; // No risk, no reward
     this.nearMisses++;
     if (this.powerUp === 'alper') {
       this.landTrick('nearMissLive');
