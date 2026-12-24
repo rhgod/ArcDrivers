@@ -3,8 +3,8 @@ import { animatePickup, createPickup } from '../models/PickupModels.ts';
 import { isClear } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 import { World, type MapId } from './World.ts';
-import { Traffic } from './Traffic.ts';
-import { Obstacles } from './Obstacles.ts';
+import { Traffic, TRAFFIC_KINDS } from './Traffic.ts';
+import { Obstacles, OBSTACLE_KINDS } from './Obstacles.ts';
 import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
 import { getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
@@ -13,8 +13,8 @@ import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
 import type { EnterStatus, RankedEntry, ScoreEntry } from './LeaderboardService.ts';
 import { LeaderboardScreen } from './LeaderboardScreen.ts';
-import { createCharacterVehicle, createTank, createPoliceCar } from '../models/ProceduralVehicles.ts';
-import { createDriver, animateDriver, createPoliceOfficer } from '../models/DriverModels.ts';
+import { createCharacterVehicle, createTank, createPoliceCar, createTrafficVehicle } from '../models/ProceduralVehicles.ts';
+import { createDriver, animateDriver, createPoliceOfficer, createSoldier } from '../models/DriverModels.ts';
 import { CHARACTERS, getCharacter } from './Characters.ts';
 import type { Character, CharacterId } from './Characters.ts';
 
@@ -32,9 +32,9 @@ type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
 const START_SPEED = 20;
-// Speed never stops climbing, but each gain takes longer: ~260 km/h after 1 min, ~360 after 3, ~470 after 10
-const SPEED_GAIN = 17;
-const SPEED_RAMP_SECONDS = 15;
+// Speed never stops climbing, but each gain takes longer: ~190 km/h after 10 s, ~300 after 1 min, ~380 after 3, ~475 after 10
+const SPEED_GAIN = 14;
+const SPEED_RAMP_SECONDS = 6;
 const KMH_PER_SPEED = 5.6;
 const POINTS_PER_METER = 0.5;
 const PICKUP_POINTS = 100;
@@ -49,7 +49,7 @@ const MAX_COMBO_SECONDS = 2.5;
 // Near misses risk a life, so they pay more than anything a power-up does for free
 const TRICKS = {
   nearMiss: { label: 'YAKIN GEÇİŞ', points: 100, steps: 1 },
-  nearMissLive: { label: 'CANLI YAYINDA!', points: 100, steps: 2 }, // Alper's speed only adds risk, so his power pays for using it. The double step alone doubles the points
+  nearMissLive: { label: 'CANLI YAYINDA!', points: 100, steps: 2 }, // Alper's power protects him from nothing, so it pays double. The double step alone does that
   smash: { label: 'YOLDAN ÇIKTI', points: 80, steps: 1 },
   crush: { label: 'EZİLDİ', points: 60, steps: 1 },
   crushObstacle: { label: 'ENGEL EZİLDİ', points: 40, steps: 1 },
@@ -65,6 +65,8 @@ const GRADES: [string, number][] = [['S', 25000], ['A', 12000], ['B', 5000], ['C
 // A crash brings the police; another one before they give up ends the run
 const POLICE_CHASE_DURATION = 12;
 const CRASH_GRACE_SECONDS = 1.65;
+// The road jumps from slow motion back to full speed here, so nothing can hit the player for a moment
+const POWERUP_GRACE_SECONDS = 1;
 const ANGRY_LINES = [
   'Önüne baksana be!',
   'Arabama vurdun!',
@@ -74,6 +76,9 @@ const ANGRY_LINES = [
   'Sigortayı arıyorum!',
 ];
 const formatScore = (score: number): string => String(Math.floor(score)).padStart(6, '0');
+
+const GRACE_RING_GEOM = new THREE.RingGeometry(2.45, 2.7, 40);
+GRACE_RING_GEOM.rotateX(-Math.PI / 2);
 
 const TRAIL_GEOM = new THREE.PlaneGeometry(0.16, 1.15);
 TRAIL_GEOM.rotateX(-Math.PI / 2);
@@ -152,6 +157,8 @@ export class Game {
   cutInDriver: CharacterId | null;
   cutInTime: number;
   invulnTimer: number;
+  powerGrace: number; // Protection left after a power-up cinematic
+  graceRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   shakeAmount: number;
   policeCar: THREE.Group | null;
   policeOfficer: THREE.Group | null;
@@ -213,6 +220,9 @@ export class Game {
     this.canvas = getElement<HTMLCanvasElement>('#game-canvas');
     this.world = new World(this.canvas);
     this.effects = new Effects(this.world.scene);
+    this.graceRing = new THREE.Mesh(GRACE_RING_GEOM, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    this.graceRing.visible = false;
+    this.world.scene.add(this.graceRing);
     this.audio = new AudioManager();
     this.audioVolumes = this.loadAudioVolumes();
     for (const category of Object.keys(DEFAULT_AUDIO_VOLUMES) as AudioCategory[]) {
@@ -283,6 +293,7 @@ export class Game {
 
     // Crash grace window + police chase car
     this.invulnTimer = 0;
+    this.powerGrace = 0;
     this.shakeAmount = 0;
     this.policeCar = null;
     this.policeOfficer = null;
@@ -403,12 +414,33 @@ export class Game {
     this.selectCharacter(this.selectedCharacterId, { playVoice: false });
     this.selectMap(this.loadMap());
     this.setMenu('welcome');
+    this.warmUp();
 
     this.animate = this.animate.bind(this);
     requestAnimationFrame(this.animate);
 
     const loading = getElement('#loading-screen');
     requestAnimationFrame(() => loading.classList.add('done'));
+  }
+
+  /** Builds and draws once whatever first appears mid-run, so models, shaders and textures do not stall the road. */
+  warmUp(): void {
+    const { world } = this;
+    const models = new THREE.Group();
+    for (const kind of new Set(TRAFFIC_KINDS)) models.add(createTrafficVehicle(kind, 'male'), createTrafficVehicle(kind, 'female'));
+    for (const kind of OBSTACLE_KINDS) models.add(this.obstacles.buildMesh(kind));
+    for (const char of CHARACTERS) {
+      models.add(createPickup(char));
+      world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
+    }
+    models.add(createTank(), createPoliceCar(), createSoldier());
+    world.renderer.initTexture(world.getBackdrop([POLICE_COLOR], true));
+    models.traverse((part) => { part.frustumCulled = false; });
+    this.effects.smoke(new THREE.Vector3(0, 0, -20), { count: 1, life: 0.01 });
+    world.scene.add(models);
+    world.render();
+    world.scene.remove(models);
+    this.previews.warmUp(this.cutInFaceEl);
   }
 
   loadSavedCharacter(): CharacterId {
@@ -1098,6 +1130,20 @@ export class Game {
     this.powerFrameEl.style.setProperty('--power-accent', char.stageColor);
     this.powerFrameEl.classList.remove('expiring');
     this.powerFrameEl.classList.add('active');
+    this.powerGrace = POWERUP_GRACE_SECONDS;
+    this.graceRing.material.color.set(char.stageColor);
+  }
+
+  /** Counts the protection down, but never lets it run out inside a car or an obstacle. */
+  updatePowerGrace(dt: number): void {
+    const player = this.player;
+    if (!player || this.powerGrace <= 0) return;
+    this.powerGrace -= dt;
+    const { x, z } = player.position;
+    if (this.powerGrace <= 0 && (this.traffic.isTouching(x, z) || this.obstacles.isTouching(x, z))) this.powerGrace = 0.05;
+    this.graceRing.visible = this.powerGrace > 0;
+    this.graceRing.position.set(x, 0.04, z);
+    this.graceRing.material.opacity = 0.85 * Math.min(1, this.powerGrace / 0.35);
   }
 
   setViewers(count: number): void {
@@ -1132,6 +1178,8 @@ export class Game {
 
   endPowerUp(): void {
     this.pendingPowerUp = null;
+    this.powerGrace = 0;
+    this.graceRing.visible = false;
     this.recorderEl.hidden = true;
     this.powerFrameEl.classList.remove('active', 'expiring');
     if (!this.powerUp) {
@@ -1212,7 +1260,7 @@ export class Game {
     this.trails.length = 0;
   }
 
-  updatePickups(simDt: number, effectiveSpeed: number): void {
+  updatePickups(simDt: number, speed: number): void {
     const player = this.player;
     if (!player) return;
     if (!this.pickups.length && !this.powerUp && !this.pendingPowerUp) {
@@ -1221,7 +1269,7 @@ export class Game {
     }
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
-      p.mesh.position.z += effectiveSpeed * PICKUP_SPEED * simDt;
+      p.mesh.position.z += speed * PICKUP_SPEED * simDt;
       animatePickup(p.mesh, this.totalTime);
       const dz = Math.abs(p.mesh.position.z - player.position.z);
       const dx = Math.abs(p.mesh.position.x - player.position.x);
@@ -1336,7 +1384,7 @@ export class Game {
   }
 
   nearMiss(position: THREE.Vector3): void {
-    if (this.invulnTimer > 0) return; // No risk, no reward
+    if (this.invulnTimer > 0 || this.powerGrace > 0) return; // No risk, no reward
     this.nearMisses++;
     this.bubbles.dismissNormalTraffic();
     if (this.powerUp === 'alper') {
@@ -1431,8 +1479,12 @@ export class Game {
     if (this.player?.userData.driver) this.player.userData.driver.visible = true;
   }
 
+  isProtected(): boolean {
+    return Boolean(this.cinematics.active) || this.invulnTimer > 0 || this.powerGrace > 0;
+  }
+
   handleObstacleHit(pos: THREE.Vector3, label = 'ENGEL!'): void {
-    if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
+    if (this.state !== 'playing' || this.isProtected()) return;
 
     this.burnCombo();
     this.audio.crash();
@@ -1447,7 +1499,7 @@ export class Game {
   }
 
   handleCrash(hitVehicle: THREE.Group | null, gender = 'male'): void {
-    if (this.state !== 'playing' || this.cinematics.active || this.invulnTimer > 0) return;
+    if (this.state !== 'playing' || this.isProtected()) return;
 
     this.burnCombo();
     this.audio.crash();
@@ -1606,6 +1658,7 @@ export class Game {
     // Speech runs on wall-clock time, so carry it across pauses and hidden tabs
     if (gap > 250) this.bubbles.delay(gap);
     this.lastFrame = timestamp;
+    if (this.state === 'playing' && gap <= 250) this.world.adaptResolution(gap);
     this.frameDt = rawDt;
     this.totalTime += rawDt;
     this.effects.update(rawDt);
@@ -1624,8 +1677,8 @@ export class Game {
       }
       if (this.shakeAmount > 0) this.shakeAmount = Math.max(0, this.shakeAmount - rawDt * 1.4);
 
-      // Power-up countdown pauses during the freeze-frame cinematic so players get the FULL playable duration!
-      if (this.powerUp && !this.cinematics.active) {
+      // Power-up countdown pauses during the freeze-frame cinematic and the grace after it so players get the FULL playable duration!
+      if (this.powerUp && !this.cinematics.active && this.powerGrace <= 0) {
         this.powerUpRemaining -= rawDt;
         this.powerFrameEl.classList.toggle('expiring', this.powerUpRemaining < POWERUP_WARNING);
         if (this.powerFillEl) {
@@ -1637,11 +1690,9 @@ export class Game {
         this.powerFillEl.style.transform = 'scaleX(1)';
       }
 
-      const baseSpeed = START_SPEED + SPEED_GAIN * Math.log1p(this.elapsed / SPEED_RAMP_SECONDS);
-      // ALPER POWER-UP: significantly faster speed!
-      const effectiveSpeed = this.powerUp === 'alper' ? baseSpeed * 1.5 : baseSpeed;
-      this.speed = effectiveSpeed;
-      const meters = simDt * effectiveSpeed * KMH_PER_SPEED / 3.6;
+      const speed = START_SPEED + SPEED_GAIN * Math.log1p(this.elapsed / SPEED_RAMP_SECONDS);
+      this.speed = speed;
+      const meters = simDt * speed * KMH_PER_SPEED / 3.6;
       this.distance += meters;
       this.score += meters * POINTS_PER_METER;
       this.updateCombo(simDt);
@@ -1744,7 +1795,7 @@ export class Game {
       // Scroll drift tire marks backward & expire them
       for (let i = this.trails.length - 1; i >= 0; i--) {
         const tr = this.trails[i];
-        tr.mesh.position.z += effectiveSpeed * simDt;
+        tr.mesh.position.z += speed * simDt;
         tr.life -= rawDt;
         if (tr.life <= 0 || tr.mesh.position.z > 20) {
           this.world.scene.remove(tr.mesh);
@@ -1821,19 +1872,20 @@ export class Game {
         this.world.camera.lookAt(this.player.position.x * 0.08, 0.9, -9);
         this.world.camera.rotation.z += (this.player.rotation.z * 0.12 - this.world.camera.rotation.z) * Math.min(1, rawDt * 3.2);
         // Clamp visual FOV ratio smoothly even as speed increases endlessly
-        const speedRatio = THREE.MathUtils.clamp((baseSpeed - START_SPEED) / 30, 0, 1);
-        const targetFov = this.powerUp === 'alper' ? 70 : 57 + speedRatio * 7;
+        const speedRatio = THREE.MathUtils.clamp((speed - START_SPEED) / 30, 0, 1);
+        const targetFov = 57 + speedRatio * 7;
         if (Math.abs(this.world.camera.fov - targetFov) > 0.1) {
           this.world.camera.fov += (targetFov - this.world.camera.fov) * Math.min(1, rawDt * 4);
           this.world.camera.updateProjectionMatrix();
         }
       }
 
-      this.world.update(simDt, effectiveSpeed);
-      const isInvuln = Boolean(this.cinematics.active) || this.invulnTimer > 0;
+      this.world.update(simDt, speed);
+      this.updatePowerGrace(rawDt);
+      const isInvuln = this.isProtected();
       this.traffic.update(
         simDt,
-        effectiveSpeed,
+        speed,
         this.player.position.x,
         this.player.position.z,
         this.distance,
@@ -1844,7 +1896,7 @@ export class Game {
       if (this.runEnded()) return this.renderFrame(timestamp);
       this.obstacles.update(
         simDt,
-        effectiveSpeed,
+        speed,
         this.player.position.x,
         this.player.position.z,
         this.distance,
@@ -1852,8 +1904,8 @@ export class Game {
         isInvuln,
       );
       if (this.runEnded()) return this.renderFrame(timestamp);
-      this.updatePickups(simDt, effectiveSpeed);
-      this.audio.update(effectiveSpeed * KMH_PER_SPEED, rawDt);
+      this.updatePickups(simDt, speed);
+      this.audio.update(speed * KMH_PER_SPEED, rawDt);
 
       this.speechTimer += rawDt;
       if (this.speechTimer > SPEECH_INTERVAL && !this.cinematics.active && (!this.powerUp || this.complainNext)) {
@@ -1870,7 +1922,7 @@ export class Game {
         this.lastScoreText = scoreText;
         this.scoreEl.textContent = scoreText;
       }
-      const speedText = String(Math.round(effectiveSpeed * KMH_PER_SPEED));
+      const speedText = String(Math.round(speed * KMH_PER_SPEED));
       if (speedText !== this.lastSpeedText) {
         this.lastSpeedText = speedText;
         this.speedEl.textContent = speedText;

@@ -41,7 +41,7 @@ export const CHARACTERS: Character[] = [
     colorHex: 0xff641f,
     bodyLabel: 'Normal • Kısa siyah saç',
     stageColor: '#ff4a12',
-    power: 'Canlı yayın: 1,5 kat hız, yakın geçişe çift kombo',
+    power: 'Canlı yayın: tek teker, yakın geçişe çift kombo',
     selectLines: [
       'Tek teker mi? Hep tek teker!',
       'Beni seç, videoda sen de çıkarsın.',

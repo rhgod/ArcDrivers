@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { setHeadlightBeams } from '../models/ProceduralVehicles.ts';
+import { mergeStatic } from '../models/MergeStatic.ts';
+
+const SLOW_FRAME_MS = 20; // Under 50 FPS
+const RESOLUTION_SAMPLE_MS = 2000;
 
 export type MapId = 'night' | 'day';
 
@@ -274,6 +278,9 @@ export class World {
   cityGroup!: THREE.Group;
   city!: THREE.Mesh[];
   lamps!: THREE.Group[];
+  maxPixelRatio = 1.5; // High-DPI screens gain little beyond this
+  sampledFrames = 0;
+  sampledMs = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
@@ -317,8 +324,7 @@ export class World {
       powerPreference: 'high-performance',
       stencil: false,
     });
-    // Cap DPR to 1.5 for blazing performance on Retina / high-DPI displays
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(this.getPixelRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = false;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -471,6 +477,7 @@ export class World {
         lamp.add(tree);
         this.dayProps.push(tree);
 
+        mergeStatic(lamp, `lamp:${side}`, [pool, tree]);
         lamp.position.set(side * 8.1, 0, 26 - i * 26);
         this.cityGroup.add(lamp);
         this.lamps.push(lamp);
@@ -570,6 +577,24 @@ export class World {
     }
   }
 
+  getPixelRatio(): number {
+    return Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
+  }
+
+  /** Trades sharpness for speed when frames keep coming late. Never goes back up, so the picture does not flicker. */
+  adaptResolution(frameMs: number): void {
+    if (this.getPixelRatio() <= 1) return;
+    this.sampledFrames++;
+    this.sampledMs += frameMs;
+    if (this.sampledMs < RESOLUTION_SAMPLE_MS) return;
+    const average = this.sampledMs / this.sampledFrames;
+    this.sampledFrames = 0;
+    this.sampledMs = 0;
+    if (average < SLOW_FRAME_MS) return;
+    this.maxPixelRatio = Math.max(1, this.getPixelRatio() - 0.25);
+    this.renderer.setPixelRatio(this.maxPixelRatio);
+  }
+
   render() {
     this.renderer.render(this.scene, this.camera);
   }
@@ -577,7 +602,7 @@ export class World {
   resize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(this.getPixelRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 }

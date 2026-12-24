@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { animateSoldier, createSoldier } from '../models/DriverModels.ts';
+import { mergeStatic } from '../models/MergeStatic.ts';
 import { canPlace } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 import { sharedCone, sharedCylinder, sharedLambert } from '../models/SharedGeometry.ts';
@@ -44,7 +45,7 @@ const OBSTACLE_LABELS = {
   soldier: 'ASKERE ALINIYORDUN!',
 };
 type ObstacleKind = keyof typeof OBSTACLE_LABELS;
-const OBSTACLE_KINDS: ObstacleKind[] = ['barrier', 'cones', 'barrels', 'crate', 'manhole'];
+export const OBSTACLE_KINDS: ObstacleKind[] = ['barrier', 'cones', 'barrels', 'crate', 'manhole'];
 
 function createBarrier() {
   const g = new THREE.Group();
@@ -154,6 +155,7 @@ const OBSTACLE_SPACING = { start: 210, end: 140 }; // Road driven between two ob
 const MAX_OBSTACLES = 5;
 const SPAWN_Z = -112;
 const HIT_REACH = 1.35;
+const HIT_WIDTH = 1.45;
 const SOLDIER_LINES = ['Umut! Celbin geldi!', 'Kaçma asker!', 'Vatan görevi seni bekler!', 'Postalların hazır Umut!'];
 const SOLDIER_CHASE_SPEED = 3.6;
 const SOLDIER_COMMIT_DISTANCE = 28; // Stops tracking here, leaving the player room to dodge
@@ -216,6 +218,12 @@ export class Obstacles {
   }
 
   buildMesh(kind: ObstacleKind): THREE.Group {
+    const mesh = this.buildParts(kind);
+    mergeStatic(mesh, `obstacle:${kind}`);
+    return mesh;
+  }
+
+  buildParts(kind: ObstacleKind): THREE.Group {
     switch (kind) {
       case 'barrier': return createBarrier();
       case 'cones': return createCones();
@@ -249,6 +257,12 @@ export class Obstacles {
     return this.items
       .filter((item) => !item.knocked && !item.crushed)
       .map(({ mesh }) => ({ lane: this.laneAt(mesh.position.x), z: mesh.position.z, speed: 1, half: HIT_REACH }));
+  }
+
+  /** Is the player on an obstacle that could still hit them? */
+  isTouching(playerX: number, playerZ: number): boolean {
+    return this.items.some(({ mesh, knocked, crushed }) => !knocked && !crushed
+      && Math.abs(mesh.position.z - playerZ) < HIT_REACH && Math.abs(mesh.position.x - playerX) < HIT_WIDTH);
   }
 
   laneAt(x: number): number {
@@ -376,7 +390,7 @@ export class Obstacles {
       const ahead = playerZ - mesh.position.z;
       const skipped = ahead < -HIT_REACH && ahead + worldSpeed * dt > HIT_REACH;
       const dx = Math.abs(mesh.position.x - playerX);
-      if ((Math.abs(ahead) < HIT_REACH || skipped) && dx < 1.45) {
+      if ((Math.abs(ahead) < HIT_REACH || skipped) && dx < HIT_WIDTH) {
         if (tank && item.kind !== 'soldier') {
           item.crushed = true;
           this.onCrush?.(mesh.position);

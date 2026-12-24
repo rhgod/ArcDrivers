@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from './MergeStatic.ts';
 import { sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from './SharedGeometry.ts';
 import { createDriver, createTrafficDriver } from './DriverModels.ts';
 import type { CharacterId } from '../game/Characters.ts';
@@ -98,6 +99,9 @@ const BEAM_GEOM = new THREE.PlaneGeometry(2.2, 4.6);
 BEAM_GEOM.rotateX(-Math.PI / 2);
 
 const lambert = sharedLambert;
+
+// Stands in for the body colour while a traffic model is built, so all colours share its merged geometry
+const PAINT = new THREE.MeshLambertMaterial();
 
 function box(
   parent: THREE.Object3D,
@@ -424,6 +428,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
   }
   root.userData.wheels = wheels;
   root.userData.model = variant;
+  mergeStatic(root, `hero:${variant}:${withDriver}`, [root.userData.driver, root.userData.steeringWheel, ...root.userData.windows, ...wheels]);
   return root;
 }
 
@@ -490,6 +495,7 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
   root.userData.frontWheel = frontWheel;
   root.userData.rearWheel = rearWheel;
   root.userData.driver = driver;
+  mergeStatic(root, `bike:${primary}:${secondary}:${withDriver}`, [frontWheel, rearWheel, driver]);
   return root;
 }
 
@@ -552,6 +558,7 @@ export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): TH
   root.add(turret);
   root.userData.turret = turret;
   root.userData.driver = driver;
+  mergeStatic(root, `tank:${withUmut}`, [turret, driver]);
   return root;
 }
 
@@ -573,7 +580,8 @@ export function createTrafficVehicle(kind = 'sedan', gender: 'male' | 'female' =
   const root = new THREE.Group();
   const colors = [0x8b95a0, 0x3b5870, 0x8f564a, 0xc2b299, 0x2b4257, 0x5c6970, 0x6f434a, 0x456b5b, 0xb8b8ba];
   const color = kind === 'taxi' ? 0xf2c229 : (kind === 'van' ? 0xe6e8eb : colors[Math.floor(Math.random() * colors.length)]);
-  const bodyMat = lambert(color);
+  let paint = color;
+  const bodyMat = PAINT;
 
   if (kind === 'van') {
     // Tall boxy white panel van / Istanbul dolmuş (Ford Transit / Doblo style)
@@ -688,7 +696,8 @@ export function createTrafficVehicle(kind = 'sedan', gender: 'male' | 'female' =
     const cargoW = 2.26;
     const l = 6.2;
     const cabColors = [0xe8edf2, 0xff7b29, 0x265999, 0xc93b3b];
-    const cabMat = lambert(cabColors[Math.floor(Math.random() * cabColors.length)]);
+    paint = cabColors[Math.floor(Math.random() * cabColors.length)];
+    const cabMat = PAINT;
     const cargoMat = lambert(0xdce2e8);
     const frameMat = MAT_INTERIOR;
     addShadow(root, cargoW + 0.7, l + 0.7);
@@ -782,8 +791,14 @@ export function createTrafficVehicle(kind = 'sedan', gender: 'male' | 'female' =
     box(root, 0.46, 0.1, 0.02, MAT_PLATE, 0, 0.45, l / 2 + 0.02);
   }
 
-  root.userData.wheels = root.children.filter((c) => c.type === 'Group' && c.children.length === 2);
+  const wheels = root.children.filter((c) => c.type === 'Group' && c.children.length === 2);
+  root.userData.wheels = wheels;
   root.userData.kind = kind;
+  mergeStatic(root, `traffic:${kind}:${gender}`, wheels, PAINT);
+  const paintMat = lambert(paint);
+  root.traverse((part) => {
+    if (part instanceof THREE.Mesh && part.material === PAINT) part.material = paintMat;
+  });
   return root;
 }
 
@@ -852,5 +867,6 @@ export function createPoliceCar() {
   root.userData.blueBar = blueBar;
   root.userData.redMat = redMat;
   root.userData.blueMat = blueFlashMat;
+  mergeStatic(root, 'police', [redBar, blueBar, ...wheels]);
   return root;
 }

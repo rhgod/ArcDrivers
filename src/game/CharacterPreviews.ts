@@ -3,6 +3,8 @@ import { createDriver, animateDriver } from '../models/DriverModels.ts';
 import { CHARACTERS } from './Characters.ts';
 import type { CharacterId } from './Characters.ts';
 
+const FRAME_SECONDS = 0.042; // Portraits run at 24 FPS
+
 type PreviewEntry = {
   id: CharacterId;
   ctx: CanvasRenderingContext2D;
@@ -19,6 +21,7 @@ export class CharacterPreviews {
   entries: PreviewEntry[] = [];
   active = false;
   lastRenderAt = 0;
+  lastCutInAt = -1;
   renderer: THREE.WebGLRenderer | null = null;
   camera: THREE.PerspectiveCamera;
 
@@ -64,9 +67,9 @@ export class CharacterPreviews {
 
   render(timeSec: number, speakingId: CharacterId | null = null): void {
     if (!this.active || !this.renderer) return;
-    if (timeSec - this.lastRenderAt < 0.042) return;
+    if (timeSec - this.lastRenderAt < FRAME_SECONDS) return;
     this.lastRenderAt = timeSec;
-    if (this.renderer.domElement.width !== this.width) this.renderer.setSize(this.width, this.height, false);
+    this.fit(this.width, this.height);
 
     for (const { id, ctx, scene, driver, headHeight, phase } of this.entries) {
       driver.rotation.y = 0.3 + Math.sin(timeSec * 0.7 + phase) * 0.18;
@@ -82,14 +85,32 @@ export class CharacterPreviews {
     }
   }
 
+  /** Setting a size clears and reallocates the canvas even when nothing changed. */
+  fit(width: number, height: number): void {
+    const canvas = this.renderer?.domElement;
+    if (canvas && (canvas.width !== width || canvas.height !== height)) this.renderer!.setSize(width, height, false);
+  }
+
+  /** Draws every close-up once while loading; the first one is slow and would stall the first cinematic. */
+  warmUp(canvas: HTMLCanvasElement): void {
+    for (const { id } of this.entries) {
+      this.lastCutInAt = -1;
+      this.renderCutIn(id, 0, canvas);
+    }
+    this.lastCutInAt = -1;
+  }
+
   /** Eyes-only close-up for the cinematic cut-in. */
   renderCutIn(id: CharacterId, timeSec: number, canvas: HTMLCanvasElement): void {
     const entry = this.entries.find((candidate) => candidate.id === id);
     const ctx = canvas.getContext('2d');
     if (!entry || !ctx || !this.renderer) return;
+    // The clock restarts with every shot
+    if (timeSec >= this.lastCutInAt && timeSec - this.lastCutInAt < FRAME_SECONDS) return;
+    this.lastCutInAt = timeSec;
     entry.driver.rotation.y = 0.22 - Math.min(0.2, timeSec * 0.1);
     animateDriver(entry.driver, timeSec, { mode: 'showcase', speaking: true, wind: 0.9 });
-    this.renderer.setSize(canvas.width, canvas.height, false);
+    this.fit(canvas.width, canvas.height);
     this.camera.aspect = canvas.width / canvas.height;
     this.camera.position.set(0, entry.headHeight + 0.01, 0.86);
     this.camera.updateProjectionMatrix();

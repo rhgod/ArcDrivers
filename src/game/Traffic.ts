@@ -5,7 +5,7 @@ import type { RoadBlock } from './RoadPath.ts';
 import type { CharacterId } from './Characters.ts';
 
 const LANES = [-4.15, 0, 4.15];
-const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
+export const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
 const MALE_LINES = [
   'Bu trafik hiç bitmiyor!',
   'Dikkat et kardeşim, solun boş!',
@@ -37,6 +37,7 @@ const LANE_SPACING = { start: 60, end: 40 };
 const SPAWN_Z = -115;
 const MAX_VEHICLES = 12;
 const DEFAULT_HALF_LENGTH = 2.35;
+const HIT_WIDTH = 1.58; // Between the centres of two cars
 const LONGEST_HALF_LENGTH = 3.45; // The bus
 
 type TrafficOptions = {
@@ -264,7 +265,7 @@ export class Traffic {
       const hitZ = vehicle.userData.halfLength ?? DEFAULT_HALF_LENGTH;
 
       // Collision handling depends on active character power-up!
-      if (dz < hitZ && dx < 1.58) {
+      if (dz < hitZ && dx < HIT_WIDTH) {
         // Already beside the car, or clipping it mid lane change: a side hit. Square on means Burak drove into it.
         const sideHit = item.alongside || dx > 0.8;
         if (powerUp === 'burak' && sideHit) {
@@ -304,11 +305,11 @@ export class Traffic {
         }
       }
 
-      item.alongside = dz < hitZ && dx >= 1.58;
+      item.alongside = dz < hitZ && dx >= HIT_WIDTH;
 
       const gap = playerZ - hitZ - vehicle.position.z;
       if (dx < 2.9 && gap < Math.max(NEAR_MISS_GAP, worldSpeed * item.speed * NEAR_MISS_SECONDS) && vehicle.position.z < playerZ + hitZ) item.close = true;
-      if (item.close && !item.near && !item.fleeing && gap <= 0 && dx >= 1.58) {
+      if (item.close && !item.near && !item.fleeing && gap <= 0 && dx >= HIT_WIDTH) {
         item.near = true;
         this.onNearMiss?.(vehicle.position);
         if (item.chatter && Math.random() > 0.4) {
@@ -323,6 +324,13 @@ export class Traffic {
         this.vehicles.splice(i, 1);
       }
     }
+  }
+
+  /** Is the player inside a car that could still hit them? */
+  isTouching(playerX: number, playerZ: number): boolean {
+    return this.vehicles.some(({ vehicle, knocked, crushed }) => !knocked && !crushed
+      && Math.abs(vehicle.position.z - playerZ) < (vehicle.userData.halfLength ?? DEFAULT_HALF_LENGTH)
+      && Math.abs(vehicle.position.x - playerX) < HIT_WIDTH);
   }
 
   getBlocks(): RoadBlock[] {

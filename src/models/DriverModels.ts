@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from './MergeStatic.ts';
 import { sharedIcosahedron, sharedLambert } from './SharedGeometry.ts';
 import type { CharacterId } from '../game/Characters.ts';
 
@@ -313,6 +314,11 @@ export function createDriver(characterId: CharacterId = 'alper', { pose = 'car',
     leftArm, rightArm, hairStrands, mouth,
     iqosProp, dumbbellProp, moneyProp, goproProp,
   };
+  // Everything animateDriver moves, scales or hides
+  mergeStatic(root, `driver:${characterId}:${pose}:${tankHatch}`, [
+    torsoPivot, headPivot, leftArm.shoulder, leftArm.elbow, rightArm.shoulder, rightArm.elbow, ...hairStrands, mouth,
+    iqosProp, dumbbellProp, moneyProp, goproProp,
+  ]);
   return root;
 }
 
@@ -375,6 +381,7 @@ export function createPoliceOfficer() {
 
   const pen = box(rightArm.hand, 0.018, 0.018, 0.22, bootMat, 0, 0.02, 0.12, -0.5, 0, 0.16);
   root.userData = { headPivot, leftArm, rightArm, clipboard, pen };
+  mergeStatic(root, 'officer', [headPivot, leftArm.shoulder, leftArm.elbow, rightArm.shoulder, rightArm.elbow]);
   return root;
 }
 
@@ -422,6 +429,7 @@ export function createSoldier(): THREE.Group {
 
   root.scale.setScalar(1.3);
   root.userData = { headPivot, legs, leftArm, rightArm, time: 0 };
+  mergeStatic(root, 'soldier', [headPivot, ...legs, leftArm, rightArm]);
   return root;
 }
 

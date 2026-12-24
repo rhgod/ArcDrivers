@@ -74,7 +74,7 @@ Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23)
 - [x] Zorluk: can yok. İlk çarpma polisi peşine takar (`POLICE_CHASE_DURATION`), bu sürede ikinci çarpma koşuyu bitirir; süre dolarsa polis gider ve döngü baştan başlar (`takeHit`). Süre sinematikte akmaz.
 - [x] Hızın üst sınırı yok, artış giderek yavaşlar (`SPEED_GAIN`). Trafik ve engeller zamana değil gidilen yola göre üretilir ve mesafeyle sıklaşır (`*_SPACING`).
 - [x] Geçiş garantisi: `RoadPath.ts` / `canPlace`, her yeni araç ve engelden önce açık bir rota kaldığını denetler. Üretimi değiştirirken bu denetimi atlama.
-- [x] Alper'in gücü "Canlı Yayın": hız 1,5 kat, yakın geçiş çarpanı 2 artırır (`nearMissLive`); bu puanı zaten ikiye katlar, taban puanı da artırmak Alper'i diğerlerinin çok önüne geçiriyordu. Güç boyunca ekran kamera arayüzüne döner (`.recorder`): REC süresi, kadraj, büyük izleyici sayacı; pil kalan güç süresidir. Bir kez araç üstünden atlama fikri şimdilik eklenmedi.
+- [x] Alper'in gücü "Canlı Yayın": yakın geçiş çarpanı 2 artırır (`nearMissLive`); bu puanı zaten ikiye katlar, taban puanı da artırmak Alper'i diğerlerinin çok önüne geçiriyordu. Güç boyunca ekran kamera arayüzüne döner (`.recorder`): REC süresi, kadraj, büyük izleyici sayacı; pil kalan güç süresidir. Bir kez araç üstünden atlama fikri şimdilik eklenmedi.
 - [x] İki şeritte kalma: bir kenar şerit ~10 sn kullanılmazsa diğer iki şeridi kapatan, oklu yol çalışması çıkar (`updateRoadwork`). `canPlace` denetiminden geçer; tankta çıkmaz.
 - [x] Yakın geçiş: geçilen her araç ayrı sayılır, bekleme süresi yok. Hız arttıkça ölçüt mesafeden süreye geçer (`NEAR_MISS_GAP`, `NEAR_MISS_SECONDS`), yoksa hızlı koşuda yakalanamaz.
 - [x] Toplanabilen objeler: `src/models/PickupModels.ts` — büyük, beyaz konturlu modeller, ışık sütunu; isim etiketi yok. Sonraki obje, önceki obje ve gücü bittikten sonra rastgele bir bekleyişle gelir (`PICKUP_WAIT`). Dönmez, sallanır; araç ve engellerle çakışmaz (`RoadBlock.passable`).
@@ -82,6 +82,15 @@ Mobil iyileştirmeler şimdilik kapsam dışı (kullanıcı kararı, 2026-12-23)
 - [x] Skor tablosu sayfası (`LeaderboardScreen.ts`): ilk 50, kendi sıran, dönem ve sürücü filtresi. Bitiş ve mola ekranında ana sayfa düğmesi.
 - [ ] Yayın sırası: `season2.sql` çalıştırılır → `main`e gönderilir → canlı denenir → `season1-close.sql` çalıştırılır. Yerel tablo anahtarı v3.
 - [x] Bitiş sahnesinde polis ve karakter diyalogları: karakter başına üç konuşma (`bustTalks`), sırayla üç replik, ~7 sn (`startPoliceFine`). "GEÇ" ile atlanır.
+
+## Faz 7 — Test geri bildirimleri (2026-12-24)
+
+- [x] Alper'in gücü artık hızlandırmaz ve kamera açısını genişletmez; tek teker, canlı yayın ve çift kombo kalır.
+- [x] Hız eğrisi başta daha dik: 10. sn'de ~190, 1. dk'da ~300 km/h; ~36. sn'den sonra eskisinden yavaş ivmelenir (`SPEED_GAIN`, `SPEED_RAMP_SECONDS`).
+- [x] Güç sinematiğinden sonra 1 sn koruma (`POWERUP_GRACE_SECONDS`), aracın altında halka. Temas sürerken bitmez, güç süresi korumadan sonra işler, yakın geçiş sayılmaz.
+- [x] Performans: modellerin sabit parçaları `MergeStatic.ts` ile birleşir; çizim çağrısı medyanı 377 → 144, elle ilerletilen karede medyan süre 5,8 → 3,6 ms (Intel UHD, 1024×768). Yeni modelde ayrı hareket eden, gizlenen veya renk değiştiren parçaları `moving` listesine ekle.
+- [x] İlk kez görünecek modeller, fonlar ve portreler yüklemede bir kez çizilir (`Game.warmUp`). Kareler sürekli 20 ms'yi aşarsa çözünürlük oranı 1'e kadar iner (`World.adaptResolution`).
+- [ ] Oyuncuların bilgisayarında gerçek FPS'i doğrula.
 
 ## Sıra
 
