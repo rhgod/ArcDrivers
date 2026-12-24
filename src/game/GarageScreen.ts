@@ -1,5 +1,5 @@
 /** "ÖZELLEŞTİR": a driver's missions and the looks on sale for them. */
-import { CURRENCY, ITEMS, REWARD_MISSIONS } from './Catalog.ts';
+import { amount, CURRENCY, ITEMS, REWARD_MISSIONS } from './Catalog.ts';
 import type { Item } from './Catalog.ts';
 import { CHARACTERS } from './Characters.ts';
 import type { CharacterId } from './Characters.ts';
@@ -44,7 +44,7 @@ export class GarageScreen {
     for (const button of document.querySelectorAll<HTMLElement>('#garage-drivers button')) {
       button.setAttribute('aria-pressed', String(button.dataset.char === driver));
     }
-    query('#garage-coins').textContent = `${progress.data.coins} ${CURRENCY}`;
+    query('#garage-coins').textContent = `${amount(progress.data.coins)} ${CURRENCY}`;
     query('#garage-days').textContent = progress.data.days ? `OYNADIĞIN GÜN: ${progress.data.days}` : '';
     query('#garage-missions').replaceChildren(...progress.missions(driver).map((mission) => {
       const row = node('li', '');
@@ -85,7 +85,7 @@ export class GarageScreen {
       action.disabled = true;
     } else {
       const short = item.price - progress.data.coins;
-      action.textContent = short > 0 ? `${item.price} • ${short} EKSİK` : `AL • ${item.price}`;
+      action.textContent = short > 0 ? `${amount(item.price)} • ${amount(short)} EKSİK` : `AL • ${amount(item.price)}`;
       action.disabled = short > 0;
       action.addEventListener('click', () => {
         if (!progress.buy(item)) return;
