@@ -282,20 +282,17 @@ function createDumbbell(): THREE.Group {
 }
 
 /**
- * The face of a lira note, in the muted tones and fine line work of the real ones. A rosette stands where their
- * portrait is.
+ * The face of a hundred dollar note: pale paper and dark green line work, which stand out on the saturated green of
+ * the beam. A rosette stands where the portrait is.
  */
-function banknote(value: string, light: string, dark: string): THREE.MeshBasicMaterial {
-  return print(`note-${value}`, 512, 256, (ctx) => {
-    const wash = ctx.createLinearGradient(0, 0, 512, 256);
-    wash.addColorStop(0, light);
-    wash.addColorStop(0.55, '#e8d9dc');
-    wash.addColorStop(1, light);
-    ctx.fillStyle = wash;
+function banknote(): THREE.MeshBasicMaterial {
+  return print('note-dollar', 512, 256, (ctx) => {
+    const dark = '#14502c';
+    ctx.fillStyle = '#cfe6b8';
     ctx.fillRect(0, 0, 512, 256);
     ctx.strokeStyle = dark;
     // Waves of thin lines across the paper
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha = 0.25;
     ctx.lineWidth = 2;
     for (let y = 24; y < 256; y += 16) {
       ctx.beginPath();
@@ -303,53 +300,52 @@ function banknote(value: string, light: string, dark: string): THREE.MeshBasicMa
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    ctx.lineWidth = 12;
-    ctx.strokeRect(6, 6, 500, 244);
-    // Rosette
+    ctx.lineWidth = 16;
+    ctx.strokeRect(8, 8, 496, 240);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(25, 25, 462, 206);
+    // Rosette in its oval frame
     ctx.fillStyle = dark;
     ctx.beginPath();
-    ctx.ellipse(385, 130, 82, 96, 0, 0, Math.PI * 2);
+    ctx.ellipse(196, 128, 76, 94, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#cfe6b8';
     for (let i = 0; i < 9; i++) {
       ctx.beginPath();
-      ctx.ellipse(385, 130, 72, 26, (i * Math.PI) / 9, 0, Math.PI * 2);
+      ctx.ellipse(196, 128, 66, 24, (i * Math.PI) / 9, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.fillStyle = dark;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.font = '900 112px Georgia, "Times New Roman", serif';
-    ctx.fillText(value, 30, 92);
-    ctx.font = '700 27px Georgia, "Times New Roman", serif';
-    ctx.fillText('TÜRK LİRASI', 34, 184);
-    ctx.fillText(value, 34, 224);
-    ctx.textAlign = 'right';
-    ctx.fillText('₺', 488, 40);
+    ctx.font = '900 54px Georgia, "Times New Roman", serif';
+    ctx.fillText('100', 72, 62);
+    ctx.fillText('100', 72, 196);
+    ctx.font = '900 150px Georgia, "Times New Roman", serif';
+    ctx.fillText('$', 408, 134);
   });
 }
 
 /** A bank bundle: many paper edges between two printed faces, held by a paper band. */
-function bundle(value: string, light: string, dark: string, edge: number): THREE.Group {
+function bundle(): THREE.Group {
   const wad = new THREE.Group();
-  addPart(wad, sharedBox(2.0, 1.02, 0.34), 0xe9e1d0);
-  for (const z of [-0.11, -0.04, 0.03, 0.1]) addDetail(wad, sharedBox(2.01, 1.03, 0.022), edge, { z });
-  addDetail(wad, sharedBox(2.01, 1.03, 0.04), edge, { z: 0.155 });
-  wad.add(place(new THREE.Mesh(sharedPlane(2.0, 1.02), banknote(value, light, dark)), { z: 0.177 }));
-  addDetail(wad, sharedBox(0.3, 1.07, 0.4), 0xf3d27a, { x: 0.06 }); // Bank band
-  addGlow(wad, sharedBox(0.045, 1.07, 0.01), 0xb8862b, { x: -0.03, z: 0.205 });
-  addGlow(wad, sharedBox(0.045, 1.07, 0.01), 0xb8862b, { x: 0.15, z: 0.205 });
+  addPart(wad, sharedBox(2.0, 1.02, 0.34), 0xdcebc9);
+  for (const z of [-0.11, -0.04, 0.03, 0.1]) addDetail(wad, sharedBox(2.01, 1.03, 0.022), 0x4e8a55, { z });
+  addDetail(wad, sharedBox(2.01, 1.03, 0.04), 0x4e8a55, { z: 0.155 });
+  wad.add(place(new THREE.Mesh(sharedPlane(2.0, 1.02), banknote()), { z: 0.177 }));
+  addDetail(wad, sharedBox(0.3, 1.07, 0.4), 0xfbf7ea, { x: 0.06 }); // Bank band
+  addGlow(wad, sharedBox(0.045, 1.07, 0.01), 0xd9a827, { x: -0.03, z: 0.205 });
+  addGlow(wad, sharedBox(0.045, 1.07, 0.01), 0xd9a827, { x: 0.15, z: 0.205 });
   return wad;
 }
 
-/** Umut's money: a bundle of 200 lira notes leaning on a bundle of 100s. */
+/** Umut's money: two bundles of dollars, one leaning on the other. */
 function createMoney(): THREE.Group {
   const g = new THREE.Group();
-  const back = bundle('100', '#86abdd', '#1f4272', 0x6f93c4);
+  const back = bundle();
   back.position.set(0.14, 0.34, -0.36);
   back.rotation.z = 0.2;
-  const top = bundle('200', '#c084bd', '#56235c', 0x9a689c);
+  const top = bundle();
   top.position.set(-0.06, -0.1, 0.08);
   top.rotation.z = -0.07;
   g.add(back, top);
