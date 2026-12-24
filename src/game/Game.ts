@@ -20,6 +20,8 @@ import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
 import type { EnterStatus, RankedEntry, ScoreEntry } from './LeaderboardService.ts';
 import { LeaderboardScreen } from './LeaderboardScreen.ts';
+import { milestones, resultNote } from './Goals.ts';
+import type { Milestone, Rival } from './Goals.ts';
 import { FpsMeter } from './FpsMeter.ts';
 import { createCharacterVehicle, createTank, createPoliceCar, createTrafficVehicle } from '../models/ProceduralVehicles.ts';
 import { createDriver, animateDriver, createPoliceOfficer, createSoldier } from '../models/DriverModels.ts';
@@ -57,6 +59,9 @@ const TRICKS = {
   crushObstacle: { label: 'ENGEL EZİLDİ', points: 180, steps: 1 },
 };
 const LEADERBOARD_ROWS = 5;
+const RIVAL_ROWS = 100; // The most the table gives at once
+const MILESTONE_TOAST_MS = 1800;
+const ENDING_TAP_DELAY_MS = 600;
 const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
   wrong_pin: 'Bu isim alınmış ve PIN tutmuyor. Seninse tekrar dene, değilse başka isim seç.',
   locked: 'Çok fazla yanlış PIN denendi. 15 dakika sonra tekrar dene.',
@@ -157,6 +162,11 @@ export class Game {
   powerGrace: number; // Protection left after a power-up cinematic
   graceRing: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
   shakeAmount: number;
+  rivals: Rival[] = []; // Everyone else's best on the shared table, as last seen
+  milestones: Milestone[] = []; // Still ahead in this run
+  bestBeforeRun = 0;
+  seenFine = false; // The full roadside scene plays once per visit
+  endedAt = 0;
   policeCar: THREE.Group | null;
   policeOfficer: THREE.Group | null;
   cinematicDriver: THREE.Group | null;
@@ -843,6 +853,10 @@ export class Game {
     getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
     getElement('#start-button').addEventListener('click', () => this.start());
     getElement('#restart-button').addEventListener('click', () => this.playAgain());
+    // A tap anywhere skips the ending, but not the tap that was still steering when the run ended
+    this.canvas.addEventListener('pointerdown', () => {
+      if (performance.now() - this.endedAt > ENDING_TAP_DELAY_MS) this.skipEnding();
+    });
     document.querySelector('#change-char-button')?.addEventListener('click', () => this.returnToMenu());
     getElement('#sound-toggle').addEventListener('click', () => {
       this.audio.setEnabled(!this.audio.enabled);
@@ -1226,6 +1240,8 @@ export class Game {
     this.shakeAmount = 0;
     this.state = 'playing';
     this.resetScore();
+    // A race has its own road and its own standings
+    this.milestones = this.race ? [] : milestones(this.leaderboard.getBest(), this.rivals);
     this.fpsMeter?.reset();
     this.elapsed = 0;
     this.speed = START_SPEED;
@@ -1644,12 +1660,12 @@ export class Game {
     this.effects.burst({ position: point, count: 8, color: 0x74dfff, speed: 2.8, size: 0.08, life: 0.4, gravity: 0.7 });
   }
 
-  showToast(message: string): void {
+  showToast(message: string, duration = 1100): void {
     const toast = getElement('#toast');
     toast.textContent = message;
     toast.classList.add('show');
     if (this.toastTimeout !== null) clearTimeout(this.toastTimeout);
-    this.toastTimeout = setTimeout(() => toast.classList.remove('show'), 1100);
+    this.toastTimeout = setTimeout(() => toast.classList.remove('show'), duration);
   }
 
   /** The finished run as a picture and a link to send to friends. */
@@ -1797,6 +1813,7 @@ export class Game {
   async end(): Promise<void> {
     if (this.state !== 'playing' || !this.player) return;
     this.state = 'ending';
+    this.endedAt = performance.now();
     this.reportRace();
     this.raceGhosts.clear();
     this.audio.stopGameplayAudio();
@@ -1836,7 +1853,8 @@ export class Game {
     getElement('#hud').classList.add('hidden');
     this.pauseButtonEl.hidden = true;
     this.skipButtonEl.hidden = false;
-    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!, getCharacter(this.selectedCharacterId));
+    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!, getCharacter(this.selectedCharacterId), this.seenFine);
+    this.seenFine = true;
     this.skipButtonEl.hidden = true;
     this.clearPolice();
     this.clearPoliceOfficer();
@@ -1846,7 +1864,7 @@ export class Game {
     this.audio.gameOver();
     const char = getCharacter(this.selectedCharacterId);
     const result = Math.floor(this.score);
-    const isRecord = result > this.leaderboard.getBest();
+    const best = this.leaderboard.getBest();
     const entry: ScoreEntry = {
       player: this.playerName || 'Sürücü',
       character: char.name,
@@ -1860,11 +1878,27 @@ export class Game {
     getElement('#final-distance').textContent = `${Math.floor(this.distance).toLocaleString('tr-TR')} M`;
     getElement('#final-combo').textContent = this.bestCombo ? `x${this.bestCombo}` : '—';
     getElement('#final-near').textContent = String(this.nearMisses);
-    getElement('#record-note').textContent = isRecord ? 'KENDİ REKORUN!' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
+    this.bestBeforeRun = best;
+    this.drawResultNote(result);
     this.setMenu('over');
     this.updateBest();
     if (this.race) this.drawRaceResult();
     else this.renderLeaderboard(entry);
+  }
+
+  drawResultNote(score: number): void {
+    getElement('#record-note').textContent = resultNote(score, this.bestBeforeRun, this.rivals);
+  }
+
+  /** Celebrates the record or a rival the moment the banked score goes past it. */
+  checkMilestones(): void {
+    let passed: Milestone | undefined;
+    while (this.milestones.length && this.score > this.milestones[0].score) {
+      const next = this.milestones.shift()!;
+      // Passing several at once: the record says the most, otherwise the highest rival
+      if (passed?.message !== 'YENİ REKOR!') passed = next;
+    }
+    if (passed) this.showToast(passed.message, MILESTONE_TOAST_MS);
   }
 
   updateBest(): void {
@@ -1887,8 +1921,13 @@ export class Game {
         await this.leaderboard.sendPending().catch((error) => console.warn('Waiting runs not sent yet:', error));
         if (signedIn && !this.leaderboard.session && this.menu === 'welcome') this.updatePlayerCard();
       }
-      const shared = await this.leaderboard.getShared(query);
+      // More rows than are shown, to know who is ahead of the player
+      const table = await this.leaderboard.getShared({ limit: RIVAL_ROWS });
       if (request !== this.leaderboardRequest) return;
+      const own = this.leaderboard.session?.name;
+      this.rivals = table.filter((row) => !row.is_me && row.player !== own).map((row) => ({ name: row.player, score: row.score }));
+      if (finished && this.state === 'over') this.drawResultNote(finished.score);
+      const shared = table.filter((row) => row.rank <= query.limit || row.is_me);
       this.drawLeaderboard(shared, saved ? 'SKOR TABLOSU' : 'GİRİŞ YAPMADIN • SKORUN BU CİHAZDA KALDI');
     } catch (error) {
       console.warn('Shared leaderboard unavailable, showing this device:', error);
@@ -1982,6 +2021,7 @@ export class Game {
       this.distance += meters;
       this.score += meters * POINTS_PER_METER;
       this.updateCombo(simDt);
+      this.checkMilestones();
       this.lane = this.targetLane;
 
       const targetX = LANE_X[this.targetLane];

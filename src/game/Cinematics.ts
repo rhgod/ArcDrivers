@@ -11,6 +11,8 @@ const RETURN_DURATION = 0.55; // Camera swing back behind the vehicle
 const TALK_START = 0.7; // The camera settles before anyone speaks
 const TALK_PAUSE = 1.25; // From the end of one line to the start of the next
 const TALK_GAP = 0.25; // The old bubble is gone before the other one answers
+const BRIEF_TALK_START = 0.3;
+const BRIEF_TAIL = 0.45;
 
 type PowerUpEvent = {
   type?: undefined;
@@ -31,6 +33,7 @@ type PoliceFineEvent = {
   character: THREE.Group;
   lines: { actor: THREE.Group; text: string; start: number; typed: number }[];
   spoken: number; // Lines already started
+  tail: number; // Held after the last line
   profile: Character;
   elapsed: number;
   resolve?: () => void;
@@ -116,11 +119,12 @@ export class Cinematics {
   }
 
   /** The officer and the caught driver trade three lines, one at a time. */
-  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group, profile: Character): Promise<void> {
+  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group, profile: Character, brief = false): Promise<void> {
     this.finish();
     const talk = profile.bustTalks[Math.floor(Math.random() * profile.bustTalks.length)];
-    let start = TALK_START;
-    const lines = talk.map((text, index) => {
+    let start = brief ? BRIEF_TALK_START : TALK_START;
+    // A repeat visit only gets the officer's opening line, so the next run is not far away
+    const lines = (brief ? talk.slice(0, 1) : talk).map((text, index) => {
       const line = { actor: index === 1 ? character : officer, text, start, typed: start + getLineDuration(text) };
       start = line.typed + TALK_PAUSE;
       return line;
@@ -133,6 +137,7 @@ export class Cinematics {
       character,
       lines,
       spoken: 0,
+      tail: brief ? BRIEF_TAIL : TALK_PAUSE,
       profile,
       elapsed: 0,
     };
@@ -269,7 +274,7 @@ export class Cinematics {
     const speaker = current && elapsed < current.typed ? current.actor : null;
     animateDriver(character, elapsed, { mode: 'sad', speaking: speaker === character });
     animatePoliceOfficer(officer, elapsed, speaker === officer);
-    if (elapsed >= lines[lines.length - 1].typed + TALK_PAUSE) this.finish();
+    if (elapsed >= lines[lines.length - 1].typed + event.tail) this.finish();
   }
 
   finish(): void {
