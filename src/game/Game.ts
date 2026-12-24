@@ -68,14 +68,6 @@ const CRASH_GRACE_SECONDS = 1.65;
 const POWERUP_GRACE_SECONDS = 1;
 const COUNTDOWN_SECONDS = 3;
 const RACE_RESULT_TITLE = 'YARIŞ SONUCU';
-const ANGRY_LINES = [
-  'Önüne baksana be!',
-  'Arabama vurdun!',
-  'Ehliyeti kasaptan mı aldın?!',
-  'Gözün kör mü kardeş?!',
-  'Kaza yaptık ya!',
-  'Sigortayı arıyorum!',
-];
 const formatScore = (score: number): string => String(Math.floor(score)).padStart(6, '0');
 
 const GRACE_RING_GEOM = new THREE.RingGeometry(2.45, 2.7, 40);
@@ -338,13 +330,7 @@ export class Game {
       getRoadBlocks,
       onCollision: (hitVehicle, gender) => this.handleCrash(hitVehicle, gender),
       onNearMiss: (position) => this.nearMiss(position),
-      onBubble: (vehicle, name, line, duration, gender, variant = 'normal') => {
-        this.bubbles.show(vehicle, name, line, Math.max(duration, 3200), {
-          role: 'traffic',
-          variant,
-          voice: gender,
-        });
-      },
+      onMood: (vehicle, mood) => this.bubbles.react(vehicle, mood),
       onSmash: (pos) => {
         this.audio.drift();
         this.landTrick('smash');
@@ -1616,7 +1602,6 @@ export class Game {
   nearMiss(position: THREE.Vector3): void {
     if (this.invulnTimer > 0 || this.powerGrace > 0) return; // No risk, no reward
     this.nearMisses++;
-    this.bubbles.dismissNormalTraffic();
     if (this.powerUp === 'alper') {
       this.landTrick('nearMissLive');
       this.cheerLiveStream();
@@ -1774,12 +1759,7 @@ export class Game {
         position: hitVehicle.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
         count: 14, color: 0xff9d43, speed: 5.5, size: 0.13, life: 0.5, gravity: 2.5,
       });
-      const shout = ANGRY_LINES[Math.floor(Math.random() * ANGRY_LINES.length)];
-      this.bubbles.show(hitVehicle, gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂', shout, 3200, {
-        role: 'traffic',
-        variant: 'reaction',
-        voice: gender,
-      });
+      this.bubbles.react(hitVehicle, 'angry');
     }
 
     this.takeHit('ÇARPTIN! POLİS PEŞİNDE!');

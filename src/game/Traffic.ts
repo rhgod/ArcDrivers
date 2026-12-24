@@ -6,23 +6,9 @@ import type { CharacterId } from './Characters.ts';
 
 const LANES = [-4.15, 0, 4.15];
 export const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
-const MALE_LINES = [
-  'Bu trafik hiç bitmiyor!',
-  'Dikkat et kardeşim, solun boş!',
-  'Aynaya baksana be!',
-  'Vay be, az daha gidiyorduk.',
-  'Şerit senin, bas devam!',
-];
-const FEMALE_LINES = [
-  'Dikkat etsene biraz!',
-  'Çok hızlı gidiyorsun!',
-  'İyi sıyırdın valla!',
-  'Şehir sürüşü bu kadar olur!',
-  'Önüne bak, aman!',
-];
-const KNOCKED_LINES = ['Yoldan çıktık!', 'Nasıl drift bu?!', 'O hareket öyle yapılmaz!'];
+/** What a traffic driver shows instead of saying something. */
+export type Mood = 'angry' | 'scared' | 'surprised';
 const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest must still be dodged
-const CRUSHED_LINES = ['Ezildim!', 'Tank geçti üstümden!', 'Arabam dümdüz oldu!'];
 
 // A car dodged this late, or brushed while changing lanes, is a near miss. Seconds take over from
 // distance at speed; otherwise the chance would shrink as the run gets faster.
@@ -44,14 +30,7 @@ type TrafficOptions = {
   getRoadBlocks?: () => RoadBlock[]; // Everything on the road, obstacles included
   onCollision?: (vehicle: THREE.Group, gender: string) => void;
   onNearMiss?: (position: THREE.Vector3) => void;
-  onBubble?: (
-    vehicle: THREE.Group,
-    name: string,
-    line: string,
-    duration: number,
-    voice: string | null,
-    variant: 'normal' | 'reaction',
-  ) => void;
+  onMood?: (vehicle: THREE.Group, mood: Mood) => void;
   onSmash?: (position: THREE.Vector3) => void;
   onCrush?: (position: THREE.Vector3) => void;
 };
@@ -75,7 +54,6 @@ type TrafficEntry = {
   crushed: boolean;
   crushT: number;
   chatter: boolean;
-  line: string;
 };
 
 export class Traffic {
@@ -83,30 +61,28 @@ export class Traffic {
   getRoadBlocks: () => RoadBlock[];
   onCollision?: TrafficOptions['onCollision'];
   onNearMiss?: TrafficOptions['onNearMiss'];
-  onBubble?: TrafficOptions['onBubble'];
+  onMood?: TrafficOptions['onMood'];
   onSmash?: TrafficOptions['onSmash'];
   onCrush?: TrafficOptions['onCrush'];
   vehicles: TrafficEntry[];
   spawnDistance: number; // Road left to drive before the next car
   planned: boolean; // In a race the cars come from the shared RoadPlan
-  lastPanicVoiceAt: number;
   panicQuota: number;
-  lastTrafficVoiceAt: number;
+  lastChatterAt: number;
 
-  constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onBubble, onSmash, onCrush }: TrafficOptions = {}) {
+  constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onMood, onSmash, onCrush }: TrafficOptions = {}) {
     this.scene = scene;
     this.getRoadBlocks = getRoadBlocks ?? (() => this.getBlocks());
     this.onCollision = onCollision;
     this.onNearMiss = onNearMiss;
-    this.onBubble = onBubble;
+    this.onMood = onMood;
     this.onSmash = onSmash;
     this.onCrush = onCrush;
     this.vehicles = [];
     this.spawnDistance = 12;
     this.planned = false;
-    this.lastPanicVoiceAt = 0;
     this.panicQuota = Math.random();
-    this.lastTrafficVoiceAt = -Infinity;
+    this.lastChatterAt = -Infinity;
   }
 
   spawn({ lane, z = TRAFFIC_SPAWN_Z, kind = null, chatter = true, speed = 0.85 + Math.random() * 0.24 }: {
@@ -118,7 +94,6 @@ export class Traffic {
   } = {}): TrafficEntry {
     const chosenKind = kind ?? TRAFFIC_KINDS[Math.floor(Math.random() * TRAFFIC_KINDS.length)];
     const gender: TrafficEntry['gender'] = Math.random() > 0.5 ? 'female' : 'male';
-    const pool = gender === 'female' ? FEMALE_LINES : MALE_LINES;
     const vehicle = createTrafficVehicle(chosenKind, gender);
     vehicle.position.set(LANES[lane ?? Math.floor(Math.random() * 3)], 0, z);
     vehicle.rotation.y = 0;
@@ -142,7 +117,6 @@ export class Traffic {
       crushed: false,
       crushT: 0,
       chatter,
-      line: pool[Math.floor(Math.random() * pool.length)],
     };
     this.vehicles.push(entry);
     return entry;
@@ -218,20 +192,13 @@ export class Traffic {
       }
 
       const distanceAhead = playerZ - vehicle.position.z;
-      if (item.chatter && !item.chatted && distanceAhead >= 15 && distanceAhead <= 50 && now - this.lastTrafficVoiceAt >= 2600) {
+      if (item.chatter && !item.chatted && distanceAhead >= 15 && distanceAhead <= 50 && now - this.lastChatterAt >= 2600) {
         item.chatted = true;
-        this.lastTrafficVoiceAt = now;
-        this.onBubble?.(
-          vehicle,
-          item.gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂',
-          item.line,
-          3500,
-          item.gender,
-          'normal',
-        );
+        this.lastChatterAt = now;
+        this.onMood?.(vehicle, Math.random() < 0.5 ? 'angry' : 'surprised');
       }
 
-      // BÖRTA POWER-UP: part of the traffic panics, yells "Eyvah kadın sürücü!", and flees away from her!
+      // BÖRTA POWER-UP: part of the traffic panics, takes fright and flees away from her!
       if (powerUp === 'borta') item.panics ??= this.rollPanic();
       if (powerUp === 'borta' && item.panics && vehicle.position.z < playerZ + 4) {
         if (!item.fleeing) {
@@ -241,16 +208,7 @@ export class Traffic {
           if (Math.abs(diff) > 0.6) item.fleeDir = Math.sign(diff);
           else item.fleeDir = vehicle.position.x >= 0 ? 1 : -1;
 
-          const playVoice = now - this.lastPanicVoiceAt > 650;
-          if (playVoice) this.lastPanicVoiceAt = now;
-          this.onBubble?.(
-            vehicle,
-            item.gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂',
-            'Eyvah kadın sürücü!',
-            3200,
-            playVoice ? item.gender : null,
-            'reaction',
-          );
+          this.onMood?.(vehicle, 'scared');
         }
         vehicle.position.x += item.fleeDir * 10.5 * dt;
         vehicle.rotation.y = item.fleeDir * 0.35;
@@ -277,16 +235,14 @@ export class Traffic {
           item.knockVx = dir * 19;
           item.knockSpin = dir * 7.5;
           this.onSmash?.(vehicle.position);
-          const line = KNOCKED_LINES[Math.floor(Math.random() * KNOCKED_LINES.length)];
-          this.onBubble?.(vehicle, item.gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂', line, 3200, item.gender, 'reaction');
+          this.onMood?.(vehicle, 'scared');
           continue;
         } else if (powerUp === 'umut') {
           // Umut crushes the car flat with his tank!
           item.crushed = true;
           item.crushT = 0.25;
           this.onCrush?.(vehicle.position);
-          const line = CRUSHED_LINES[Math.floor(Math.random() * CRUSHED_LINES.length)];
-          this.onBubble?.(vehicle, item.gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂', line, 3200, item.gender, 'reaction');
+          this.onMood?.(vehicle, 'scared');
           continue;
         } else if (powerUp === 'borta' && item.fleeing) {
           // Never crash while cars are actively fleeing from Börta
@@ -298,7 +254,7 @@ export class Traffic {
           // Briefly invulnerable during cinematic slow-mo or post-hit grace window
           continue;
         } else {
-          // Notify Game with the specific hit vehicle so it can shout an angry line & swerve aside
+          // Notify Game with the specific hit vehicle, which swerves aside
           item.fleeing = true;
           item.fleeDir = vehicle.position.x >= playerX ? 1 : -1;
           vehicle.position.x += item.fleeDir * 1.4;
@@ -315,7 +271,7 @@ export class Traffic {
         item.near = true;
         this.onNearMiss?.(vehicle.position);
         if (item.chatter && Math.random() > 0.4) {
-          this.onBubble?.(vehicle, item.gender === 'female' ? 'SÜRÜCÜ ♀' : 'SÜRÜCÜ ♂', item.line, 3200, item.gender, 'reaction');
+          this.onMood?.(vehicle, 'surprised');
         }
       }
       if (!item.passed && vehicle.position.z > playerZ + 4) {
