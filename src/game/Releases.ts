@@ -4,6 +4,8 @@ export const RELEASES = [
     version: '0.10.0',
     title: 'Sezon 4',
     notes: [
+      'Görevler daha çok altın veriyor; her görev günde bir kez ödüyor.',
+      'Market fiyatları yükseldi.',
       'Biriken kombo puanları artık sürüşü hızlandırıyor.',
       'Yeni mod Süre Avı: zamana karşı sür, numara yaparak süre kazan.',
       'Sürücü görevleri, yoldaki altınlar ve ÖZELLEŞTİR marketi eklendi.',

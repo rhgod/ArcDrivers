@@ -5,8 +5,8 @@ export const CURRENCY = 'ALTIN'; // A placeholder name; the coin's look is in Co
 /** Missions a driver has to finish for their reward skin, which money cannot buy. */
 export const REWARD_MISSIONS = 5;
 /**
- * The same ladder for every driver, 24.000 in all. A very good run pays about 600 (see Progress.ts), so buying
- * everything takes some 40 of them; the first trail is a couple of ordinary runs.
+ * The same ladder for every driver, 32.000 in all. A very good run pays about 600 (see Progress.ts), so buying
+ * everything takes 30-50 of them; the first trail is a few ordinary runs.
  */
 const PRICES = { firstTrail: 700, firstSkin: 1300, secondTrail: 2000, secondSkin: 4000 };
 
