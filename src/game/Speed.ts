@@ -13,7 +13,7 @@ export const POINTS_PER_METER = 0.5;
 
 // Good driving brings the hard part sooner: up to 110 km/h on top, about two thirds of it after 20 000 combo points
 const MOMENTUM_MAX_KMH = 110;
-const MOMENTUM_POINTS = 18000;
+const MOMENTUM_POINTS = 30000;
 
 /** Extra speed for the combo points banked in this run. */
 export const momentumAt = (points: number): number => (MOMENTUM_MAX_KMH / KMH_PER_SPEED) * -Math.expm1(-points / MOMENTUM_POINTS);
