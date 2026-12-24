@@ -15,6 +15,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/Characters.ts`: the four drivers and all their lines. `Cinematics.ts`, `SpeechBubbles.ts`, `CharacterPreviews.ts`: shots, bubbles, portraits.
 - `src/game/ShareCard.ts`: the score poster sent after a run.
 - `src/game/Goals.ts`: the record and rival a run is chasing. `Progress.ts`: wallet and each driver's missions; `Catalog.ts`: what is sold; `GarageScreen.ts`: the ÖZELLEŞTİR page; `MissionHud.ts`, `Coins.ts`.
+- `src/game/TimeHunt.ts`: the second mode, "Süre Avı": the countdown, what each trick pays in seconds, and its on-device record. Its scores never go to the table. Measure all four drivers again before changing its seconds.
 - `src/game/RoadPlan.ts`, `RaceRoom.ts`, `RaceGhosts.ts`, `RaceScreen.ts`: live races. `Speed.ts`: the speed curve.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
 - `src/models/`: procedural vehicles, drivers and pickups; `VehicleParts.ts` shapes the drivers' own vehicles (lofted car shell, wheels); `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.

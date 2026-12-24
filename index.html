@@ -82,6 +82,8 @@
         </div>
       </section>
 
+      <div id="time-hunt" class="time-hunt" role="timer" aria-label="Kalan süre" hidden><strong>30</strong><small></small></div>
+
       <div id="mission-hud" class="mission-hud" aria-label="Altın ve görevler">
         <strong class="coin-line"><i></i><span id="coin-count">0</span></strong>
         <ul></ul>
@@ -160,6 +162,11 @@
           <button type="button" class="map-card" data-map="day" aria-pressed="false"><canvas width="720" height="300"></canvas><strong>GÜNDÜZ</strong></button>
         </div>
         <div class="select-profile">
+          <div id="mode-picker" class="board-chips mode-picker" role="group" aria-label="Oyun modu">
+            <button type="button" data-mode="normal" aria-pressed="true">NORMAL</button>
+            <button type="button" data-mode="timed" aria-pressed="false">SÜRE AVI</button>
+          </div>
+          <span id="mode-note" class="mode-note"></span>
           <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
           <button id="map-back-button" class="select-start select-back" type="button"><span>← SÜRÜCÜYE DÖN</span></button>
         </div>
@@ -203,7 +210,7 @@
       <section id="game-over-screen" class="screen game-over-screen hidden">
         <h2 class="headline"><span>SÜRÜŞ</span> <span>BİTTİ!</span></h2>
         <div class="result-row">
-          <div class="result-card"><span>SKOR</span><strong id="final-score">0</strong><small id="record-note">YENİ REKOR</small></div>
+          <div class="result-card"><span id="final-mode">SKOR</span><strong id="final-score">0</strong><small id="record-note">YENİ REKOR</small></div>
           <div id="final-grade" class="result-grade">C</div>
         </div>
         <dl class="result-stats">
