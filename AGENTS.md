@@ -1,38 +1,65 @@
-# AI Agent Guide
+# ArcDrivers — agent guide
 
-## Project overview
+The only project notes; loaded in every session. Keep it under ~90 lines: record rules and decisions the code cannot show, replace what is outdated, and leave history to `git log`. No separate plan or progress files. `README.md` is for players.
 
-ArcDrivers is a browser-based, three-lane arcade driving game built with TypeScript, Three.js, and Vite. The interface is HTML/CSS layered over a WebGL canvas.
+Browser-based three-lane arcade driving game: TypeScript, Three.js, Vite, Bun. HTML/CSS interface over a WebGL canvas. Interface and dialogue are in Turkish.
+Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishes it (`.github/workflows/pages.yml`).
 
 ## Source map
 
-- `src/main.ts`: application entry point.
-- `src/game/Game.ts`: game state, gameplay loop, input, and feature coordination.
-- `src/game/World.ts`, `Traffic.ts`, `Obstacles.ts`, and `Effects.ts`: world simulation and gameplay entities.
-- `src/game/Characters.ts`, `Cinematics.ts`, and `SpeechBubbles.ts`: character data, dialogue, and cinematic flows.
-- `src/models/`: procedural vehicle/driver models and optional model loading.
-- `src/models/SharedGeometry.ts`: shared geometry/material caches; use these for anything built during a run instead of `new THREE.*Geometry`.
-- `src/models/MergeStatic.ts`: merges the parts of a model that never move on their own; list animated parts as `moving`.
-- `src/audio/AudioManager.ts`: generated music, vehicle audio, voice, and sound effects.
-- `src/style.css` and `index.html`: presentation, overlays, and accessible UI markup.
+`Game.ts` is ~2000 lines: search it, do not read it whole.
 
-## Working conventions
+- `src/game/Game.ts`: state, loop, input, scoring, power-ups, police chase, menus.
+- `src/game/World.ts`: scene, camera, city, day/night `looks`. `Effects.ts`: particles.
+- `src/game/Traffic.ts`, `Obstacles.ts`, `RoadPath.ts`: spawning, collisions, guaranteed open route.
+- `src/game/Characters.ts`: the four drivers and all their lines. `Cinematics.ts`, `SpeechBubbles.ts`, `CharacterPreviews.ts`: shots, bubbles, portraits.
+- `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
+- `src/models/`: procedural vehicles, drivers and pickups; `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
+- `src/audio/AudioManager.ts`: generated music, engines, voice, effects.
+- `src/style.css`, `index.html`: overlays and markup.
 
-- Follow the existing TypeScript style and strict type checking. Keep `.ts` extensions on relative imports, as used in the project.
-- Keep changes focused and preserve unrelated worktree changes. Do not edit generated `dist/` output.
-- Reuse the current game systems rather than adding parallel managers or dependencies for small features.
-- Keep the interface responsive and usable with both keyboard and mobile controls.
-- Preserve the separate music, vehicle/effect, and voice volume controls, and stop gameplay audio when a run ends.
-- Power-up dialogue belongs in the cinematic speech bubble. The character finishes the line before the power-up effects and HUD activate; keep the bubble visible in the cinematic camera frame.
-- Optional vehicle models must not be required for the game to run; preserve the procedural fallback.
+## Conventions
 
-## Validation
+- Match the existing strict TypeScript style; keep `.ts` on relative imports. Never edit `dist/`.
+- Keep changes focused, preserve unrelated worktree changes, extend existing systems instead of adding managers or dependencies.
+- Keep keyboard and touch controls working. Further mobile polish is out of scope for now.
+- Keep separate music, vehicle/effect and voice volumes; stop gameplay audio when a run ends.
+- Optional models must never be required; keep the procedural fallback.
+- Poster look: the game itself is black and white (`--brand` / `BRAND_COLOR`), the home screen uses all four drivers' colours (`--crew` / `CREW_COLORS`), `--stage` is the selected driver's colour. Keep CSS and TS values in sync.
 
-Use Bun, the package manager declared in `package.json`:
+## Gameplay rules
 
-```sh
-bun run typecheck
-bun run build
-```
+- No lives: the first crash starts a police chase (`POLICE_CHASE_DURATION`), a second one during it ends the run.
+- Speed has no cap but its growth slows (`SPEED_GAIN`, `SPEED_RAMP_SECONDS`). Traffic and obstacles spawn by distance, not time (`*_SPACING`).
+- Every spawn must pass `canPlace` in `RoadPath.ts`, so a drivable route always stays open. Using only two lanes too long triggers roadwork (`updateRoadwork`).
+- Combo points wait in a pool: banked when the combo ends cleanly, lost on a crash. Each passed car counts as its own near miss.
+- Power-up order: cinematic, line finishes in the bubble (visible in the cinematic frame), then effects and HUD, then a short invulnerability (`POWERUP_GRACE_SECONDS`). The power timer starts after it, and near misses do not pay during it.
+- Alper: live stream, near misses raise the combo by two; must not go faster. Börta: only part of the traffic flees (`PANIC_SHARE`), the rest still hurts; immune to obstacles. Burak: side hits are free while drifting, head-on hits and obstacles are not. Umut: tank crushes traffic, chasing soldiers still hurt.
 
-`bun run build` includes the TypeScript check. There is no test script in `package.json`; run the relevant checks after code changes and do not claim unrun tests.
+## Performance rules
+
+- Anything built during a run uses the `shared*` caches, not `new THREE.*Geometry`.
+- Models go through `mergeStatic`. List parts that move, hide or change colour as `moving`, or they freeze.
+- Anything that first appears mid-run belongs in `Game.warmUp`.
+- Reference: about 144 draw calls while driving (377 before merging).
+
+## Leaderboard
+
+- Names are claimed with a PIN. The browser may only call the functions in `supabase/season2.sql`, never the tables.
+- `.env` is committed on purpose: the URL and publishable key are public. Never put a secret key there.
+- Without a connection the game falls back to scores on this device.
+- Season 2 is live; season 1 (`public.scores`) is a closed archive. The Supabase connector reaches the "ArcDrivers" project, which is the live database: ask before changing schema or player data, and add every schema change to `supabase/` as SQL.
+- Scores from tests must not reach the live table: stub `game.leaderboard.submitShared` and `saveLocal`.
+
+## Checks
+
+- `bun run typecheck`, `bun run build` (includes the typecheck). There are no automated tests; do not claim any.
+- Dev server: `arc-dev` in `.claude/launch.json`, port 5199.
+- The browser pane throttles frames, so FPS measured there is meaningless. Stub `requestAnimationFrame` and step `game.animate(ms)` by hand. Restart the server after edits before importing modules from the console, or a second copy of them loads.
+- If git reports a certificate error on Windows, use `git -c http.sslBackend=schannel …`; never disable verification.
+
+## Open
+
+- Confirm real FPS on players' machines.
+- "Share link" button.
+- Undecided idea: live races in rooms with ghost cars. Needs seeded, distance-based spawning and Supabase Realtime.
