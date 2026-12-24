@@ -221,37 +221,34 @@ function stitch(g: THREE.Group, x0: number, y0: number, x1: number, y1: number, 
 }
 
 /**
- * Börta's IQOS: an upright device in a tan leather sleeve sewn with cream thread, with a TEREA stick in its top.
- * Proportions follow the real pair (a stick about a quarter as wide as the device), a little thicker to stay visible.
+ * Börta's IQOS: a slim tan leather case, only as thick as the device inside it, sewn with cream thread, with a TEREA
+ * stick coming out of its top.
  */
 function createHeatStick(): THREE.Group {
   const g = new THREE.Group();
   const leather = 0xdca66c;
-  const front = 0.29;
-
-  // Device: the part standing clear of the sleeve
-  addPart(g, slab(0.76, 0.8, 0.42, 0.18), 0x49545f, { y: 0.27 });
-  addDetail(g, slab(0.78, 0.09, 0.44, 0.04), 0xd8b98c, { y: 0.58 }); // Metal collar
-  addDetail(g, sharedCylinder(0.17, 0.17, 0.06, 20), 0x20262e, { y: 0.69 });
+  const trim = 0xaa7040;
+  const front = 0.185;
 
   // TEREA: white paper, a teal flavour band and the mouth end
-  addPart(g, sharedCylinder(0.125, 0.125, 0.66, 20), 0xf7f4ec, { y: 1.0 });
-  addDetail(g, sharedCylinder(0.129, 0.129, 0.17, 20), 0x17a7a0, { y: 0.98 });
-  addDetail(g, sharedCylinder(0.128, 0.128, 0.025, 20), 0xd8b98c, { y: 1.1 });
-  addDetail(g, sharedCylinder(0.128, 0.128, 0.025, 20), 0xd8b98c, { y: 0.86 });
-  addGlow(g, sharedCylinder(0.085, 0.085, 0.01, 16), 0xd9c7a0, { y: 1.335 });
+  addPart(g, sharedCylinder(0.105, 0.105, 0.66, 20), 0xf7f4ec, { y: 0.93 });
+  addDetail(g, sharedCylinder(0.109, 0.109, 0.17, 20), 0x17a7a0, { y: 0.97 });
+  addDetail(g, sharedCylinder(0.108, 0.108, 0.025, 20), 0xd8b98c, { y: 1.09 });
+  addDetail(g, sharedCylinder(0.108, 0.108, 0.025, 20), 0xd8b98c, { y: 0.85 });
+  addGlow(g, sharedCylinder(0.07, 0.07, 0.01, 16), 0xd9c7a0, { y: 1.265 });
 
-  // Sleeve, a darker welt round its mouth and the seams
-  addPart(g, slab(0.96, 1.36, 0.56, 0.22), leather, { y: -0.52 });
-  addDetail(g, slab(0.98, 0.11, 0.58, 0.05), 0xaa7040, { y: 0.14 });
-  stitch(g, -0.36, -1.05, -0.36, -0.02, front);
-  stitch(g, 0.36, -1.05, 0.36, -0.02, front);
-  stitch(g, -0.33, -1.07, 0.33, -1.07, front);
-  stitch(g, -0.33, 0.02, 0.33, 0.02, front);
+  // Case, a darker welt round its mouth and the seams
+  addPart(g, slab(0.66, 1.7, 0.34, 0.2), leather, { y: -0.23 });
+  addDetail(g, slab(0.68, 0.11, 0.36, 0.05), trim, { y: 0.54 });
+  addDetail(g, sharedCylinder(0.13, 0.13, 0.04, 20), 0x5e3a1e, { y: 0.63 }); // Opening for the stick
+  stitch(g, -0.23, -0.92, -0.23, 0.42, front);
+  stitch(g, 0.23, -0.92, 0.23, 0.42, front);
+  stitch(g, -0.2, -0.95, 0.2, -0.95, front);
+  stitch(g, -0.2, 0.44, 0.2, 0.44, front);
 
-  // Strap with a snap, holding the device in
-  addDetail(g, slab(0.22, 0.44, 0.09, 0.09), 0xaa7040, { y: 0.14, z: 0.31 });
-  addDetail(g, disc(0.075, 0.06), 0xe8cf9c, { y: 0.02, z: 0.36, ...FACING });
+  // Flap with a snap, closing the mouth
+  addDetail(g, slab(0.18, 0.36, 0.08, 0.08), trim, { y: 0.47, z: 0.2 });
+  addDetail(g, disc(0.065, 0.06), 0xe8cf9c, { y: 0.37, z: 0.245, ...FACING });
 
   const mark = print('iqos', 256, 96, (ctx) => {
     ctx.fillStyle = '#5e3414';
@@ -260,10 +257,10 @@ function createHeatStick(): THREE.Group {
     ctx.textBaseline = 'middle';
     ctx.fillText('IQOS', 128, 52);
   });
-  g.add(place(new THREE.Mesh(sharedPlane(0.68, 0.255), mark), { y: -0.56, z: front }));
+  g.add(place(new THREE.Mesh(sharedPlane(0.62, 0.232), mark), { y: -0.26, z: front, rz: Math.PI / 2 }));
 
-  g.rotation.z = -0.2;
-  g.position.y = -0.1;
+  g.rotation.z = -0.22;
+  g.position.y = -0.08;
   return g;
 }
 
@@ -284,56 +281,85 @@ function createDumbbell(): THREE.Group {
   return g;
 }
 
-/** A simple banknote in the colours of the real lira notes, without their portraits. */
-function banknote(value: string, paper: string, ink: string): THREE.MeshBasicMaterial {
-  return print(`note-${value}`, 256, 128, (ctx) => {
-    ctx.fillStyle = paper;
-    ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 7;
-    ctx.strokeRect(9, 9, 238, 110);
-    ctx.fillStyle = '#ffffff';
+/**
+ * The face of a lira note, in the muted tones and fine line work of the real ones. A rosette stands where their
+ * portrait is.
+ */
+function banknote(value: string, light: string, dark: string): THREE.MeshBasicMaterial {
+  return print(`note-${value}`, 512, 256, (ctx) => {
+    const wash = ctx.createLinearGradient(0, 0, 512, 256);
+    wash.addColorStop(0, light);
+    wash.addColorStop(0.55, '#e8d9dc');
+    wash.addColorStop(1, light);
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = dark;
+    // Waves of thin lines across the paper
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 2;
+    for (let y = 24; y < 256; y += 16) {
+      ctx.beginPath();
+      for (let x = 0; x <= 512; x += 8) ctx.lineTo(x, y + Math.sin(x / 38 + y / 30) * 9);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 12;
+    ctx.strokeRect(6, 6, 500, 244);
+    // Rosette
+    ctx.fillStyle = dark;
     ctx.beginPath();
-    ctx.ellipse(96, 72, 38, 40, 0, 0, Math.PI * 2);
+    ctx.ellipse(385, 130, 82, 96, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = ink;
-    ctx.textAlign = 'center';
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 9; i++) {
+      ctx.beginPath();
+      ctx.ellipse(385, 130, 72, 26, (i * Math.PI) / 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = dark;
     ctx.textBaseline = 'middle';
-    ctx.font = '900 62px sans-serif';
-    ctx.fillText('₺', 96, 75);
-    ctx.font = '900 66px "Arial Narrow", Arial, sans-serif';
-    ctx.fillText(value, 188, 74);
-    // Repeated along the top edge, which is all that shows of the notes behind
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 30px "Arial Narrow", Arial, sans-serif';
-    ctx.fillText(value, 218, 32);
+    ctx.textAlign = 'left';
+    ctx.font = '900 112px Georgia, "Times New Roman", serif';
+    ctx.fillText(value, 30, 92);
+    ctx.font = '700 27px Georgia, "Times New Roman", serif';
+    ctx.fillText('TÜRK LİRASI', 34, 184);
+    ctx.fillText(value, 34, 224);
+    ctx.textAlign = 'right';
+    ctx.fillText('₺', 488, 40);
   });
 }
 
-/** Umut's money: a fan of lira notes, the 200 in front on its bank band. */
+/** A bank bundle: many paper edges between two printed faces, held by a paper band. */
+function bundle(value: string, light: string, dark: string, edge: number): THREE.Group {
+  const wad = new THREE.Group();
+  addPart(wad, sharedBox(2.0, 1.02, 0.34), 0xe9e1d0);
+  for (const z of [-0.11, -0.04, 0.03, 0.1]) addDetail(wad, sharedBox(2.01, 1.03, 0.022), edge, { z });
+  addDetail(wad, sharedBox(2.01, 1.03, 0.04), edge, { z: 0.155 });
+  wad.add(place(new THREE.Mesh(sharedPlane(2.0, 1.02), banknote(value, light, dark)), { z: 0.177 }));
+  addDetail(wad, sharedBox(0.3, 1.07, 0.4), 0xf3d27a, { x: 0.06 }); // Bank band
+  addGlow(wad, sharedBox(0.045, 1.07, 0.01), 0xb8862b, { x: -0.03, z: 0.205 });
+  addGlow(wad, sharedBox(0.045, 1.07, 0.01), 0xb8862b, { x: 0.15, z: 0.205 });
+  return wad;
+}
+
+/** Umut's money: a bundle of 200 lira notes leaning on a bundle of 100s. */
 function createMoney(): THREE.Group {
   const g = new THREE.Group();
-  const notes = [
-    { value: '50', paper: '#f08a3c', ink: '#7a3206', side: 0xb8621f, rz: 0.66, z: -0.26 },
-    { value: '100', paper: '#4d8fe0', ink: '#0f2f66', side: 0x2c5fa6, rz: 0.3, z: -0.1 },
-    { value: '200', paper: '#b566c4', ink: '#4a1259', side: 0x83398f, rz: -0.08, z: 0.1 },
-  ];
-  for (const note of notes) {
-    const wad = new THREE.Group();
-    // Fanned about a point near the lower left corner, like notes held in a hand
-    addPart(wad, sharedBox(1.85, 0.94, 0.12), note.side, { x: 0.8 });
-    wad.add(place(new THREE.Mesh(sharedPlane(1.85, 0.94), banknote(note.value, note.paper, note.ink)), { x: 0.8, z: 0.066 }));
-    wad.position.set(-0.8, -0.2, note.z);
-    wad.rotation.z = note.rz;
-    g.add(wad);
-  }
-  addDetail(g, sharedBox(0.24, 1.0, 0.2), 0xf6f1e3, { x: -0.62, y: -0.16, z: 0.1, rz: -0.08 }); // Bank band
+  const back = bundle('100', '#86abdd', '#1f4272', 0x6f93c4);
+  back.position.set(0.14, 0.34, -0.36);
+  back.rotation.z = 0.2;
+  const top = bundle('200', '#c084bd', '#56235c', 0x9a689c);
+  top.position.set(-0.06, -0.1, 0.08);
+  top.rotation.z = -0.07;
+  g.add(back, top);
+  g.rotation.set(0.1, -0.22, 0.05);
   return g;
 }
 
 const ITEMS = {
   alper: { create: createCamera, size: 1.05, sway: 0.5 },
-  borta: { create: createHeatStick, size: 1.15, sway: 0.45 },
+  borta: { create: createHeatStick, size: 1.2, sway: 0.45 },
   burak: { create: createDumbbell, size: 1.15, sway: 0.3 }, // Turned further it reads as two rings
   umut: { create: createMoney, size: 1.12, sway: 0.4 },
 };
