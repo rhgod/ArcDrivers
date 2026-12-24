@@ -1,6 +1,15 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.11.0',
+    title: 'Yeni sesler',
+    notes: [
+      'Sürüşe yeni bir müzik geldi.',
+      'Sesler çok daha yüksek.',
+      'Motor artık vites atıyor ve tekdüze uğuldamıyor.',
+    ],
+  },
+  {
     version: '0.10.0',
     title: 'Sezon 4',
     notes: [
