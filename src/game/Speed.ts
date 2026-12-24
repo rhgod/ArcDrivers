@@ -6,6 +6,7 @@ const SPEED_RAMP_SECONDS = 6;
 export const KMH_PER_SPEED = 5.6;
 /** Everything on the road moves in road units; the score and the HUD count metres. */
 export const METERS_PER_UNIT = KMH_PER_SPEED / 3.6;
+export const POINTS_PER_METER = 0.5;
 
 export const speedAt = (elapsed: number): number => START_SPEED + SPEED_GAIN * Math.log1p(elapsed / SPEED_RAMP_SECONDS);
 

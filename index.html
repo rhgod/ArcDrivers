@@ -67,10 +67,10 @@
         </div>
         <div class="hud-center-wrap">
           <div class="hud-center"><span class="speed-label">HIZ</span><strong id="speed">124</strong><span>KM/H</span></div>
-          <div id="powerup-hud" class="powerup-hud hidden">
-            <span id="powerup-name">GÜÇLENDİRME</span>
-            <div class="powerup-bar"><div id="powerup-fill"></div></div>
-          </div>
+        </div>
+        <div id="powerup-hud" class="powerup-hud hidden">
+          <span id="powerup-name">GÜÇLENDİRME</span>
+          <div class="powerup-bar"><div id="powerup-fill"></div></div>
         </div>
         <div class="hud-right">
           <span class="eyebrow">EN İYİ</span>
@@ -115,7 +115,10 @@
             <p id="pin-hint" class="pin-hint">İsim yeniyse 4 haneli PIN'i sen belirlersin. Başka cihazda da onunla girersin.</p>
           </div>
           <span id="nickname-error" class="nickname-error" role="alert" hidden></span>
-          <button type="submit" class="primary-button"><span id="enter-label">KARAKTER SEÇ</span><b>→</b></button>
+          <div class="home-actions">
+            <button type="submit" class="primary-button"><span id="enter-label">KARAKTER SEÇ</span><b>→</b></button>
+            <button id="friends-button" class="secondary-button" type="button" hidden><span>ARKADAŞLARINLA OYNA</span></button>
+          </div>
         </form>
 
         <div class="leaderboard-box welcome-leaderboard">
@@ -123,7 +126,6 @@
           <ol id="welcome-leaderboard-list" class="leaderboard-list"></ol>
           <div class="board-links">
             <button class="board-link" data-open-board type="button">TÜM TABLO →</button>
-            <button class="board-link" data-share-link type="button">LİNKİ PAYLAŞ</button>
           </div>
         </div>
       </section>
@@ -151,7 +153,6 @@
         </div>
         <div class="select-profile">
           <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
-          <button id="create-room-button" class="select-start select-room" type="button" hidden><span>ARKADAŞLARLA YARIŞ</span></button>
           <button id="map-back-button" class="select-start select-back" type="button"><span>← SÜRÜCÜYE DÖN</span></button>
         </div>
         <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> BAŞLA <span class="keycap">ESC</span> GERİ</p>
@@ -163,6 +164,10 @@
           <span class="room-label">ODA <span id="room-code"></span></span>
           <ol id="room-list" class="leaderboard-list"></ol>
           <div id="room-drivers" class="board-chips" role="group" aria-label="Sürücün"></div>
+          <div id="room-maps" class="board-chips" role="group" aria-label="Harita">
+            <button type="button" data-map="night" aria-pressed="true">GECE</button>
+            <button type="button" data-map="day" aria-pressed="false">GÜNDÜZ</button>
+          </div>
           <span id="room-note" class="board-note" aria-live="polite"></span>
         </div>
         <div class="gameover-actions">
@@ -188,11 +193,11 @@
           <ol id="leaderboard-list" class="leaderboard-list"></ol>
           <div class="board-links">
             <button class="board-link" data-open-board type="button">TÜM TABLO →</button>
-            <button class="board-link" data-share-link type="button">LİNKİ PAYLAŞ</button>
           </div>
         </div>
         <div class="gameover-actions">
           <button id="restart-button" class="primary-button"><span>TEKRAR DENE</span><b>↻</b></button>
+          <button id="score-share-button" class="secondary-button" type="button"><span>SKORU PAYLAŞ</span></button>
           <button id="change-char-button" class="secondary-button"><span>SÜRÜCÜ DEĞİŞTİR</span></button>
           <button class="secondary-button" data-go-home type="button"><span>ANA SAYFA</span></button>
         </div>
@@ -227,6 +232,16 @@
           <button class="secondary-button" data-go-home type="button"><span>ANA SAYFA</span></button>
         </div>
       </section>
+      <dialog id="share-dialog" class="share-dialog" aria-label="Skorunu paylaş">
+        <img id="share-image" alt="Skor görselin" />
+        <div class="share-actions">
+          <button id="share-send-button" class="primary-button" type="button" hidden><span>PAYLAŞ</span><b>→</b></button>
+          <a id="share-download" class="secondary-button" download="arcdrivers-skor.png"><span>GÖRSELİ İNDİR</span></a>
+          <button id="share-copy-image" class="secondary-button" type="button" hidden><span>GÖRSELİ KOPYALA</span></button>
+          <button id="share-copy-link" class="secondary-button" type="button"><span>LİNKİ KOPYALA</span></button>
+          <button id="share-close" class="secondary-button" type="button"><span>KAPAT</span></button>
+        </div>
+      </dialog>
       <button id="skip-button" class="secondary-button skip-button" type="button" hidden><span>GEÇ</span></button>
 
       <div id="combo" class="combo" aria-hidden="true">

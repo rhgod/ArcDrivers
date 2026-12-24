@@ -101,10 +101,11 @@ export class CharacterPreviews {
   }
 
   /** Eyes-only close-up for the cinematic cut-in. */
-  renderCutIn(id: CharacterId, timeSec: number, canvas: HTMLCanvasElement): void {
+  renderCutIn(id: CharacterId, timeSec: number, canvas: HTMLCanvasElement, fresh = false): void {
     const entry = this.entries.find((candidate) => candidate.id === id);
     const ctx = canvas.getContext('2d');
     if (!entry || !ctx || !this.renderer) return;
+    if (fresh) this.lastCutInAt = -1;
     // The clock restarts with every shot
     if (timeSec >= this.lastCutInAt && timeSec - this.lastCutInAt < FRAME_SECONDS) return;
     this.lastCutInAt = timeSec;

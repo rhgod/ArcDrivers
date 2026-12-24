@@ -1,6 +1,7 @@
 import { CHARACTERS } from './Characters.ts';
 import type { CharacterId } from './Characters.ts';
 import type { MapId } from './World.ts';
+import { METERS_PER_UNIT, POINTS_PER_METER, travelAt } from './Speed.ts';
 
 // The same project as the leaderboard; without it the game offers no rooms
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
@@ -10,6 +11,7 @@ const HEARTBEAT_MS = 15000;
 // Cars are predicted from the shared speed curve, so a message is only needed when something changes, plus a slow pulse
 const PULSE_MS = 2000;
 const MIN_GAP_MS = 120;
+const SCORE_JUMP = 50; // A banked combo or a pickup, which others cannot work out
 /** Without a pulse for this long a racer is paused or gone. */
 export const STALE_MS = 7000;
 const RETRY_MS = [500, 1000, 2000, 4000];
@@ -41,6 +43,9 @@ type RoomEvents = {
 type Message = { topic: string; event: string; payload: Record<string, unknown>; ref: string | null };
 type Presences = Record<string, { metas?: Record<string, unknown>[] }>;
 
+/** Points earned just by driving between two moments of a run. */
+const driven = (from: number, to: number): number => (travelAt(to) - travelAt(from)) * METERS_PER_UNIT * POINTS_PER_METER;
+
 const randomBytes = (count: number): number[] => Array.from(crypto.getRandomValues(new Uint8Array(count)));
 
 export const createRoomCode = (): string =>
@@ -48,7 +53,7 @@ export const createRoomCode = (): string =>
 
 /** The room code in an invitation link, or null. */
 export function readRoomCode(search: string): string | null {
-  const code = (new URLSearchParams(search).get('oda') ?? '').trim().toUpperCase();
+  const code = (new URLSearchParams(search).get('room') ?? '').trim().toUpperCase();
   return code.length === CODE_LENGTH && Array.from(code).every((letter) => CODE_LETTERS.includes(letter)) ? code : null;
 }
 
@@ -117,11 +122,20 @@ export class RaceRoom {
     return performance.now() - racer.stateAt > STALE_MS;
   }
 
+  /** A racer's score right now: the last one they sent, plus what they have driven since. */
+  liveScore(racer: Racer): number {
+    const { state } = racer;
+    if (!state) return 0;
+    if (racer === this.me || racer.left || state.held || state.over) return state.score;
+    const since = Math.min(STALE_MS, performance.now() - racer.stateAt) / 1000 + this.latency;
+    return state.score + Math.floor(driven(state.elapsed, state.elapsed + since));
+  }
+
   /** Everyone who took part in this race, best score first. */
   getStandings(race: number): Racer[] {
     return [this.me, ...this.racers.values()]
       .filter((racer) => racer.state?.race === race)
-      .sort((a, b) => b.state!.score - a.state!.score || (a.id < b.id ? -1 : 1));
+      .sort((a, b) => this.liveScore(b) - this.liveScore(a) || (a.id < b.id ? -1 : 1));
   }
 
   connect(): void {
@@ -337,7 +351,8 @@ export class RaceRoom {
     this.me.state = state;
     this.me.stateAt = now;
     const last = this.sent;
-    const changed = !last || last.lane !== state.lane || last.held !== state.held || last.over !== state.over;
+    const changed = !last || last.lane !== state.lane || last.held !== state.held || last.over !== state.over
+      || state.score - last.score - driven(last.elapsed, state.elapsed) > SCORE_JUMP;
     // Stopping goes out at once: the page may be about to sleep
     const urgent = !last || (state.held && !last.held) || (state.over && !last.over);
     if (!urgent && now - this.sentAt < (changed ? MIN_GAP_MS : PULSE_MS)) return;

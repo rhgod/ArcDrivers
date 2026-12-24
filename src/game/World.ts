@@ -4,6 +4,7 @@ import { mergeStatic } from '../models/MergeStatic.ts';
 
 const SLOW_FRAME_MS = 20; // Under 50 FPS
 const RESOLUTION_SAMPLE_MS = 2000;
+const ROAD_HALF_VIEW = 5.3; // Three lanes and a kerb, in road units from the middle
 
 export type MapId = 'night' | 'day';
 
@@ -278,6 +279,7 @@ export class World {
   cityGroup!: THREE.Group;
   city!: THREE.Mesh[];
   lamps!: THREE.Group[];
+  pullback = 1; // How much further back the driving camera sits on tall windows
   maxPixelRatio = 1.5; // High-DPI screens gain little beyond this
   sampledFrames = 0;
   sampledMs = 0;
@@ -577,6 +579,18 @@ export class World {
     }
   }
 
+  /**
+   * Keeps all three lanes in view. A tall window shows too little to the sides, so there the driving camera moves
+   * back (`pullback`) and zooms out until the road fits; wide windows are left as they are.
+   */
+  fitRoad(driving: boolean): void {
+    const { aspect } = this.camera;
+    this.pullback = 1 + 0.35 * THREE.MathUtils.clamp((0.9 - aspect) / 0.45, 0, 1);
+    const seen = Math.tan(THREE.MathUtils.degToRad(57 / 2)) * aspect * 11 * this.pullback; // Half width beside the player
+    this.camera.zoom = driving ? Math.min(1, seen / ROAD_HALF_VIEW) : 1;
+    this.camera.updateProjectionMatrix();
+  }
+
   getPixelRatio(): number {
     return Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
   }
@@ -601,7 +615,7 @@ export class World {
 
   resize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
+    this.camera.updateProjectionMatrix(); // Game.fitScreen follows with the road framing
     this.renderer.setPixelRatio(this.getPixelRatio());
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }

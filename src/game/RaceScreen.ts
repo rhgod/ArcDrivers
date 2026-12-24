@@ -76,22 +76,34 @@ export class RaceScreen {
     else this.noteEl.textContent = room.isHost ? 'HERKES HAZIRSA BAŞLAT' : `${members[0].name} BAŞLATINCA YARIŞ BAŞLAR`;
   }
 
+  /** Who is where, and how many points each racer is ahead of (+) or behind (−) this player. */
   drawHud(room: RaceRoom, race: number): void {
-    const rows = room.getStandings(race).map((racer) => ({
-      racer,
-      score: racer.state!.score.toLocaleString('tr-TR'),
-      status: describe(racer, room),
-    }));
+    const standings = room.getStandings(race);
+    const mine = room.liveScore(room.me);
+    const place = `SIRAN ${standings.indexOf(room.me) + 1}/${standings.length}`;
+    const rows = standings.map((racer) => {
+      const gap = room.liveScore(racer) - mine;
+      const points = racer === room.me ? mine.toLocaleString('tr-TR') : `${gap < 0 ? '−' : '+'}${Math.abs(gap).toLocaleString('tr-TR')}`;
+      return { racer, points, status: describe(racer, room) };
+    });
     // Checked every frame, drawn only when a line changed
-    const key = rows.map(({ racer, score, status }) => `${racer.id}:${score}:${status}`).join('|');
+    const key = place + rows.map(({ racer, points, status }) => `${racer.id}:${points}:${status}`).join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
-    this.hudEl.replaceChildren(...rows.map(({ racer, score, status }) => {
+    const title = document.createElement('li');
+    title.className = 'race-place';
+    title.textContent = place;
+    this.hudEl.replaceChildren(title, ...rows.map(({ racer, points, status }, index) => {
       const row = document.createElement('li');
       row.classList.toggle('lb-me', racer === room.me);
       row.classList.toggle('race-out', status !== 'YOLDA');
       row.style.setProperty('--chip', getCharacter(racer.character).stageColor);
-      row.append(createCell('room-chip', ''), createCell('lb-name', racer.name), createCell('race-score', status === 'YOLDA' ? score : `${status} ${score}`));
+      row.append(
+        createCell('race-rank', String(index + 1)),
+        createCell('room-chip', ''),
+        createCell('lb-name', racer.name),
+        createCell('race-score', status === 'YOLDA' ? points : `${status} ${points}`),
+      );
       return row;
     }));
   }
@@ -115,7 +127,7 @@ export class RaceScreen {
         rank: index + 1,
         player: status === 'YAKALANDI' ? racer.name : `${racer.name} • ${status}`,
         character: getCharacter(racer.character).name,
-        score: racer.state!.score,
+        score: room.liveScore(racer),
         distance: 0,
         combo: 0,
         is_me: racer === room.me,

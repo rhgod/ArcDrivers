@@ -3,13 +3,15 @@ import { createCharacterVehicle } from '../models/ProceduralVehicles.ts';
 import { getCharacter } from './Characters.ts';
 import type { Character } from './Characters.ts';
 import type { Racer, RaceRoom } from './RaceRoom.ts';
-import { travelAt } from './Speed.ts';
 
 const LANE_X = [-4.15, 0, 4.15];
 const OPACITY = 0.5;
 const NEAR_OPACITY = 0.16; // On top of the player's own car, where it must not hide the road
-const VISIBLE_AHEAD = 110;
-const VISIBLE_BEHIND = 12;
+// Ghosts stand on the road by score, not by distance driven: the leader is up the road. The gap is squeezed so that
+// thousands of points still fit on screen; behind the player there is only room for a short stretch.
+const MAX_AHEAD = 80;
+const MAX_BEHIND = 5; // Any further and it would sit in front of the camera
+const roadOffset = (gap: number): number => gap > 0 ? MAX_AHEAD * gap / (gap + 1500) : MAX_BEHIND * gap / (600 - gap);
 
 type Ghost = {
   group: THREE.Group;
@@ -78,7 +80,7 @@ export class RaceGhosts {
     }
   }
 
-  update(dt: number, elapsed: number, playerX: number, race: number, room: RaceRoom): void {
+  update(dt: number, playerX: number, race: number, room: RaceRoom): void {
     for (const [id, ghost] of this.ghosts) {
       const racer = room.racers.get(id);
       const state = racer?.state;
@@ -88,20 +90,19 @@ export class RaceGhosts {
         ghost.offset = null;
         continue;
       }
-      // Speed follows from driving time, so a car can be moved on from its last message
-      const since = state.held ? 0 : (performance.now() - racer.stateAt) / 1000 + room.latency;
-      const offset = travelAt(state.elapsed + since) - travelAt(elapsed);
+      const offset = roadOffset(room.liveScore(racer) - room.liveScore(room.me));
       const x = LANE_X[state.lane];
       if (ghost.offset === null) {
         ghost.offset = offset;
         group.position.x = x;
       }
-      ghost.offset += (offset - ghost.offset) * (1 - Math.exp(-dt * 9));
+      ghost.offset += (offset - ghost.offset) * (1 - Math.exp(-dt * 3));
       group.position.x += (x - group.position.x) * (1 - Math.exp(-dt * 10.8)); // As fast as the player's car
       group.position.z = this.playerZ - ghost.offset;
-      group.visible = ghost.offset < VISIBLE_AHEAD && ghost.offset > -VISIBLE_BEHIND;
+      group.visible = true;
       const near = Math.abs(ghost.offset) < 6 && Math.abs(group.position.x - playerX) < 2;
       material.opacity += ((near ? NEAR_OPACITY : OPACITY) - material.opacity) * (1 - Math.exp(-dt * 8));
+      label.visible = ghost.offset > -2; // Behind the player a name tag would cover the road; the standings have it
       label.material.opacity = near ? 0.55 : 1;
     }
   }

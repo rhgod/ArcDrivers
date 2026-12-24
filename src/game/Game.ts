@@ -9,10 +9,11 @@ import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
 import { getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
 import { PICKUP_HALF_LENGTH, PICKUP_SPAWN_Z, PICKUP_SPEED, RoadPlan } from './RoadPlan.ts';
-import { KMH_PER_SPEED, METERS_PER_UNIT, speedAt, START_SPEED } from './Speed.ts';
+import { KMH_PER_SPEED, METERS_PER_UNIT, POINTS_PER_METER, speedAt, START_SPEED } from './Speed.ts';
 import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
 import { createGhost, RaceGhosts } from './RaceGhosts.ts';
 import { RaceScreen } from './RaceScreen.ts';
+import { ShareCard } from './ShareCard.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
@@ -37,7 +38,6 @@ type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board' | 'room';
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
-const POINTS_PER_METER = 0.5;
 const PICKUP_POINTS = 100;
 // Seconds of clear road before the next item; the wait starts only once the last item and its power are gone
 const PICKUP_WAIT = { min: 6, max: 20 };
@@ -185,6 +185,7 @@ export class Game {
   roomDrawTimer: number;
   raceGhosts: RaceGhosts;
   raceScreen: RaceScreen;
+  shareCard: ShareCard;
   traffic: Traffic;
   obstacles: Obstacles;
   cinematics: Cinematics;
@@ -427,7 +428,10 @@ export class Game {
 
     this.buildCharacterSelector();
     this.previews = new CharacterPreviews();
+    this.shareCard = new ShareCard();
     this.bindUI();
+    this.fitScreen();
+    window.addEventListener('resize', () => this.fitScreen());
     this.updateBest();
     this.renderLeaderboard();
     this.selectCharacter(this.selectedCharacterId, { playVoice: false });
@@ -624,6 +628,16 @@ export class Game {
     }
   }
 
+  /** The same picture on every screen: the interface scales with the window, and narrow windows step the camera back. */
+  fitScreen(): void {
+    const { innerWidth: width, innerHeight: height } = window;
+    const scale = width >= height ? Math.min(width / 1280, height / 720) : Math.min(width / 600, height / 1000);
+    const root = getElement('#game-root');
+    root.style.setProperty('--ui', String(THREE.MathUtils.clamp(scale, 0.72, 1.4)));
+    root.classList.toggle('touch', matchMedia('(pointer: coarse)').matches || width <= 820);
+    this.world.fitRoad(!this.menu);
+  }
+
   /** Every menu shares one poster stage; `null` clears it away for the drive. */
   setMenu(menu: MenuScreen | null): void {
     this.menu = menu;
@@ -634,7 +648,7 @@ export class Game {
     this.showroomPad.visible = menu !== null;
     this.showroomGroup.visible = menu !== null && menu !== 'welcome';
     this.world.camera.fov = menu ? 40 : 57;
-    this.world.camera.updateProjectionMatrix();
+    this.world.fitRoad(!menu);
     this.bubbles.clear();
     this.menuTalkTimer = 0.9;
 
@@ -807,8 +821,13 @@ export class Game {
     document.querySelectorAll('[data-open-board]').forEach((button) => {
       button.addEventListener('click', () => this.openBoard());
     });
-    document.querySelectorAll('[data-share-link]').forEach((button) => {
-      button.addEventListener('click', () => void this.shareLink());
+    getElement('#friends-button').addEventListener('click', () => void this.playWithFriends());
+    getElement('#score-share-button').addEventListener('click', () => void this.shareScore());
+    document.querySelectorAll<HTMLElement>('#room-maps button').forEach((button) => {
+      button.addEventListener('click', () => {
+        this.selectMap(button.dataset.map as MapId);
+        this.drawRoom();
+      });
     });
     getElement('#board-back-button').addEventListener('click', () => this.setMenu(this.boardReturn));
     document.querySelectorAll('[data-go-home]').forEach((button) => {
@@ -818,10 +837,9 @@ export class Game {
       button.addEventListener('click', () => this.chooseMap(button.dataset.map as MapId));
     });
     getElement('#map-button').addEventListener('click', () => this.confirmDriver());
-    getElement('#create-room-button').addEventListener('click', () => this.enterRoom(createRoomCode(), true));
     getElement('#room-start-button').addEventListener('click', () => this.startRoomRace());
     getElement('#room-share-button').addEventListener('click', () => void this.shareRoom());
-    getElement('#room-leave-button').addEventListener('click', () => this.returnToMenu());
+    getElement('#room-leave-button').addEventListener('click', () => this.returnToMenu('welcome'));
     window.addEventListener('pagehide', () => this.room?.leave());
     window.addEventListener('pageshow', (event) => { if (event.persisted && this.room) this.returnToMenu(); });
     getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
@@ -849,6 +867,7 @@ export class Game {
     getElement('#left-control').addEventListener('click', () => this.changeLane(-1));
     getElement('#right-control').addEventListener('click', () => this.changeLane(1));
     window.addEventListener('keydown', (event) => {
+      if (this.shareCard.isOpen) return; // The dialog handles its own keys
       if (['ArrowLeft', 'ArrowRight', ' '].includes(event.key)) event.preventDefault();
       if (event.key === 'ArrowLeft' || event.key.toLowerCase() === 'a') this.changeLane(-1);
       if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') this.changeLane(1);
@@ -932,15 +951,29 @@ export class Game {
 
   /** Signs in when needed, then moves on to the drivers. */
   async enterGame(): Promise<void> {
-    if (this.entering) return;
+    if (!await this.ensurePlayer()) return;
+    this.setMenu('select');
+    void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
+  }
+
+  /** Straight from the title screen into a new room. */
+  async playWithFriends(): Promise<void> {
+    if (!await this.ensurePlayer() || this.menu !== 'welcome') return;
+    this.enterRoom(createRoomCode(), true);
+    void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
+  }
+
+  /** False while the name or PIN still needs attention. */
+  async ensurePlayer(): Promise<boolean> {
+    if (this.entering) return false;
     if (!this.leaderboard.session) {
       let name = this.nicknameInputEl.value.trim();
-      if (!name) return this.showEnterError('Devam etmek için takma adını yaz.', this.nicknameInputEl);
+      if (!name) { this.showEnterError('Devam etmek için takma adını yaz.', this.nicknameInputEl); return false; }
       if (this.leaderboard.isShared && !this.offlineOffered) {
         const pin = this.pinInputEl.value;
-        if (!/^\d{4}$/.test(pin)) return this.showEnterError(ENTER_ERRORS.bad_pin, this.pinInputEl);
+        if (!/^\d{4}$/.test(pin)) { this.showEnterError(ENTER_ERRORS.bad_pin, this.pinInputEl); return false; }
         const owned = await this.signIn(name, pin);
-        if (!owned) return;
+        if (!owned) return false;
         name = owned; // Spelled the way its owner first wrote it
       }
       this.playerName = name;
@@ -948,8 +981,7 @@ export class Game {
       this.updatePlayerCard();
       void this.renderLeaderboard();
     }
-    this.setMenu('select');
-    void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
+    return true;
   }
 
   async signIn(name: string, pin: string): Promise<string | null> {
@@ -1003,7 +1035,7 @@ export class Game {
   }
 
   updateRoomButtons(): void {
-    getElement('#create-room-button').hidden = !this.leaderboard.isShared;
+    getElement('#friends-button').hidden = !this.leaderboard.isShared || Boolean(this.invitedTo);
     getElement('#map-button span').textContent = this.invitedTo ? 'YARIŞ ODASINA GİR' : 'HARİTAYA GEÇ';
   }
 
@@ -1025,7 +1057,9 @@ export class Game {
 
   drawRoom(): void {
     this.roomDrawTimer = 0.5;
-    if (this.room) this.raceScreen.drawRoom(this.room, this.countdownTimer > 0);
+    if (!this.room) return;
+    this.raceScreen.drawRoom(this.room, this.countdownTimer > 0);
+    getElement('#room-maps').hidden = !this.room.isHost; // The host's map goes out with the start
   }
 
   /** Forgets the room and the invitation, so the next run is a solo one. */
@@ -1047,7 +1081,7 @@ export class Game {
 
   shareRoom(): Promise<void> | undefined {
     if (!this.room) return;
-    return this.shareLink(`${location.origin}${location.pathname}?oda=${this.room.code}`, 'ArcDrivers\'ta yarışalım! Odaya gir:');
+    return this.shareLink(`${location.origin}${location.pathname}?room=${this.room.code}`, 'ArcDrivers\'ta yarışalım! Odaya gir:');
   }
 
   startRoomRace(): void {
@@ -1115,7 +1149,7 @@ export class Game {
   updateRace(dt: number): void {
     if (!this.race || !this.room || !this.player) return;
     this.reportRace();
-    this.raceGhosts.update(dt, this.elapsed, this.player.position.x, this.race.seed, this.room);
+    this.raceGhosts.update(dt, this.player.position.x, this.race.seed, this.room);
     this.raceScreen.drawHud(this.room, this.race.seed);
   }
 
@@ -1219,7 +1253,7 @@ export class Game {
     player.visible = true;
     player.position.set(0, 0, PLAYER_Z);
     player.rotation.set(0, Math.PI, 0);
-    this.world.camera.position.set(0, 4.9, 12.2);
+    this.world.camera.position.set(0, 4.9 * this.world.pullback, PLAYER_Z + 10.2 * this.world.pullback);
     this.world.camera.lookAt(0, 0.9, -9);
 
     getElement('#hud').classList.remove('hidden');
@@ -1603,14 +1637,23 @@ export class Game {
     this.toastTimeout = setTimeout(() => toast.classList.remove('show'), 1100);
   }
 
+  /** The finished run as a picture and a link to send to friends. */
+  shareScore(): Promise<void> {
+    const canvas = document.createElement('canvas');
+    canvas.width = 720;
+    canvas.height = 230;
+    this.previews.renderCutIn(this.selectedCharacterId, 0, canvas, true);
+    return this.shareCard.open({
+      face: canvas,
+      player: this.playerName || 'Sürücü',
+      score: Math.floor(this.score),
+      color: getCharacter(this.selectedCharacterId).stageColor,
+      url: getElement<HTMLMetaElement>('meta[property="og:url"]').content, // The live game, also from a local copy
+    });
+  }
+
   /** Phones and tablets open their share sheet, other devices copy the link. */
-  async shareLink(
-    url = getElement<HTMLMetaElement>('meta[property="og:url"]').content, // The live game, also from a local copy
-    invitation?: string,
-  ): Promise<void> {
-    const text = invitation ?? (this.menu === 'over'
-      ? `ArcDrivers'ta ${Math.floor(this.score).toLocaleString('tr-TR')} puan yaptım. Beni geçebilir misin?`
-      : 'ArcDrivers: Sürücünü seç, trafikten sıyrıl, komboyu yakma!');
+  async shareLink(url: string, text: string): Promise<void> {
     if ('share' in navigator && matchMedia('(pointer: coarse)').matches) {
       try {
         await navigator.share({ title: 'ArcDrivers', text, url });
@@ -2099,8 +2142,8 @@ export class Game {
         const sx = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
         const sy = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
         this.world.camera.position.x += (this.player.position.x * 0.16 - this.world.camera.position.x) * Math.min(1, rawDt * 2.6);
-        this.world.camera.position.y += (4.9 - this.world.camera.position.y) * Math.min(1, rawDt * 2.4);
-        this.world.camera.position.z += (12.2 - this.world.camera.position.z) * Math.min(1, rawDt * 2.4);
+        this.world.camera.position.y += (4.9 * this.world.pullback - this.world.camera.position.y) * Math.min(1, rawDt * 2.4);
+        this.world.camera.position.z += (PLAYER_Z + 10.2 * this.world.pullback - this.world.camera.position.z) * Math.min(1, rawDt * 2.4);
         this.world.camera.position.x += sx;
         this.world.camera.position.y += sy;
         this.world.camera.lookAt(this.player.position.x * 0.08, 0.9, -9);

@@ -2,7 +2,7 @@
 
 The only project notes; loaded in every session. Keep it under ~90 lines: record rules and decisions the code cannot show, replace what is outdated, and leave history to `git log`. No separate plan or progress files. `README.md` is for players.
 
-Browser-based three-lane arcade driving game: TypeScript, Three.js, Vite, Bun. HTML/CSS interface over a WebGL canvas. Interface and dialogue are in Turkish.
+Browser-based three-lane arcade driving game: TypeScript, Three.js, Vite, Bun. HTML/CSS interface over a WebGL canvas. Interface and dialogue are in Turkish; code, identifiers, comments and URL parameters are English.
 Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishes it (`.github/workflows/pages.yml`).
 
 ## Source map
@@ -13,6 +13,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/World.ts`: scene, camera, city, day/night `looks`. `Effects.ts`: particles.
 - `src/game/Traffic.ts`, `Obstacles.ts`, `RoadPath.ts`: spawning, collisions, guaranteed open route.
 - `src/game/Characters.ts`: the four drivers and all their lines. `Cinematics.ts`, `SpeechBubbles.ts`, `CharacterPreviews.ts`: shots, bubbles, portraits.
+- `src/game/ShareCard.ts`: the score poster sent after a run.
 - `src/game/RoadPlan.ts`, `RaceRoom.ts`, `RaceGhosts.ts`, `RaceScreen.ts`: live races. `Speed.ts`: the speed curve.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
 - `src/models/`: procedural vehicles, drivers and pickups; `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
@@ -23,7 +24,8 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 - Match the existing strict TypeScript style; keep `.ts` on relative imports. Never edit `dist/`.
 - Keep changes focused, preserve unrelated worktree changes, extend existing systems instead of adding managers or dependencies.
-- Keep keyboard and touch controls working. Further mobile polish is out of scope for now.
+- Keep keyboard and touch controls working.
+- Every screen size plays the same: the HUD scales with `--ui` (`Game.fitScreen`), tall windows pull the camera back (`World.fitRoad`), and nothing sits on the road. Check phone portrait and landscape, tablet and desktop after interface changes.
 - Keep separate music, vehicle/effect and voice volumes; stop gameplay audio when a run ends.
 - Optional models must never be required; keep the procedural fallback.
 - Poster look: the game itself is black and white (`--brand` / `BRAND_COLOR`), the home screen uses all four drivers' colours (`--crew` / `CREW_COLORS`), `--stage` is the selected driver's colour. Keep CSS and TS values in sync.
@@ -54,10 +56,10 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 ## Live races
 
-- A room (`?oda=CODE`, up to four players) is a public Supabase Realtime channel. Nothing is stored and no SQL is needed; anyone with the code can join or send, so `RaceRoom` checks everything it receives.
+- A room (`?room=CODE`, up to four players) is a public Supabase Realtime channel. Nothing is stored and no SQL is needed; anyone with the code can join or send, so `RaceRoom` checks everything it receives.
 - The road comes from `RoadPlan`: seed plus distance, never what a player does, so it is the same for everyone. Change spawning rules there and in `Traffic`/`Obstacles` together.
-- Speed must keep depending on driving time alone (`Speed.ts`): ghosts are predicted from it, which keeps messages to lane changes plus one every two seconds. The free plan allows 100 a second across all rooms.
-- Ghosts never touch anything. The best score wins; race scores stay out of every leaderboard. Pausing or a cinematic holds only that player.
+- Race order and ghost positions follow the score, not distance driven. Speed must keep depending on driving time alone (`Speed.ts`): scores between messages are predicted from it, which keeps messages to lane changes and banked points plus one every two seconds. The free plan allows 100 a second across all rooms.
+- Ghosts never touch anything. The best score wins and leads on the road; race scores stay out of every leaderboard. Pausing or a cinematic holds only that player.
 
 ## Checks
 
