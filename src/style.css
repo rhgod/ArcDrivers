@@ -779,3 +779,22 @@ button { cursor: pointer; }
   #game-root.compact .garage-screen > .garage-panel { grid-column: 2; grid-row: 1 / -1; overflow-y: auto; min-height: 0; align-self: stretch; }
   #game-root.compact .garage-screen > .stage-space { min-height: 0; }
 }
+
+/* The road of the day and challenges */
+.challenge-note { margin: 8px 0 0; padding: 6px 16px 7px; color: var(--ink); background: #ffc93c; font: 900 22px/1.1 var(--display); transform: rotate(-1.5deg); }
+.road-picker { justify-content: flex-end; margin-bottom: 4px; pointer-events: auto; }
+.road-picker button[hidden] { display: none; }
+.road-note { max-width: 100%; margin-bottom: 6px; padding: 3px 10px; color: var(--paper); background: var(--ink); font: 800 14px/1.2 var(--display); }
+.road-note:empty { display: none; }
+#game-root.compact .road-picker { justify-content: center; }
+#game-root.compact .road-note { text-align: center; }
+.road-picker.board-chips button[aria-pressed="false"] { background: var(--ink); }
+.welcome-screen:has(.challenge-note:not([hidden])) .hero-copy { display: none; }
+@media (orientation: landscape) {
+  #game-root.compact #map-screen .select-profile { flex-wrap: wrap; }
+  /* Room for the second home button beside the first, so none falls below the screen */
+  #game-root.compact .home-actions { display: flex; flex-direction: row; flex-wrap: wrap; gap: 7px; }
+  #game-root.compact .home-actions > .primary-button { flex: 0 0 100%; }
+  #game-root.compact .home-actions > .secondary-button:not([hidden]) { flex: 1 1 auto; width: auto; padding-inline: 8px; font-size: 15px; white-space: nowrap; }
+  #game-root.compact #map-screen :is(.road-picker, .road-note) { flex: 0 0 100%; margin: 0; }
+}

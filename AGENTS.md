@@ -14,6 +14,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/Traffic.ts`, `Obstacles.ts`, `RoadPath.ts`: spawning, collisions, guaranteed open route.
 - `src/game/Characters.ts`: the four drivers and all their lines. `Cinematics.ts`, `SpeechBubbles.ts`, `CharacterPreviews.ts`: shots, bubbles, portraits.
 - `src/game/ShareCard.ts`: the score poster sent after a run.
+- `src/game/DailyRoad.ts`: the road of the day and challenge links (`?road=&target=&by=&map=`), planned by `RoadPlan`. These runs stay out of every score table.
 - `src/game/Goals.ts`: the record and rival a run is chasing. `Progress.ts`: wallet and each driver's missions; `Catalog.ts`: what is sold; `GarageScreen.ts`: the ÖZELLEŞTİR page; `MissionHud.ts`, `Coins.ts`.
 - `src/game/RoadPlan.ts`, `RaceRoom.ts`, `RaceGhosts.ts`, `RaceScreen.ts`: live races. `Speed.ts`: the speed curve.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.

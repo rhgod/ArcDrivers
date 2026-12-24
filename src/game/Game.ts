@@ -8,7 +8,7 @@ import { Obstacles, OBSTACLE_KINDS, OBSTACLE_SPAWN_Z } from './Obstacles.ts';
 import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
 import { COMPACT_MAX_SIDE, getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
-import { PICKUP_HALF_LENGTH, PICKUP_SPAWN_Z, PICKUP_SPEED, RoadPlan } from './RoadPlan.ts';
+import { PICKUP_HALF_LENGTH, PICKUP_SPAWN_Z, PICKUP_SPEED, RoadPlan, createRandom } from './RoadPlan.ts';
 import { KMH_PER_SPEED, METERS_PER_UNIT, POINTS_PER_METER, speedAt, START_SPEED } from './Speed.ts';
 import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
 import { createGhost, RaceGhosts } from './RaceGhosts.ts';
@@ -27,6 +27,8 @@ import { CURRENCY } from './Catalog.ts';
 import { MissionHud } from './MissionHud.ts';
 import { GarageScreen } from './GarageScreen.ts';
 import { Coins } from './Coins.ts';
+import { challengeUrl, istanbulDay, readChallenge, roadBest, roadMilestones, roadNote, saveRoadBest, todayRoad } from './DailyRoad.ts';
+import type { Challenge } from './DailyRoad.ts';
 import type { Milestone, Rival } from './Goals.ts';
 import { FpsMeter } from './FpsMeter.ts';
 import { createCharacterVehicle, createTank, createPoliceCar, createTrafficVehicle } from '../models/ProceduralVehicles.ts';
@@ -181,6 +183,11 @@ export class Game {
   endedAt = 0;
   progress: Progress;
   lookTrailTimer = 0;
+  challenge: Challenge | null = null; // From the link that opened the game
+  roadMode: 'free' | 'daily' | 'challenge' = 'free'; // What the map screen has picked
+  /** Set while a solo run is on a named road. */
+  road: { id: string; plan: RoadPlan; challenge: Challenge | null; best: number } | null = null;
+  moodRandom: () => number = Math.random;
   missionHud = new MissionHud();
   garage!: GarageScreen;
   coins!: Coins;
@@ -358,6 +365,8 @@ export class Game {
 
     this.room = null;
     this.invitedTo = this.leaderboard.isShared ? readRoomCode(location.search) : null;
+    this.challenge = this.invitedTo ? null : readChallenge(location.search);
+    if (this.challenge) this.roadMode = 'challenge';
     this.race = null;
     this.countdownTimer = 0;
     this.roomDrawTimer = 0;
@@ -464,7 +473,8 @@ export class Game {
     this.updateBest();
     this.renderLeaderboard();
     this.selectCharacter(this.selectedCharacterId, { playVoice: false });
-    this.selectMap(this.loadMap());
+    this.selectMap(this.challenge?.map ?? this.loadMap());
+    this.drawRoadChoice();
     this.setMenu('welcome');
     this.warmUp();
 
@@ -881,8 +891,24 @@ export class Game {
     document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
       this.world.drawPreview(button.dataset.map as MapId, button.querySelector('canvas')!);
     });
+    this.drawRoadChoice();
     this.setMenu('map');
     this.menuLineIndex = 0; // Opens with the line about the map
+  }
+
+  /** The map screen's choice of road, and the challenge waiting on the title screen. */
+  drawRoadChoice(): void {
+    const { challenge } = this;
+    const note = challenge ? `${challenge.by} MEYDAN OKUYOR: ${challenge.target.toLocaleString('tr-TR')} PUAN` : '';
+    getElement('#challenge-note').textContent = note;
+    getElement('#challenge-note').hidden = !challenge;
+    for (const button of document.querySelectorAll<HTMLElement>('#road-picker button')) {
+      if (button.dataset.road === 'challenge') button.hidden = !challenge;
+      button.setAttribute('aria-pressed', String(button.dataset.road === this.roadMode));
+    }
+    getElement('#road-note').textContent = this.roadMode === 'free' ? ''
+      : this.roadMode === 'challenge' ? `${note} • SKOR TABLOSUNA YAZILMAZ`
+      : 'BUGÜN HERKESE AYNI YOL • SKOR TABLOSUNA YAZILMAZ';
   }
 
   /** Picks a map on the map screen and lets the driver comment on it. */
@@ -941,6 +967,13 @@ export class Game {
     getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
     getElement('#start-button').addEventListener('click', () => this.start());
     getElement('#restart-button').addEventListener('click', () => this.playAgain());
+    document.querySelectorAll<HTMLElement>('#road-picker button').forEach((button) => {
+      button.addEventListener('click', () => {
+        this.roadMode = button.dataset.road as Game['roadMode'];
+        if (this.roadMode === 'challenge' && this.challenge) this.selectMap(this.challenge.map);
+        this.drawRoadChoice();
+      });
+    });
     document.querySelectorAll('[data-open-garage]').forEach((button) => {
       button.addEventListener('click', () => this.openGarage());
     });
@@ -1222,9 +1255,10 @@ export class Game {
 
   /** Puts the shared road down as the player reaches it. Runs after the frame's movement, so `at` gives the exact place. */
   spawnPlanned(): void {
-    if (!this.race) return;
+    const plan = (this.race ?? this.road)?.plan;
+    if (!plan) return;
     const travel = this.distance / METERS_PER_UNIT;
-    for (const item of this.race.plan.take(travel)) {
+    for (const item of plan.take(travel)) {
       const { lane } = item;
       const since = travel - item.at;
       if (item.type === 'car') {
@@ -1326,8 +1360,17 @@ export class Game {
     if (seed !== undefined && !this.room) return; // Left while the sound was starting
     this.race = seed === undefined ? null : { seed, plan: new RoadPlan(seed, PLAYER_Z) };
     if (!this.race) this.leaveRoom();
-    this.traffic.planned = Boolean(this.race);
-    this.obstacles.planned = Boolean(this.race);
+    this.road = null;
+    if (!this.race && this.roadMode !== 'free') {
+      const challenge = this.roadMode === 'challenge' ? this.challenge : null;
+      const id = challenge?.road ?? todayRoad();
+      this.road = { id, plan: new RoadPlan(Number(id), PLAYER_Z), challenge, best: roadBest(id) };
+    }
+    // On a named road the faces come in the same order for everyone, so nobody is luckier
+    this.moodRandom = this.road ? createRandom(Number(this.road.id) ^ 0x5eed) : Math.random;
+    this.traffic.planned = Boolean(this.race ?? this.road);
+    this.obstacles.planned = Boolean(this.race ?? this.road);
+    getElement('#score-share-button span').textContent = this.road ? 'MEYDAN OKU' : 'SKORU PAYLAŞ';
     this.raceScreen.hudEl.hidden = !this.race;
     getElement('#restart-button span').textContent = this.race ? 'ODAYA DÖN' : 'TEKRAR DENE';
     this.audio.startGameplayAudio();
@@ -1340,9 +1383,11 @@ export class Game {
     this.shakeAmount = 0;
     this.state = 'playing';
     this.resetScore();
-    this.progress.startRun(this.selectedCharacterId, new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()));
+    this.progress.startRun(this.selectedCharacterId, istanbulDay());
     // A race has its own road and its own standings
-    this.milestones = this.race ? [] : milestones(this.leaderboard.getBest(), this.rivals);
+    this.milestones = this.race ? []
+      : this.road ? roadMilestones(this.road.best, this.road.challenge)
+      : milestones(this.leaderboard.getBest(), this.rivals);
     this.fpsMeter?.reset();
     this.elapsed = 0;
     this.speed = START_SPEED;
@@ -1610,7 +1655,7 @@ export class Game {
   updatePickups(simDt: number, speed: number): void {
     const player = this.player;
     if (!player) return;
-    if (!this.race && !this.pickups.length && !this.powerUp && !this.pendingPowerUp) {
+    if (!this.race && !this.road && !this.pickups.length && !this.powerUp && !this.pendingPowerUp) {
       this.pickupTimer -= simDt;
       if (this.pickupTimer <= 0) this.pickupTimer = this.spawnPickup() ? this.rollPickupWait() : 0.15;
     }
@@ -1761,7 +1806,7 @@ export class Game {
     } else {
       this.landTrick('nearMiss');
     }
-    const mood = rollMood();
+    const mood = rollMood(this.moodRandom());
     if (mood) this.moodStickers.add(mood, this.screenPoint(position));
     // Only now and then, so the praise stays special
     if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
@@ -1783,12 +1828,18 @@ export class Game {
     canvas.width = 720;
     canvas.height = 230;
     this.previews.renderCutIn(this.selectedCharacterId, 0, canvas, true);
+    const game = getElement<HTMLMetaElement>('meta[property="og:url"]').content; // The live game, also from a local copy
+    const score = Math.floor(this.score);
+    const player = this.playerName || 'Sürücü';
+    const road = this.road;
     return this.shareCard.open({
       face: canvas,
-      player: this.playerName || 'Sürücü',
-      score: Math.floor(this.score),
+      player,
+      score,
       color: getCharacter(this.selectedCharacterId).stageColor,
-      url: getElement<HTMLMetaElement>('meta[property="og:url"]').content, // The live game, also from a local copy
+      // A run on a named road sends that road, with this score to beat
+      url: road && score > 0 ? challengeUrl(game, { road: road.id, target: score, by: player, map: this.world.map }) : game,
+      ...(road && { message: `Bu yolda ${score.toLocaleString('tr-TR')} puan yaptım. Geç beni!` }),
     });
   }
 
@@ -1983,7 +2034,8 @@ export class Game {
       distance: Math.floor(this.distance),
       combo: this.bestCombo,
     };
-    if (!this.race) this.leaderboard.saveLocal(entry); // A race has its own road, so its score stays out of the tables
+    if (this.road) saveRoadBest(this.road.id, result);
+    else if (!this.race) this.leaderboard.saveLocal(entry); // A race has its own road, so its score stays out of the tables
     getElement('#final-score').textContent = result.toLocaleString('tr-TR');
     getElement('#final-grade').textContent = GRADES.find(([, min]) => result >= min)![0];
     getElement('#final-distance').textContent = `${Math.floor(this.distance).toLocaleString('tr-TR')} M`;
@@ -1996,11 +2048,13 @@ export class Game {
     this.setMenu('over');
     this.updateBest();
     if (this.race) this.drawRaceResult();
-    else this.renderLeaderboard(entry);
+    else this.renderLeaderboard(this.road ? undefined : entry);
   }
 
   drawResultNote(score: number): void {
-    getElement('#record-note').textContent = resultNote(score, this.bestBeforeRun, this.rivals);
+    getElement('#record-note').textContent = this.road
+      ? roadNote(score, this.road.best, this.road.challenge)
+      : resultNote(score, this.bestBeforeRun, this.rivals);
   }
 
   /** Celebrates the record or a rival the moment the banked score goes past it. */
@@ -2015,7 +2069,10 @@ export class Game {
   }
 
   updateBest(): void {
-    getElement('#best-score').textContent = formatScore(this.leaderboard.getBest());
+    // On a named road the corner shows what there is to beat on it
+    const target = this.road?.challenge?.target;
+    getElement('.hud-right .eyebrow').textContent = target ? 'HEDEF' : this.road ? 'YOLDA EN İYİ' : 'EN İYİ';
+    getElement('#best-score').textContent = formatScore(target ?? (this.road ? roadBest(this.road.id) : this.leaderboard.getBest()));
   }
 
   /** Shares the finished run and any that are still waiting first, so the table that comes back includes them. */

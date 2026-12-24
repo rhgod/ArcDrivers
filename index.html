@@ -100,6 +100,8 @@
         <p class="hero-copy">Sürücünü seç, polisten kaç ve skor tablosuna gir.</p>
         <div class="stage-space" aria-hidden="true"></div>
 
+        <p id="challenge-note" class="challenge-note" hidden></p>
+
         <form id="nickname-form" class="nickname-form">
           <div id="player-card" class="player-card" hidden>
             <span class="eyebrow">OYUNCU</span>
@@ -160,6 +162,12 @@
           <button type="button" class="map-card" data-map="day" aria-pressed="false"><canvas width="720" height="300"></canvas><strong>GÜNDÜZ</strong></button>
         </div>
         <div class="select-profile">
+          <div id="road-picker" class="board-chips road-picker" role="group" aria-label="Yol">
+            <button type="button" data-road="free" aria-pressed="true">SERBEST</button>
+            <button type="button" data-road="daily" aria-pressed="false">GÜNÜN YOLU</button>
+            <button type="button" data-road="challenge" aria-pressed="false" hidden>MEYDAN OKUMA</button>
+          </div>
+          <span id="road-note" class="road-note"></span>
           <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
           <button id="map-back-button" class="select-start select-back" type="button"><span>← SÜRÜCÜYE DÖN</span></button>
         </div>
