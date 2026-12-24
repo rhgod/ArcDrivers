@@ -7,6 +7,7 @@ import type { CharacterId } from './Characters.ts';
 const LANES = [-4.15, 0, 4.15];
 export const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
 const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest must still be dodged
+const PANIC_DISTANCE = 30; // Road units ahead at which a car takes fright, close enough to be seen doing it
 
 // A car dodged this late, or brushed while changing lanes, is a near miss. Seconds take over from
 // distance at speed; otherwise the chance would shrink as the run gets faster.
@@ -30,6 +31,7 @@ type TrafficOptions = {
   onNearMiss?: (position: THREE.Vector3) => void;
   onSmash?: (position: THREE.Vector3) => void;
   onCrush?: (position: THREE.Vector3) => void;
+  onScare?: (position: THREE.Vector3) => void;
 };
 
 type TrafficEntry = {
@@ -57,18 +59,20 @@ export class Traffic {
   onNearMiss?: TrafficOptions['onNearMiss'];
   onSmash?: TrafficOptions['onSmash'];
   onCrush?: TrafficOptions['onCrush'];
+  onScare?: TrafficOptions['onScare'];
   vehicles: TrafficEntry[];
   spawnDistance: number; // Road left to drive before the next car
   planned: boolean; // In a race the cars come from the shared RoadPlan
   panicQuota: number;
 
-  constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onSmash, onCrush }: TrafficOptions = {}) {
+  constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onSmash, onCrush, onScare }: TrafficOptions = {}) {
     this.scene = scene;
     this.getRoadBlocks = getRoadBlocks ?? (() => this.getBlocks());
     this.onCollision = onCollision;
     this.onNearMiss = onNearMiss;
     this.onSmash = onSmash;
     this.onCrush = onCrush;
+    this.onScare = onScare;
     this.vehicles = [];
     this.spawnDistance = 12;
     this.planned = false;
@@ -178,9 +182,10 @@ export class Traffic {
       const distanceAhead = playerZ - vehicle.position.z;
       // BÖRTA POWER-UP: part of the traffic panics, takes fright and flees away from her!
       if (powerUp === 'borta') item.panics ??= this.rollPanic();
-      if (powerUp === 'borta' && item.panics && vehicle.position.z < playerZ + 4) {
+      if (powerUp === 'borta' && item.panics && distanceAhead < PANIC_DISTANCE && distanceAhead > -4) {
         if (!item.fleeing) {
           item.fleeing = true;
+          if (distanceAhead > 0) this.onScare?.(vehicle.position);
           // Choose flee direction away from Börta's lane (push out toward road shoulders)
           const diff = vehicle.position.x - playerX;
           if (Math.abs(diff) > 0.6) item.fleeDir = Math.sign(diff);

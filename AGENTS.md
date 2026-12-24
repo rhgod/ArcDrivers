@@ -38,7 +38,8 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - Every spawn must pass `canPlace` in `RoadPath.ts`, so a drivable route always stays open. Using only two lanes too long triggers roadwork (`updateRoadwork`).
 - Combo points wait in a pool: banked when the combo ends cleanly, lost on a crash. Each passed car counts as its own near miss.
 - Power-up order: cinematic, line finishes in the bubble (visible in the cinematic frame), then effects and HUD, then a short invulnerability (`POWERUP_GRACE_SECONDS`). The power timer starts after it, and near misses do not pay during it.
-- Alper: live stream, near misses raise the combo by two; must not go faster. Börta: only part of the traffic flees (`PANIC_SHARE`), the rest still hurts; immune to obstacles. Burak: side hits are free while drifting, head-on hits and obstacles are not. Umut: tank crushes traffic, chasing soldiers still hurt.
+- Balance: with equal skill all four drivers should score about the same (`TRICKS`); measure all four before changing a power. No trick raises the multiplier by more than one.
+- Alper: live stream, near misses pay more points; must not go faster. Börta: only part of the traffic flees (`PANIC_SHARE`, once within `PANIC_DISTANCE`) and each one that does counts for the combo; the rest still hurts; immune to obstacles. Burak: side hits are free while drifting, head-on hits and obstacles are not. Umut: tank crushes traffic and obstacles, which is all it pays (no near misses), chasing soldiers still hurt. A soldier takes an ordinary obstacle's turn.
 
 ## Performance rules
 
