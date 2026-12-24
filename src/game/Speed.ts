@@ -1,6 +1,6 @@
 /**
  * How fast a run goes: a curve over driving time, plus what a solo driver's banked combos add on top (`momentumAt`).
- * A race uses the time curve alone, so everyone who has driven equally long is equally far.
+ * A race and Süre Avı use the time curve alone, so everyone who has driven equally long is equally far.
  */
 export const START_SPEED = 20;
 // Speed never stops climbing, but each gain takes longer: ~190 km/h after 10 s, ~300 after 1 min, ~380 after 3, ~475 after 10

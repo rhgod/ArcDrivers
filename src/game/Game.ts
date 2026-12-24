@@ -2200,7 +2200,7 @@ export class Game {
         this.powerFillEl.style.transform = 'scaleX(1)';
       }
 
-      const momentum = this.race ? 0 : momentumAt(this.momentumPoints);
+      const momentum = this.race || this.hunt ? 0 : momentumAt(this.momentumPoints);
       this.momentum += (momentum - this.momentum) * -Math.expm1(-simDt / 2.5); // A bank is felt as a push, not a jolt
       const speed = speedAt(this.elapsed) + this.momentum;
       this.speed = speed;
