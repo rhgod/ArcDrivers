@@ -17,6 +17,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/Goals.ts`: the record and rival a run is chasing. `Progress.ts`: wallet and each driver's missions; `Catalog.ts`: what is sold; `GarageScreen.ts`: the ÖZELLEŞTİR page; `MissionHud.ts`, `Coins.ts`.
 - `src/game/TimeHunt.ts`: the second mode, "Süre Avı": the countdown, what each trick pays in seconds, and its on-device record. Its scores never go to the table. Measure all four drivers again before changing its seconds.
 - `src/game/RoadPlan.ts`, `RaceRoom.ts`, `RaceGhosts.ts`, `RaceScreen.ts`: live races. `Speed.ts`: the speed curve.
+- `src/game/ReleaseNotes.ts`, `Releases.ts`: the version tag and its "Yenilikler" dialog.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
 - `src/models/`: procedural vehicles, drivers and pickups; `VehicleParts.ts` shapes the drivers' own vehicles (lofted car shell, wheels); `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
 - `src/audio/AudioManager.ts`: generated music, engines, voice, effects.
@@ -24,6 +25,8 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 ## Conventions
 
+- Branch names are English, lowercase and hyphenated, and say what changes (`version-tag-release-notes`). Start every new branch from the latest `main`. Older Turkish branches keep their names.
+- Before a publish, add what players will notice to `src/game/Releases.ts` in short Turkish lines, raise the version on its first entry and match it in `package.json`. The home screen tag shows that version; anywhere but the published page it reads TEST with the branch and commit.
 - Match the existing strict TypeScript style; keep `.ts` on relative imports. Never edit `dist/`.
 - Keep changes focused, preserve unrelated worktree changes, extend existing systems instead of adding managers or dependencies.
 - Keep keyboard and touch controls working.
