@@ -414,7 +414,7 @@ function addHeroBody(root: THREE.Group, variant: keyof typeof HERO_CARS, bodyMat
     wiper.rotation.set(rake, 0, 0.12);
   }
   box(root, width - 0.6, 0.016, 0.012, seam, 0, beltY - 0.06, -nose - 0.004);
-  box(root, 0.22, 0.04, 0.03, MAT_PILLAR, 0, beltY - 0.11, -nose - 0.012);
+  if (variant !== 'c3') box(root, 0.22, 0.04, 0.03, MAT_PILLAR, 0, beltY - 0.11, -nose - 0.012); // The C3's chevrons sit there
   const wiperY = beltY + cabin.sill + 0.05;
   const wiperZ = rear[0] + ((rear[1] - rear[0]) * (cabin.sill + 0.05)) / (topY - beltY) - 0.02;
   rod(root, [0.02, wiperY, wiperZ], [-0.32, wiperY + 0.02, wiperZ], 0.014, MAT_PILLAR, 5);
