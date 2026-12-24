@@ -49,7 +49,7 @@ export class GarageScreen {
     query('#garage-missions').replaceChildren(...progress.missions(driver).map((mission) => {
       const row = node('li', '');
       row.style.setProperty('--share', String(mission.progress / mission.target));
-      row.append(node('span', '', mission.text), node('small', '', `${mission.progress}/${mission.target}`), node('strong', '', `+${mission.reward} ${CURRENCY}`));
+      row.append(node('span', '', mission.text), node('small', '', mission.paid ? 'BUGÜN ✓' : `${mission.progress}/${mission.target}`), node('strong', '', `+${mission.reward} ${CURRENCY}`));
       return row;
     }));
     query('#garage-items').replaceChildren(...ITEMS[driver].map((item) => this.card(item)));
