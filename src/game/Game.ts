@@ -1380,7 +1380,7 @@ export class Game {
     this.shakeAmount = 0;
     this.state = 'playing';
     this.resetScore();
-    this.progress.startRun(this.selectedCharacterId, new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()));
+    this.progress.startRun(this.selectedCharacterId);
     // A race has its own road and its own standings
     // The timed mode only has its own record to beat
     this.milestones = this.race ? [] : this.hunt ? milestones(huntBest(), []) : milestones(this.leaderboard.getBest(), this.rivals);
