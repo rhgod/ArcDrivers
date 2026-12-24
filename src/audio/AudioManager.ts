@@ -632,6 +632,11 @@ export class AudioManager {
     this.blip({ frequency: 280, slide: direction * 340, duration: 0.15, type: 'triangle', volume: 0.09 });
   }
 
+  /** The rush of a car going by: louder and higher the closer it was, from 0 to 1. */
+  whoosh(closeness: number): void {
+    this.noiseBurst({ duration: 0.34, filterType: 'bandpass', frequency: 420, endFreq: 1100 + 1500 * closeness, q: 1.1, volume: 0.04 + 0.14 * closeness });
+  }
+
   drift() {
     this.blip({ frequency: 112, slide: -50, duration: 0.42, type: 'sawtooth', volume: 0.045 });
     this.noiseBurst({ duration: 0.52, filterType: 'bandpass', frequency: 1350, endFreq: 950, q: 4.2, volume: 0.085 });
