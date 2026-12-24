@@ -109,7 +109,7 @@ button { cursor: pointer; }
 .nickname-error[hidden] { display: none; }
 
 .leaderboard-box { width: min(440px, 100%); margin: 18px 0; padding: 18px 30px 18px 24px; background: var(--ink); clip-path: polygon(0 0, 100% 4%, 97% 100%, 2% 96%); }
-.leaderboard-box .eyebrow { padding: 2px 10px; color: var(--ink); background: var(--paper); }
+.leaderboard-box .eyebrow, .room-label { padding: 2px 10px; color: var(--ink); background: var(--paper); }
 .leaderboard-list { margin: 10px 0 0; padding: 0; list-style: none; }
 .leaderboard-list li { display: flex; align-items: center; gap: 10px; padding: 4px 0; font: 700 19px/1.1 var(--display); border-bottom: 2px solid rgba(246, 244, 238, .12); }
 .leaderboard-list li:last-child { border: 0; }
@@ -221,6 +221,25 @@ button { cursor: pointer; }
 .map-card[aria-pressed='true'] strong { color: var(--ink); background: var(--paper); font-size: clamp(38px, 7vh, 66px); }
 .select-hint { left: 3vw; bottom: 2vh; margin: 0; padding: 6px 18px 6px 12px; background: var(--ink); clip-path: polygon(0 0, 100% 6%, 97% 100%, 0 96%); display: flex; align-items: center; gap: 6px; font: 800 13px 'Barlow Condensed', sans-serif; letter-spacing: .1em; color: var(--paper); }
 
+
+/* Race room, standings beside the road and the countdown */
+.select-start[hidden], .race-hud[hidden], .race-countdown[hidden], .room-screen .primary-button[hidden] { display: none; }
+.select-room { margin-top: 8px; font-size: 24px; color: var(--on-stage); background: var(--stage); }
+.room-box { width: min(500px, 100%); }
+.room-label { font: 900 15px/1 var(--display); letter-spacing: .05em; }
+#room-code { letter-spacing: .12em; }
+.room-box .leaderboard-list li:first-child:not(.lb-empty) { font: 700 19px/1.1 var(--display); }
+.room-box .board-chips { margin-top: 12px; }
+.room-box .board-chips button:disabled, .room-screen .primary-button:disabled { opacity: .5; cursor: default; }
+.room-chip { flex: none; width: 11px; height: 11px; background: var(--chip, var(--paper)); transform: skewX(-12deg); }
+.room-role { font-size: 15px; font-weight: 800; white-space: nowrap; }
+.race-hud { position: absolute; left: 4vw; top: 190px; z-index: 3; width: 230px; margin: 0; padding: 8px 22px 8px 14px; list-style: none; background: var(--ink); clip-path: polygon(0 0, 100% 4%, 96% 100%, 2% 96%); font: 800 17px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.race-hud li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.race-hud .lb-me { font-weight: 900; text-decoration: underline; text-underline-offset: 3px; }
+.race-hud .race-out { opacity: .6; }
+.race-hud .race-score { white-space: nowrap; }
+#game-root:is(.in-menu, :has(.cinema-bars.active)) .race-hud { visibility: hidden; }
+.race-countdown { position: absolute; left: 50%; top: 50%; z-index: 7; display: grid; place-items: center; width: 220px; height: 220px; margin: -110px 0 0 -110px; color: var(--on-stage); background: var(--stage); font: 900 190px/1 var(--display); clip-path: polygon(8% 0, 100% 7%, 92% 100%, 0 93%); transform: rotate(-5deg); pointer-events: none; }
 
 /* Driving HUD: scraps of paper tinted with the driver's colour */
 .hud { position: absolute; inset: 78px 4vw auto; z-index: 3; display: flex; align-items: flex-start; justify-content: space-between; transition: opacity .25s; }
@@ -410,6 +429,7 @@ button { cursor: pointer; }
   .hud-score { padding-inline: 12px 22px; }
   .hud-score strong { font-size: 30px; }
   .hud-right { padding-inline: 18px 10px; }
+  .race-hud { top: 210px; width: 176px; padding: 6px 14px 6px 10px; font-size: 14px; }
   .police-hud { width: 112px; }
   .police-hud span { font-size: 13px; }
   .hud-center-wrap { top: 84px; }

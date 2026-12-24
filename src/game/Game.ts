@@ -3,11 +3,16 @@ import { animatePickup, createPickup } from '../models/PickupModels.ts';
 import { isClear } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 import { World, type MapId } from './World.ts';
-import { Traffic, TRAFFIC_KINDS } from './Traffic.ts';
-import { Obstacles, OBSTACLE_KINDS } from './Obstacles.ts';
+import { Traffic, TRAFFIC_KINDS, TRAFFIC_SPAWN_Z } from './Traffic.ts';
+import { Obstacles, OBSTACLE_KINDS, OBSTACLE_SPAWN_Z } from './Obstacles.ts';
 import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
 import { getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
+import { PICKUP_HALF_LENGTH, PICKUP_SPAWN_Z, PICKUP_SPEED, RoadPlan } from './RoadPlan.ts';
+import { KMH_PER_SPEED, METERS_PER_UNIT, speedAt, START_SPEED } from './Speed.ts';
+import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
+import { createGhost, RaceGhosts } from './RaceGhosts.ts';
+import { RaceScreen } from './RaceScreen.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
@@ -27,19 +32,12 @@ const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in 
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
 type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
-type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board';
+type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board' | 'room';
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
-const START_SPEED = 20;
-// Speed never stops climbing, but each gain takes longer: ~190 km/h after 10 s, ~300 after 1 min, ~380 after 3, ~475 after 10
-const SPEED_GAIN = 14;
-const SPEED_RAMP_SECONDS = 6;
-const KMH_PER_SPEED = 5.6;
 const POINTS_PER_METER = 0.5;
 const PICKUP_POINTS = 100;
-const PICKUP_SPAWN_Z = -106;
-const PICKUP_SPEED = 0.9; // Share of the player's speed, like traffic
 // Seconds of clear road before the next item; the wait starts only once the last item and its power are gone
 const PICKUP_WAIT = { min: 6, max: 20 };
 const MAX_COMBO = 8;
@@ -67,6 +65,8 @@ const POLICE_CHASE_DURATION = 12;
 const CRASH_GRACE_SECONDS = 1.65;
 // The road jumps from slow motion back to full speed here, so nothing can hit the player for a moment
 const POWERUP_GRACE_SECONDS = 1;
+const COUNTDOWN_SECONDS = 3;
+const RACE_RESULT_TITLE = 'YARIŞ SONUCU';
 const ANGRY_LINES = [
   'Önüne baksana be!',
   'Arabama vurdun!',
@@ -176,6 +176,13 @@ export class Game {
   trails: { mesh: THREE.Mesh; life: number }[];
   pickups: { mesh: THREE.Group; char: Character; lane: number }[];
   pickupTimer: number;
+  room: RaceRoom | null; // Set from entering a room until leaving it
+  invitedTo: string | null; // Room code of the link the game was opened with
+  race: { seed: number; plan: RoadPlan } | null; // Set from the start of a race until its results are closed
+  countdownTimer: number; // 0 when no race is about to start
+  roomDrawTimer: number;
+  raceGhosts: RaceGhosts;
+  raceScreen: RaceScreen;
   traffic: Traffic;
   obstacles: Obstacles;
   cinematics: Cinematics;
@@ -315,6 +322,14 @@ export class Game {
     this.pickups = [];
     this.pickupTimer = this.rollPickupWait();
 
+    this.room = null;
+    this.invitedTo = this.leaderboard.isShared ? readRoomCode(location.search) : null;
+    this.race = null;
+    this.countdownTimer = 0;
+    this.roomDrawTimer = 0;
+    this.raceGhosts = new RaceGhosts(this.world.scene, PLAYER_Z);
+    this.raceScreen = new RaceScreen((id) => void this.selectCharacter(id, { playVoice: true }));
+
     const getRoadBlocks = () => this.getRoadBlocks();
     this.traffic = new Traffic(this.world.scene, {
       getRoadBlocks,
@@ -393,6 +408,7 @@ export class Game {
       map: getElement('#map-screen'),
       over: getElement('#game-over-screen'),
       board: getElement('#board-screen'),
+      room: getElement('#room-screen'),
     };
     this.cutInEl = getElement('#cut-in');
     this.cutInFaceEl = getElement<HTMLCanvasElement>('#cut-in-face');
@@ -403,6 +419,7 @@ export class Game {
     this.controlsToastTimeout = null;
     this.toastTimeout = null;
     this.updatePlayerCard();
+    this.updateRoomButtons();
     this.lastScoreText = '';
     this.lastSpeedText = '';
 
@@ -433,7 +450,7 @@ export class Game {
       models.add(createPickup(char));
       world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
     }
-    models.add(createTank(), createPoliceCar(), createSoldier());
+    models.add(createTank(), createPoliceCar(), createSoldier(), createGhost(CHARACTERS[0], CHARACTERS[0].name).group);
     world.renderer.initTexture(world.getBackdrop([POLICE_COLOR], true));
     models.traverse((part) => { part.frustumCulled = false; });
     this.effects.smoke(new THREE.Vector3(0, 0, -20), { count: 1, life: 0.01 });
@@ -561,6 +578,12 @@ export class Game {
   async selectCharacter(id: CharacterId, { playVoice = false }: { playVoice?: boolean } = {}): Promise<void> {
     const char = getCharacter(id);
     this.selectedCharacterId = char.id;
+    this.room?.setCharacter(char.id);
+    if (this.menu === 'room') {
+      this.setStageColor(char.stageColor);
+      this.world.setStage(char.stageColor);
+      this.drawRoom();
+    }
     try { localStorage.setItem(CHAR_STORAGE_KEY, char.id); } catch { /* ignore */ }
 
     // Rebuild showroom showcase: vehicle + driver STANDING beside it holding their signature item!
@@ -595,7 +618,7 @@ export class Game {
     if (playVoice) {
       this.bubbles.clear();
       await this.audio.start();
-      if (this.menu === 'select' && this.selectedCharacterId === char.id) this.talkInMenu();
+      if ((this.menu === 'select' || this.menu === 'room') && this.selectedCharacterId === char.id) this.talkInMenu();
     }
   }
 
@@ -792,10 +815,16 @@ export class Game {
     document.querySelectorAll<HTMLElement>('#map-picker button').forEach((button) => {
       button.addEventListener('click', () => this.chooseMap(button.dataset.map as MapId));
     });
-    getElement('#map-button').addEventListener('click', () => this.showMapSelection());
+    getElement('#map-button').addEventListener('click', () => this.confirmDriver());
+    getElement('#create-room-button').addEventListener('click', () => this.enterRoom(createRoomCode(), true));
+    getElement('#room-start-button').addEventListener('click', () => this.startRoomRace());
+    getElement('#room-share-button').addEventListener('click', () => void this.shareRoom());
+    getElement('#room-leave-button').addEventListener('click', () => this.returnToMenu());
+    window.addEventListener('pagehide', () => this.room?.leave());
+    window.addEventListener('pageshow', (event) => { if (event.persisted && this.room) this.returnToMenu(); });
     getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
     getElement('#start-button').addEventListener('click', () => this.start());
-    getElement('#restart-button').addEventListener('click', () => this.start());
+    getElement('#restart-button').addEventListener('click', () => this.playAgain());
     document.querySelector('#change-char-button')?.addEventListener('click', () => this.returnToMenu());
     getElement('#sound-toggle').addEventListener('click', () => {
       this.audio.setEnabled(!this.audio.enabled);
@@ -830,7 +859,7 @@ export class Game {
         const focused = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.char-card') : null;
         if (event.key === 'Enter' && focused?.dataset.char === this.selectedCharacterId) {
           event.preventDefault();
-          this.showMapSelection();
+          this.confirmDriver();
           return;
         }
       } else if (this.menu === 'map') {
@@ -854,8 +883,10 @@ export class Game {
       }
       if (event.key !== 'Enter') return;
       if (this.menu === 'welcome' && !(event.target instanceof HTMLInputElement)) void this.enterGame();
-      else if (this.menu === 'select') this.showMapSelection();
-      else if (this.menu === 'map' || this.menu === 'over') void this.start();
+      else if (this.menu === 'select') this.confirmDriver();
+      else if (this.menu === 'map') void this.start();
+      else if (this.menu === 'over') this.playAgain();
+      else if (this.menu === 'room') this.startRoomRace();
     });
     let touchStart: number | null = null;
     this.canvas.addEventListener('touchstart', (event) => { touchStart = event.changedTouches[0].clientX; }, { passive: true });
@@ -954,12 +985,154 @@ export class Game {
     this.paused = paused;
     this.pauseScreenEl.classList.toggle('hidden', !paused);
     this.pauseButtonEl.hidden = paused || this.state !== 'playing';
+    this.reportRace(); // The race goes on without a paused player
     if (paused) {
       this.audio.suspend();
       getElement('#resume-button').focus();
     } else {
       this.audio.resume();
     }
+  }
+
+  /** On to the map, or straight into the room this player was invited to. */
+  confirmDriver(): void {
+    if (this.invitedTo) this.enterRoom(this.invitedTo, false);
+    else this.showMapSelection();
+  }
+
+  updateRoomButtons(): void {
+    getElement('#create-room-button').hidden = !this.leaderboard.isShared;
+    getElement('#map-button span').textContent = this.invitedTo ? 'YARIŞ ODASINA GİR' : 'HARİTAYA GEÇ';
+  }
+
+  enterRoom(code: string, creator: boolean): void {
+    this.room?.leave();
+    this.room = new RaceRoom(code, this.playerName || 'Sürücü', this.selectedCharacterId, creator, {
+      onChange: () => this.roomChanged(),
+      onStart: (seed, map) => this.startCountdown(seed, map),
+    });
+    this.setMenu('room');
+    this.drawRoom();
+  }
+
+  roomChanged(): void {
+    if (this.menu === 'room') this.drawRoom();
+    if (this.menu === 'over' && this.race) this.drawRaceResult();
+    if (this.room?.status === 'lost' && this.state === 'playing') this.showToast('BAĞLANTI KOPTU!');
+  }
+
+  drawRoom(): void {
+    this.roomDrawTimer = 0.5;
+    if (this.room) this.raceScreen.drawRoom(this.room, this.countdownTimer > 0);
+  }
+
+  /** Forgets the room and the invitation, so the next run is a solo one. */
+  leaveRoom(): void {
+    clearTimeout(this.countdownTimer);
+    this.countdownTimer = 0;
+    this.raceScreen.showCountdown(null);
+    this.race = null;
+    this.raceGhosts.clear();
+    if (this.invitedTo) {
+      this.invitedTo = null;
+      history.replaceState(null, '', location.pathname);
+      this.updateRoomButtons();
+    }
+    const { room } = this;
+    this.room = null;
+    room?.leave();
+  }
+
+  shareRoom(): Promise<void> | undefined {
+    if (!this.room) return;
+    return this.shareLink(`${location.origin}${location.pathname}?oda=${this.room.code}`, 'ArcDrivers\'ta yarışalım! Odaya gir:');
+  }
+
+  startRoomRace(): void {
+    const { room } = this;
+    if (!room?.isHost || room.isBusy || room.members.length < 2 || this.countdownTimer) return;
+    room.start(this.world.map);
+  }
+
+  /** Runs on every player's screen at about the same moment. */
+  startCountdown(seed: number, map: MapId): void {
+    if (!this.room || this.countdownTimer || !this.menu) return;
+    if (map !== this.world.map) this.selectMap(map);
+    this.raceGhosts.build(this.room.racers.values());
+    const startsAt = performance.now() + COUNTDOWN_SECONDS * 1000;
+    const tick = (): void => {
+      const left = Math.ceil((startsAt - performance.now()) / 1000);
+      if (left > 0) {
+        this.raceScreen.showCountdown(String(left));
+        this.countdownTimer = window.setTimeout(tick, startsAt - performance.now() - (left - 1) * 1000);
+        return;
+      }
+      this.countdownTimer = 0;
+      this.raceScreen.showCountdown(null);
+      void this.start(seed);
+    };
+    tick();
+    if (this.menu === 'room') this.drawRoom();
+  }
+
+  /** Puts the shared road down as the player reaches it. Runs after the frame's movement, so `at` gives the exact place. */
+  spawnPlanned(): void {
+    if (!this.race) return;
+    const travel = this.distance / METERS_PER_UNIT;
+    for (const item of this.race.plan.take(travel)) {
+      const { lane } = item;
+      const since = travel - item.at;
+      if (item.type === 'car') {
+        this.traffic.spawn({ lane, kind: item.kind, speed: item.speed, z: TRAFFIC_SPAWN_Z + since * item.speed });
+      } else if (item.type === 'pickup') {
+        // Waits for nobody: with a power still running this one is missed
+        if (!this.pickups.length && !this.powerUp && !this.pendingPowerUp) this.addPickup(lane, PICKUP_SPAWN_Z + since * PICKUP_SPEED);
+      } else if (item.type === 'soldier') {
+        if (this.obstacles.soldiersEnabled) this.obstacles.spawn(lane, OBSTACLE_SPAWN_Z + since, 'soldier');
+      } else if (item.detour !== undefined) {
+        this.obstacles.spawnRoadwork(lane, item.detour, OBSTACLE_SPAWN_Z + since);
+      } else {
+        this.obstacles.spawn(lane, OBSTACLE_SPAWN_Z + since, item.kind);
+      }
+    }
+  }
+
+  /** Tells the room where this player is. */
+  reportRace(): void {
+    if (!this.race || !this.room) return;
+    this.room.update({
+      race: this.race.seed,
+      elapsed: this.elapsed,
+      lane: this.targetLane,
+      score: Math.floor(this.score),
+      held: this.paused || Boolean(this.cinematics.active),
+      over: this.state !== 'playing',
+    });
+  }
+
+  updateRace(dt: number): void {
+    if (!this.race || !this.room || !this.player) return;
+    this.reportRace();
+    this.raceGhosts.update(dt, this.elapsed, this.player.position.x, this.race.seed, this.room);
+    this.raceScreen.drawHud(this.room, this.race.seed);
+  }
+
+  drawRaceResult(): void {
+    if (!this.race || !this.room) return;
+    const results = this.raceScreen.getResults(this.room, this.race.seed);
+    this.drawLeaderboard(results, RACE_RESULT_TITLE);
+    const place = results.findIndex((entry) => entry.is_me) + 1;
+    const waiting = this.room.isBusy;
+    getElement('#record-note').textContent = waiting ? `ŞİMDİLİK ${place}. SIRADASIN` : place === 1 ? 'YARIŞI KAZANDIN!' : `${place}. OLDUN`;
+  }
+
+  /** From the results: back to the room after a race, straight into the next run otherwise. */
+  playAgain(): void {
+    if (this.countdownTimer) return;
+    if (!this.room) return void this.start();
+    this.race = null;
+    this.setMenu('room');
+    this.drawRoom();
   }
 
   skipEnding(): void {
@@ -972,6 +1145,7 @@ export class Game {
     this.clearPolice();
     this.clearPoliceOfficer();
     this.clearCinematicDriver();
+    this.leaveRoom();
     this.state = 'ready';
     this.setPaused(false);
     this.pauseButtonEl.hidden = true;
@@ -992,7 +1166,8 @@ export class Game {
     void this.selectCharacter(this.selectedCharacterId, { playVoice: true });
   }
 
-  async start(): Promise<void> {
+  /** A solo run, or with a seed the race everyone in the room drives. */
+  async start(seed?: number): Promise<void> {
     if (!this.player || this.starting || this.state === 'playing' || this.state === 'ending') return;
     this.starting = true;
     try {
@@ -1000,6 +1175,13 @@ export class Game {
     } finally {
       this.starting = false;
     }
+    if (seed !== undefined && !this.room) return; // Left while the sound was starting
+    this.race = seed === undefined ? null : { seed, plan: new RoadPlan(seed, PLAYER_Z) };
+    if (!this.race) this.leaveRoom();
+    this.traffic.planned = Boolean(this.race);
+    this.obstacles.planned = Boolean(this.race);
+    this.raceScreen.hudEl.hidden = !this.race;
+    getElement('#restart-button span').textContent = this.race ? 'ODAYA DÖN' : 'TEKRAR DENE';
     this.audio.startGameplayAudio();
     const char = getCharacter(this.selectedCharacterId);
     this.endPowerUp();
@@ -1046,6 +1228,10 @@ export class Game {
     this.sayWhileDriving(char.startLines);
     this.speechTimer = 3.0;
     this.pauseButtonEl.hidden = false;
+    if (this.race && this.room) {
+      this.room.beginRace({ race: this.race.seed, elapsed: 0, lane: 1, score: 0, held: false, over: false });
+      this.updateRace(0);
+    }
     if (document.hidden) this.setPaused(true);
   }
 
@@ -1232,7 +1418,7 @@ export class Game {
   }
 
   pickupBlock(lane: number, z: number): RoadBlock {
-    return { lane, z, speed: PICKUP_SPEED, half: 1.3, passable: true };
+    return { lane, z, speed: PICKUP_SPEED, half: PICKUP_HALF_LENGTH, passable: true };
   }
 
   rollPickupWait(): number {
@@ -1241,17 +1427,20 @@ export class Game {
 
   /** Returns false when every lane has something in the way of the item. */
   spawnPickup(): boolean {
-    // STRICTLY ONLY spawn the currently selected character's signature item!
-    const char = getCharacter(this.selectedCharacterId);
     const blocks = this.getRoadBlocks();
     const lanes = [0, 1, 2].filter((lane) => isClear(this.pickupBlock(lane, PICKUP_SPAWN_Z), blocks));
     if (!lanes.length) return false;
-    const lane = lanes[Math.floor(Math.random() * lanes.length)];
+    this.addPickup(lanes[Math.floor(Math.random() * lanes.length)]);
+    return true;
+  }
+
+  addPickup(lane: number, z = PICKUP_SPAWN_Z): void {
+    // STRICTLY ONLY spawn the currently selected character's signature item!
+    const char = getCharacter(this.selectedCharacterId);
     const mesh = createPickup(char);
-    mesh.position.set(LANE_X[lane], 0, PICKUP_SPAWN_Z);
+    mesh.position.set(LANE_X[lane], 0, z);
     this.world.scene.add(mesh);
     this.pickups.push({ mesh, char, lane });
-    return true;
   }
 
   clearPickups(): void {
@@ -1267,7 +1456,7 @@ export class Game {
   updatePickups(simDt: number, speed: number): void {
     const player = this.player;
     if (!player) return;
-    if (!this.pickups.length && !this.powerUp && !this.pendingPowerUp) {
+    if (!this.race && !this.pickups.length && !this.powerUp && !this.pendingPowerUp) {
       this.pickupTimer -= simDt;
       if (this.pickupTimer <= 0) this.pickupTimer = this.spawnPickup() ? this.rollPickupWait() : 0.15;
     }
@@ -1412,11 +1601,13 @@ export class Game {
   }
 
   /** Phones and tablets open their share sheet, other devices copy the link. */
-  async shareLink(): Promise<void> {
-    const url = getElement<HTMLMetaElement>('meta[property="og:url"]').content; // The live game, also from a local copy
-    const text = this.menu === 'over'
+  async shareLink(
+    url = getElement<HTMLMetaElement>('meta[property="og:url"]').content, // The live game, also from a local copy
+    invitation?: string,
+  ): Promise<void> {
+    const text = invitation ?? (this.menu === 'over'
       ? `ArcDrivers'ta ${Math.floor(this.score).toLocaleString('tr-TR')} puan yaptım. Beni geçebilir misin?`
-      : 'ArcDrivers: Sürücünü seç, trafikten sıyrıl, komboyu yakma!';
+      : 'ArcDrivers: Sürücünü seç, trafikten sıyrıl, komboyu yakma!');
     if ('share' in navigator && matchMedia('(pointer: coarse)').matches) {
       try {
         await navigator.share({ title: 'ArcDrivers', text, url });
@@ -1551,6 +1742,8 @@ export class Game {
   async end(): Promise<void> {
     if (this.state !== 'playing' || !this.player) return;
     this.state = 'ending';
+    this.reportRace();
+    this.raceGhosts.clear();
     this.audio.stopGameplayAudio();
     this.endPowerUp(); // May swap the tank back to the car
     const player = this.player;
@@ -1606,7 +1799,7 @@ export class Game {
       distance: Math.floor(this.distance),
       combo: this.bestCombo,
     };
-    this.leaderboard.saveLocal(entry);
+    if (!this.race) this.leaderboard.saveLocal(entry); // A race has its own road, so its score stays out of the tables
     getElement('#final-score').textContent = result.toLocaleString('tr-TR');
     getElement('#final-grade').textContent = GRADES.find(([, min]) => result >= min)![0];
     getElement('#final-distance').textContent = `${Math.floor(this.distance).toLocaleString('tr-TR')} M`;
@@ -1615,7 +1808,8 @@ export class Game {
     getElement('#record-note').textContent = isRecord ? 'KENDİ REKORUN!' : 'BİR SONRAKİ TURDA DAHA İYİSİ';
     this.setMenu('over');
     this.updateBest();
-    this.renderLeaderboard(entry);
+    if (this.race) this.drawRaceResult();
+    else this.renderLeaderboard(entry);
   }
 
   updateBest(): void {
@@ -1650,6 +1844,7 @@ export class Game {
   }
 
   drawLeaderboard(scores: RankedEntry[], title: string, emptyText = 'Henüz kayıt yok — ilk rekoru sen kır!'): void {
+    if (this.race && title !== RACE_RESULT_TITLE) return; // A late answer must not replace the race result
     document.querySelectorAll('.leaderboard-box .eyebrow').forEach((el) => { el.textContent = title; });
     this.renderLeaderboardList(document.querySelector('#leaderboard-list'), scores, emptyText);
     this.renderLeaderboardList(document.querySelector('#welcome-leaderboard-list'), scores, emptyText);
@@ -1724,9 +1919,9 @@ export class Game {
         this.powerFillEl.style.transform = 'scaleX(1)';
       }
 
-      const speed = START_SPEED + SPEED_GAIN * Math.log1p(this.elapsed / SPEED_RAMP_SECONDS);
+      const speed = speedAt(this.elapsed);
       this.speed = speed;
-      const meters = simDt * speed * KMH_PER_SPEED / 3.6;
+      const meters = simDt * speed * METERS_PER_UNIT;
       this.distance += meters;
       this.score += meters * POINTS_PER_METER;
       this.updateCombo(simDt);
@@ -1939,6 +2134,8 @@ export class Game {
       );
       if (this.runEnded()) return this.renderFrame(timestamp);
       this.updatePickups(simDt, speed);
+      this.spawnPlanned();
+      this.updateRace(rawDt);
       this.audio.update(speed * KMH_PER_SPEED, rawDt);
 
       this.speechTimer += rawDt;
@@ -1980,6 +2177,11 @@ export class Game {
   updateMenu(dt: number): void {
     const speaking = this.totalTime < this.playerSpeakingUntil;
     if (this.player) this.player.visible = false;
+    this.roomDrawTimer -= dt;
+    if (this.roomDrawTimer <= 0 && this.room) { // Racers who go quiet send no message about it
+      this.roomDrawTimer = 0.5;
+      this.roomChanged();
+    }
     this.menuTalkTimer -= dt;
     if (this.menuTalkTimer <= 0) this.talkInMenu();
 

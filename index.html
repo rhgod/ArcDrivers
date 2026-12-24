@@ -82,6 +82,8 @@
         </div>
       </section>
 
+      <ol id="race-hud" class="race-hud" aria-label="Yarış sıralaması" hidden></ol>
+      <div id="race-countdown" class="race-countdown" role="status" hidden></div>
       <div id="speech-layer" class="speech-layer"></div>
       <div id="cinema-bars" class="cinema-bars"><div></div><div></div></div>
       <div id="cut-in" class="cut-in" aria-hidden="true">
@@ -149,9 +151,25 @@
         </div>
         <div class="select-profile">
           <button id="start-button" class="select-start" type="button"><span>SÜRÜŞE BAŞLA</span></button>
+          <button id="create-room-button" class="select-start select-room" type="button" hidden><span>ARKADAŞLARLA YARIŞ</span></button>
           <button id="map-back-button" class="select-start select-back" type="button"><span>← SÜRÜCÜYE DÖN</span></button>
         </div>
         <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> BAŞLA <span class="keycap">ESC</span> GERİ</p>
+      </section>
+
+      <section id="room-screen" class="screen room-screen hidden" aria-label="Yarış odası">
+        <h2 class="headline"><span>YARIŞ</span> <span>ODASI</span></h2>
+        <div class="leaderboard-box room-box">
+          <span class="room-label">ODA <span id="room-code"></span></span>
+          <ol id="room-list" class="leaderboard-list"></ol>
+          <div id="room-drivers" class="board-chips" role="group" aria-label="Sürücün"></div>
+          <span id="room-note" class="board-note" aria-live="polite"></span>
+        </div>
+        <div class="gameover-actions">
+          <button id="room-start-button" class="primary-button" type="button" hidden><span>YARIŞI BAŞLAT</span><b>→</b></button>
+          <button id="room-share-button" class="secondary-button" type="button"><span>LİNKİ PAYLAŞ</span></button>
+          <button id="room-leave-button" class="secondary-button" type="button"><span>ODADAN ÇIK</span></button>
+        </div>
       </section>
 
       <section id="game-over-screen" class="screen game-over-screen hidden">

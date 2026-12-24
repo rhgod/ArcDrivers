@@ -44,7 +44,7 @@ const OBSTACLE_LABELS = {
   manhole: 'ÇUKURA GİRDİN!',
   soldier: 'ASKERE ALINIYORDUN!',
 };
-type ObstacleKind = keyof typeof OBSTACLE_LABELS;
+export type ObstacleKind = keyof typeof OBSTACLE_LABELS;
 export const OBSTACLE_KINDS: ObstacleKind[] = ['barrier', 'cones', 'barrels', 'crate', 'manhole'];
 
 function createBarrier() {
@@ -150,11 +150,11 @@ function createManhole() {
   return g;
 }
 
-const OBSTACLE_RAMP_METERS = 18000;
-const OBSTACLE_SPACING = { start: 210, end: 140 }; // Road driven between two obstacles
-const MAX_OBSTACLES = 5;
-const SPAWN_Z = -112;
-const HIT_REACH = 1.35;
+export const OBSTACLE_RAMP_METERS = 18000;
+export const OBSTACLE_SPACING = { start: 210, end: 140 }; // Road driven between two obstacles
+export const MAX_OBSTACLES = 5;
+export const OBSTACLE_SPAWN_Z = -112;
+export const HIT_REACH = 1.35;
 const HIT_WIDTH = 1.45;
 const SOLDIER_LINES = ['Umut! Celbin geldi!', 'Kaçma asker!', 'Vatan görevi seni bekler!', 'Postalların hazır Umut!'];
 const SOLDIER_CHASE_SPEED = 3.6;
@@ -195,6 +195,7 @@ export class Obstacles {
   onCrush?: ObstacleCallbacks['onCrush'];
   onShout?: ObstacleCallbacks['onShout'];
   soldiersEnabled: boolean;
+  planned: boolean; // In a race everything but the soldiers chasing a tank comes from the shared RoadPlan
   soldierTimer: number;
   items: ObstacleEntry[];
   spawnDistance: number; // Road left to drive before the next obstacle
@@ -209,6 +210,7 @@ export class Obstacles {
     this.onCrush = onCrush;
     this.onShout = onShout;
     this.soldiersEnabled = false;
+    this.planned = false;
     this.soldierTimer = 6;
     this.items = [];
     this.spawnDistance = 65;
@@ -234,7 +236,7 @@ export class Obstacles {
     }
   }
 
-  spawn(lane: number, z = SPAWN_Z, kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)]): THREE.Group {
+  spawn(lane: number, z = OBSTACLE_SPAWN_Z, kind = OBSTACLE_KINDS[Math.floor(Math.random() * OBSTACLE_KINDS.length)]): THREE.Group {
     const mesh = this.buildMesh(kind);
     mesh.position.set(LANES[lane], 0, z);
     this.scene.add(mesh);
@@ -251,6 +253,11 @@ export class Obstacles {
       shouted: false,
     });
     return mesh;
+  }
+
+  /** A barrier with an arrow towards the open lane: -1 left, 1 right. */
+  spawnRoadwork(lane: number, direction: number, z = OBSTACLE_SPAWN_Z): void {
+    addDetourArrow(this.spawn(lane, z, 'barrier'), direction);
   }
 
   getBlocks(): RoadBlock[] {
@@ -286,18 +293,18 @@ export class Obstacles {
 
     this.roadworkDistance = 4; // Traffic in the way: try again a little further on
     const blocks = this.getRoadBlocks();
-    const middle: RoadBlock = { lane: 1, z: SPAWN_Z, speed: 1, half: HIT_REACH };
+    const middle: RoadBlock = { lane: 1, z: OBSTACLE_SPAWN_Z, speed: 1, half: HIT_REACH };
     const outer: RoadBlock = { ...middle, lane: 2 - openLane };
     if (!canPlace(middle, blocks, playerLane, playerZ, worldSpeed)) return;
     if (!canPlace(outer, [...blocks, middle], playerLane, playerZ, worldSpeed)) return;
-    for (const { lane } of [middle, outer]) addDetourArrow(this.spawn(lane, SPAWN_Z, 'barrier'), openLane - 1);
+    for (const { lane } of [middle, outer]) this.spawnRoadwork(lane, openLane - 1);
     this.roadworkAfter = rollRoadworkDelay();
     this.roadworkDistance = worldSpeed * ROADWORK_PAUSE_SECONDS;
   }
 
   /** Soldiers turn up now and then, and keep coming while Umut is in the tank that nothing else can stop. */
   updateSoldierSpawns(dt: number, worldSpeed: number, playerX: number, playerZ: number, tank: boolean): void {
-    if (!this.soldiersEnabled) return;
+    if (!this.soldiersEnabled || (this.planned && !tank)) return;
     if (tank) this.soldierTimer = Math.min(this.soldierTimer, 2.2);
     this.soldierTimer -= dt;
     if (this.soldierTimer > 0 || this.items.filter((item) => item.kind === 'soldier').length >= 2) return;
@@ -306,13 +313,13 @@ export class Obstacles {
       this.spawn(this.laneAt(playerX), -88, 'soldier'); // The tank crushes everything else, so one lane is all he can close
       return;
     }
-    const freeLanes = this.findSafeLanes(SPAWN_Z, worldSpeed, playerX, playerZ);
+    const freeLanes = this.findSafeLanes(OBSTACLE_SPAWN_Z, worldSpeed, playerX, playerZ);
     if (!freeLanes.length) {
       this.soldierTimer = 0.25; // Dense traffic: wait for a gap instead of skipping the turn
       return;
     }
     this.soldierTimer = 7 + Math.random() * 4;
-    this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)], SPAWN_Z, 'soldier');
+    this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)], OBSTACLE_SPAWN_Z, 'soldier');
   }
 
   updateSoldier(item: ObstacleEntry, dt: number, playerX: number, playerZ: number, tank: boolean): void {
@@ -336,8 +343,8 @@ export class Obstacles {
 
   update(dt: number, worldSpeed: number, playerX: number, playerZ: number, distance: number, powerUp: string | null = null, invulnerable = false): void {
     this.spawnDistance -= worldSpeed * dt;
-    if (this.spawnDistance <= 0 && this.items.filter((item) => item.kind !== 'soldier').length < MAX_OBSTACLES) {
-      const freeLanes = this.findSafeLanes(SPAWN_Z, worldSpeed, playerX, playerZ);
+    if (!this.planned && this.spawnDistance <= 0 && this.items.filter((item) => item.kind !== 'soldier').length < MAX_OBSTACLES) {
+      const freeLanes = this.findSafeLanes(OBSTACLE_SPAWN_Z, worldSpeed, playerX, playerZ);
       if (freeLanes.length) {
         this.spawn(freeLanes[Math.floor(Math.random() * freeLanes.length)]);
         const density = 1 - Math.exp(-distance / OBSTACLE_RAMP_METERS);
@@ -348,7 +355,7 @@ export class Obstacles {
     }
 
     const tank = powerUp === 'umut';
-    if (!tank) this.updateRoadwork(dt, worldSpeed, playerX, playerZ); // The tank would just drive over it
+    if (!tank && !this.planned) this.updateRoadwork(dt, worldSpeed, playerX, playerZ); // The tank would just drive over it
     this.updateSoldierSpawns(dt, worldSpeed, playerX, playerZ, tank);
 
     for (let i = this.items.length - 1; i >= 0; i--) {

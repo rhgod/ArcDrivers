@@ -13,6 +13,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/World.ts`: scene, camera, city, day/night `looks`. `Effects.ts`: particles.
 - `src/game/Traffic.ts`, `Obstacles.ts`, `RoadPath.ts`: spawning, collisions, guaranteed open route.
 - `src/game/Characters.ts`: the four drivers and all their lines. `Cinematics.ts`, `SpeechBubbles.ts`, `CharacterPreviews.ts`: shots, bubbles, portraits.
+- `src/game/RoadPlan.ts`, `RaceRoom.ts`, `RaceGhosts.ts`, `RaceScreen.ts`: live races. `Speed.ts`: the speed curve.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
 - `src/models/`: procedural vehicles, drivers and pickups; `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
 - `src/audio/AudioManager.ts`: generated music, engines, voice, effects.
@@ -51,6 +52,13 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - Season 2 is live; season 1 (`public.scores`) is a closed archive. The Supabase connector reaches the "ArcDrivers" project, which is the live database: ask before changing schema or player data, and add every schema change to `supabase/` as SQL.
 - Scores from tests must not reach the live table: stub `game.leaderboard.submitShared` and `saveLocal`.
 
+## Live races
+
+- A room (`?oda=CODE`, up to four players) is a public Supabase Realtime channel. Nothing is stored and no SQL is needed; anyone with the code can join or send, so `RaceRoom` checks everything it receives.
+- The road comes from `RoadPlan`: seed plus distance, never what a player does, so it is the same for everyone. Change spawning rules there and in `Traffic`/`Obstacles` together.
+- Speed must keep depending on driving time alone (`Speed.ts`): ghosts are predicted from it, which keeps messages to lane changes plus one every two seconds. The free plan allows 100 a second across all rooms.
+- Ghosts never touch anything. The best score wins; race scores stay out of every leaderboard. Pausing or a cinematic holds only that player.
+
 ## Checks
 
 - `bun run typecheck`, `bun run build` (includes the typecheck). There are no automated tests; do not claim any.
@@ -61,4 +69,4 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 ## Open
 
 - Confirm real FPS on players' machines.
-- Undecided idea: live races in rooms with ghost cars. Needs seeded, distance-based spawning and Supabase Realtime.
+- Live races: confirm on real devices and connections.

@@ -30,15 +30,15 @@ const NEAR_MISS_GAP = 7;
 const NEAR_MISS_SECONDS = 0.18;
 
 /** Traffic thickens with distance, never score, so a big combo does not flood the road. */
-const TRAFFIC_RAMP_METERS = 18000;
+export const TRAFFIC_RAMP_METERS = 18000;
 // Measured in road driven, not seconds: otherwise a faster car would meet emptier roads
-const SPAWN_SPACING = { start: 32, end: 20 };
-const LANE_SPACING = { start: 60, end: 40 };
-const SPAWN_Z = -115;
-const MAX_VEHICLES = 12;
+export const SPAWN_SPACING = { start: 32, end: 20 };
+export const LANE_SPACING = { start: 60, end: 40 };
+export const TRAFFIC_SPAWN_Z = -115;
+export const MAX_VEHICLES = 12;
 const DEFAULT_HALF_LENGTH = 2.35;
 const HIT_WIDTH = 1.58; // Between the centres of two cars
-const LONGEST_HALF_LENGTH = 3.45; // The bus
+export const LONGEST_HALF_LENGTH = 3.45; // The bus
 
 type TrafficOptions = {
   getRoadBlocks?: () => RoadBlock[]; // Everything on the road, obstacles included
@@ -88,6 +88,7 @@ export class Traffic {
   onCrush?: TrafficOptions['onCrush'];
   vehicles: TrafficEntry[];
   spawnDistance: number; // Road left to drive before the next car
+  planned: boolean; // In a race the cars come from the shared RoadPlan
   lastPanicVoiceAt: number;
   panicQuota: number;
   lastTrafficVoiceAt: number;
@@ -102,12 +103,13 @@ export class Traffic {
     this.onCrush = onCrush;
     this.vehicles = [];
     this.spawnDistance = 12;
+    this.planned = false;
     this.lastPanicVoiceAt = 0;
     this.panicQuota = Math.random();
     this.lastTrafficVoiceAt = -Infinity;
   }
 
-  spawn({ lane, z = SPAWN_Z, kind = null, chatter = true, speed = 0.85 + Math.random() * 0.24 }: {
+  spawn({ lane, z = TRAFFIC_SPAWN_Z, kind = null, chatter = true, speed = 0.85 + Math.random() * 0.24 }: {
     lane?: number;
     z?: number;
     kind?: string | null;
@@ -162,8 +164,8 @@ export class Traffic {
     const playerLane = THREE.MathUtils.clamp(Math.round(playerX / LANES[2]) + 1, 0, 2);
     const speed = 0.85 + Math.random() * 0.24;
     const lanes = [0, 1, 2].filter((lane) => (
-      !blocks.some((block) => block.lane === lane && block.z < SPAWN_Z + laneSpacing)
-      && canPlace({ lane, z: SPAWN_Z, speed, half: LONGEST_HALF_LENGTH }, blocks, playerLane, playerZ, worldSpeed)
+      !blocks.some((block) => block.lane === lane && block.z < TRAFFIC_SPAWN_Z + laneSpacing)
+      && canPlace({ lane, z: TRAFFIC_SPAWN_Z, speed, half: LONGEST_HALF_LENGTH }, blocks, playerLane, playerZ, worldSpeed)
     ));
     if (!lanes.length) return 4;
     this.spawn({ lane: lanes[Math.floor(Math.random() * lanes.length)], speed });
@@ -172,7 +174,7 @@ export class Traffic {
 
   update(dt: number, worldSpeed: number, playerX: number, playerZ: number, distance: number, powerUp: CharacterId | null = null, invulnerable = false): void {
     this.spawnDistance -= worldSpeed * dt;
-    if (this.spawnDistance <= 0 && this.vehicles.length < MAX_VEHICLES) {
+    if (!this.planned && this.spawnDistance <= 0 && this.vehicles.length < MAX_VEHICLES) {
       this.spawnDistance = this.spawnSafely(worldSpeed, playerX, playerZ, distance);
     }
 
