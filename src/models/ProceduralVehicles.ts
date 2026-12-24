@@ -374,13 +374,13 @@ const HERO_CARS: Record<'c3' | 'polo' | 'fiesta', HeroShape> = {
   polo: {
     body: 0x10305a, roof: 0x0b2242, length: 3.68, width: 1.82,
     top: [[-1.84, 0.46], [-1.84, 0.82], [-1.76, 0.91], [-1.5, 0.93], [0.68, 0.93], [1.5, 0.87], [1.76, 0.81], [1.84, 0.7], [1.84, 0.42]],
-    beltY: 0.90, topY: 1.54, frontZ: 0.64, backZ: -1.72, roofFrontZ: 0.16, roofBackZ: -1.34, driver: 'burak',
+    beltY: 0.90, topY: 1.57, frontZ: 0.64, backZ: -1.72, roofFrontZ: 0.16, roofBackZ: -1.34, driver: 'burak',
     rim: { face: 0x39424e, spoke: 0xd5dee6, spokes: 10, split: 0, cap: 0x10305a },
   },
   fiesta: {
     body: 0x737f8a, roof: 0x67727c, length: 3.52, width: 1.82,
     top: [[-1.76, 0.46], [-1.76, 0.84], [-1.68, 0.93], [-1.4, 0.92], [0.64, 0.93], [1.3, 0.87], [1.66, 0.77], [1.76, 0.64], [1.76, 0.42]],
-    beltY: 0.90, topY: 1.49, frontZ: 0.6, backZ: -1.66, roofFrontZ: 0.08, roofBackZ: -1.0, driver: 'umut',
+    beltY: 0.90, topY: 1.49, frontZ: 0.6, backZ: -1.66, roofFrontZ: 0.08, roofBackZ: -0.94, driver: 'umut',
     rim: { face: 0x161a20, spoke: 0x8d98a3, spokes: 5, split: 0.07, cap: 0xd0d9e2 },
   },
 };
@@ -399,6 +399,7 @@ function addHeroBody(root: THREE.Group, variant: keyof typeof HERO_CARS, bodyMat
   const half = width / 2;
   const nose = length / 2;
   const axle = length * 0.31;
+  const edge = lambert(new THREE.Color(body).lerp(new THREE.Color(0xffffff), 0.2).getHex());
   const seam = lambert(new THREE.Color(body).multiplyScalar(0.45).getHex());
 
   root.add(carShell(variant, { line: top.slice(1, -1), halfWidth: half, arches: [-axle, axle] }, bodyMat));
@@ -407,15 +408,18 @@ function addHeroBody(root: THREE.Group, variant: keyof typeof HERO_CARS, bodyMat
   box(root, width - 0.6, 0.12, length - 0.4, MAT_PILLAR, 0, 0.36, 0);
 
   for (const side of [-1, 1]) {
-    // A thin lip round each arch; the C3 wears broad black cladding
+    // A solid faceted band round each arch, flush with the flank; the C3's is broad black cladding
     for (const z of [-axle, axle]) {
-      const lip = variant === 'c3' ? 0.05 : 0.02;
-      for (let i = 0; i < 7; i++) {
-        const [a, b] = [(i / 7) * Math.PI, ((i + 1) / 7) * Math.PI];
-        rod(root, [side * (half - 0.004), 0.36 + Math.sin(a) * 0.44, z + Math.cos(a) * 0.44],
-          [side * (half - 0.004), 0.36 + Math.sin(b) * 0.44, z + Math.cos(b) * 0.44], lip, variant === 'c3' ? trim : seam, 5);
-      }
+      const outer = variant === 'c3' ? 0.53 : 0.49;
+      const ring = (r: number): Point[] => Array.from({ length: 7 }, (_, i) => {
+        const angle = (i / 6) * Math.PI;
+        return [z - Math.cos(angle) * r, 0.36 + Math.sin(angle) * r];
+      });
+      root.add(slab(`arch:${variant}:${z}`, [...ring(outer), ...ring(0.425).reverse()], 0.05, variant === 'c3' ? trim : seam, 0.01)
+        .translateX(side * (half - 0.008)));
     }
+    // Light catching the shoulder line between the arches and along the tail
+    box(root, 0.012, 0.022, axle * 2 - 1.04, edge, side * (half - 0.012), beltY - 0.14, 0);
     // Rocker sill, shoulder crease and two door outlines with their handles
     box(root, 0.07, 0.11, axle * 2 - 0.86, trim, side * (half - 0.01), 0.35, 0);
     for (const z of [frontZ - 0.12, -0.26, -0.98]) box(root, 0.012, beltY - 0.5, 0.018, seam, side * (half - 0.027), (beltY + 0.22) / 2, z);
@@ -459,11 +463,17 @@ function addHeroBody(root: THREE.Group, variant: keyof typeof HERO_CARS, bodyMat
   box(root, width - 0.5, 0.016, 0.012, seam, 0, beltY - 0.06, -nose - 0.004);
   box(root, 0.22, 0.04, 0.03, MAT_PILLAR, 0, beltY - 0.11, -nose - 0.012);
   const slope = Math.atan2(roofBackZ - backZ, topY - beltY);
-  const rearY = beltY + 0.09;
-  const rearZ = backZ + (roofBackZ - backZ) * 0.09 / (topY - beltY) - 0.035;
+  const rearY = beltY + 0.2;
+  const rearZ = backZ + (roofBackZ - backZ) * 0.2 / (topY - beltY) - 0.04;
   rod(root, [0.02, rearY - 0.03, rearZ - 0.02], [-0.32, rearY - 0.01, rearZ], 0.014, MAT_PILLAR, 5);
   disc(root, 0.035, 0.05, MAT_PILLAR, 0.03, rearY - 0.03, rearZ - 0.02, 8);
   box(root, 0.3, 0.035, 0.05, MAT_BRAKE, 0, topY - (variant === 'fiesta' ? 0.045 : 0.005), roofBackZ - 0.045, slope, 0, 0);
+  const rise = 0.15;
+  const lift = (roofBackZ - backZ) * rise / (topY - beltY);
+  root.add(slab(`${variant}:gate`, [
+    [backZ - 0.035, beltY - 0.03], [backZ + 0.07, beltY - 0.03], [backZ + lift + 0.05, beltY + rise], [backZ + lift - 0.035, beltY + rise],
+  ], width - 0.36, bodyMat, 0.015));
+  box(root, width - 0.42, 0.022, 0.02, edge, 0, beltY + rise - 0.01, backZ + lift - 0.04);
   // Parcel shelf and rear seat back, so the tail glass does not look onto a bare floor
   box(root, width - 0.4, 0.05, 0.42, MAT_INTERIOR, 0, beltY - 0.01, backZ + 0.25);
   box(root, width - 0.46, 0.34, 0.12, MAT_SEAT, 0, beltY + 0.04, backZ + 0.5);
@@ -540,8 +550,8 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
     for (const y of [0.45, 0.5, 0.55]) box(root, 0.66, 0.012, 0.02, lambert(0x4a535d), 0, y, nose + 0.035);
     box(root, 0.74, 0.06, 0.06, MAT_CHROME, 0, 0.33, nose + 0.03);
     box(root, 0.74, 0.07, 0.05, lambert(0x6a737d), 0, 0.34, -nose - 0.02);
-    for (const y of [0.815, 0.735]) {
-      for (const side of [-1, 1]) box(root, 0.13, 0.026, 0.03, MAT_CHROME, side * 0.054, y, -nose - 0.012, 0, 0, side * -0.5);
+    for (const y of [0.83, 0.73]) {
+      for (const side of [-1, 1]) box(root, 0.19, 0.038, 0.03, MAT_CHROME, side * 0.08, y, -nose - 0.012, 0, 0, side * -0.5);
     }
   } else if (key === 'polo') {
     for (const side of [-1, 1]) {
@@ -592,15 +602,17 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
       stroke(0, -0.008, 0.035, -0.08);
       stroke(0.035, -0.08, 0.085, 0.035);
     }
-    box(root, width - 0.5, 0.035, 0.04, lambert(0x8f9aa5), 0, 0.47, -nose - 0.045);
   } else {
+    root.add(slab('fiesta:wing', [
+      [shape.roofBackZ - 0.28, topY + 0.005], [shape.roofBackZ + 0.16, topY - 0.035], [shape.roofBackZ + 0.14, topY + 0.045], [shape.roofBackZ - 0.28, topY + 0.04],
+    ], width - 0.62, black, 0.012));
     for (const side of [-1, 1]) {
       // Swept-back cat-eye lamps running up into the wings
-      box(root, 0.44, 0.13, 0.05, black, side * 0.54, 0.67, nose + 0.006, 0, 0, side * 0.14);
-      box(root, 0.36, 0.04, 0.03, MAT_HEADLIGHT, side * 0.56, 0.705, nose + 0.032, 0, 0, side * 0.14);
-      disc(root, 0.042, 0.02, MAT_HEADLIGHT, side * 0.5, 0.65, nose + 0.034, 12).rotation.set(Math.PI / 2, 0, 0);
+      box(root, 0.44, 0.13, 0.05, black, side * 0.54, 0.6, nose + 0.006, 0, 0, side * 0.14);
+      box(root, 0.36, 0.04, 0.03, MAT_HEADLIGHT, side * 0.56, 0.635, nose + 0.032, 0, 0, side * 0.14);
+      disc(root, 0.042, 0.02, MAT_HEADLIGHT, side * 0.5, 0.58, nose + 0.034, 12).rotation.set(Math.PI / 2, 0, 0);
       // Tall lamps climbing from the tail up the rear pillar
-      for (const [name, w, h, cut, mat, z] of [['case', 0.21, 0.32, 0.06, black, 0.012], ['lens', 0.17, 0.28, 0.045, MAT_BRAKE, -0.002], ['core', 0.11, 0.05, 0.015, MAT_HEADLIGHT_COOL, -0.018]] as const) {
+      for (const [name, w, h, cut, mat, z] of [['case', 0.25, 0.4, 0.07, black, 0.012], ['lens', 0.21, 0.36, 0.055, MAT_BRAKE, -0.002], ['core', 0.11, 0.05, 0.015, MAT_HEADLIGHT_COOL, -0.018]] as const) {
         const lamp = panel(`fiesta${name}`, chamfered(w, h, cut), 0.04, mat);
         lamp.position.set(side * 0.63, name === 'core' ? 0.7 : 0.77, -nose + z);
         root.add(lamp);
@@ -639,7 +651,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
   ];
   const cPillar = {
     c3: { key, points: pillar(0.26, 0.2), material: black }, // Black, so the white roof floats
-    polo: { key, points: pillar(0.46, 0.14), material: bodyMat }, // Thick and kicked forward
+    polo: { key, points: pillar(0.54, 0.22), material: bodyMat }, // Thick and kicked forward
     fiesta: { key, points: pillar(0.55, 0.06), material: black }, // Leaves a pointed rear window
   }[key];
 
@@ -651,7 +663,9 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
 
   // Front & rear bumpers + license plates
   box(root, width - 0.16, 0.11, 0.1, MAT_INTERIOR, 0, 0.37, nose - 0.01);
-  box(root, width - 0.52, 0.16, 0.12, MAT_INTERIOR, 0, 0.47, -nose + 0.01);
+  box(root, width - 0.5, 0.09, 0.12, bodyMat, 0, 0.49, -nose + 0.005);
+  box(root, width - 0.56, 0.07, 0.11, MAT_INTERIOR, 0, 0.415, -nose + 0.012);
+  box(root, width - 1.0, 0.025, 0.03, lambert(0x8f9aa5), 0, 0.39, -nose - 0.045);
   addPlate(root, 0.38, nose + 0.065, 1);
   addPlate(root, key === 'c3' ? 0.6 : 0.56, -nose - 0.012, -1);
 
@@ -726,6 +740,8 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
   for (let i = 0; i < 4; i++) box(root, 0.3, 0.018, 0.32, engine, 0, 0.67 + i * 0.065, 0.08 + i * 0.022, 0.35, 0, 0);
   box(root, 0.36, 0.3, 0.07, engine, 0, 0.78, 0.45, -0.2, 0, 0);
   for (let i = 0; i < 4; i++) box(root, 0.32, 0.02, 0.02, dark, 0, 0.69 + i * 0.06, 0.5 - i * 0.012);
+  root.add(slab('duke:block', [[-0.3, 0.5], [0.14, 0.38], [0.46, 0.62], [0.42, 0.92], [-0.26, 0.92]], 0.3, engine, 0.05));
+  root.add(slab('duke:hugger', [[-1.36, 0.72], [-1.22, 0.86], [-0.94, 0.93], [-0.7, 0.82], [-0.74, 0.77], [-0.95, 0.86], [-1.18, 0.8], [-1.3, 0.68]], 0.26, orange, 0.02));
   // Clutch and alternator covers, and the cylinder head
   for (const side of [-1, 1]) {
     disc(root, 0.14, 0.05, metal, side * 0.21, 0.56, -0.04, 14);
@@ -781,9 +797,9 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
   rod(root, [-0.08, 0.66, 0.24], [-0.14, 0.4, 0.3], 0.04, metal);
   rod(root, [-0.14, 0.4, 0.3], [-0.2, 0.38, -0.24], 0.04, metal);
   rod(root, [-0.2, 0.38, -0.24], [-0.27, 0.54, -0.46], 0.045, metal);
-  rod(root, [-0.27, 0.54, -0.46], [-0.28, 0.58, -0.7], 0.08, MAT_CHROME, 10);
+  rod(root, [-0.27, 0.54, -0.46], [-0.28, 0.58, -0.7], 0.08, engine, 10);
   rod(root, [-0.28, 0.58, -0.69], [-0.283, 0.592, -0.74], 0.05, metal, 10);
-  box(root, 0.03, 0.2, 0.05, dark, -0.23, 0.72, -0.66);
+  box(root, 0.09, 0.22, 0.07, dark, -0.22, 0.72, -0.62);
   // Chain
   for (const y of [0.34, 0.5]) rod(root, [0.19, y === 0.5 ? 0.56 : 0.5, -0.16], [0.14, y, -0.92], 0.014, engine, 5);
 
@@ -792,10 +808,10 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
   disc(root, 0.06, 0.03, metal, 0, 1.262, 0.32, 12).rotation.set(0, 0, 0);
   box(root, 0.08, 0.012, 0.4, dark, 0, 1.253, 0.3);
   root.add(slab('duke:seat', [[-0.52, 0.93], [-0.04, 0.9], [0.04, 1.0], [-0.34, 0.98], [-0.52, 1.02]], 0.32, MAT_RUBBER, 0.04));
-  root.add(slab('duke:tail', [[-1.12, 1.12], [-0.5, 0.86], [-0.46, 1.04], [-0.68, 1.14], [-1.08, 1.23]], 0.42, orange, 0.08));
+  root.add(slab('duke:tail', [[-1.14, 1.12], [-0.4, 0.8], [-0.3, 1.02], [-0.66, 1.14], [-1.1, 1.25]], 0.48, orange, 0.09));
   root.add(slab('duke:undertail', [[-1.1, 1.14], [-0.5, 0.82], [-0.24, 0.86], [-0.4, 0.96]], 0.34, dark, 0.03));
   box(root, 0.2, 0.05, 0.4, MAT_RUBBER, 0, 1.165, -0.82, 0.2, 0, 0);
-  box(root, 0.2, 0.07, 0.05, MAT_BRAKE, 0, 1.14, -1.12);
+  box(root, 0.28, 0.1, 0.05, MAT_BRAKE, 0, 1.15, -1.14);
   // Fenders and plate hanger
   root.add(slab('duke:fender', [[0.66, 0.84], [0.86, 0.93], [1.16, 0.91], [1.36, 0.76], [1.3, 0.75], [1.12, 0.855], [0.88, 0.87], [0.7, 0.8]], 0.2, orange, 0.02));
   box(root, 0.14, 0.36, 0.07, dark, 0, 0.95, -1.08, 0.75, 0, 0);
