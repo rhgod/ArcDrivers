@@ -7,7 +7,7 @@ import { Traffic, TRAFFIC_KINDS, TRAFFIC_SPAWN_Z } from './Traffic.ts';
 import { Obstacles, OBSTACLE_KINDS, OBSTACLE_SPAWN_Z } from './Obstacles.ts';
 import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
-import { getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
+import { COMPACT_MAX_SIDE, getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
 import { PICKUP_HALF_LENGTH, PICKUP_SPAWN_Z, PICKUP_SPEED, RoadPlan } from './RoadPlan.ts';
 import { KMH_PER_SPEED, METERS_PER_UNIT, POINTS_PER_METER, speedAt, START_SPEED } from './Speed.ts';
 import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
@@ -180,6 +180,7 @@ export class Game {
   raceScreen: RaceScreen;
   shareCard: ShareCard;
   moodStickers: MoodStickers;
+  compact = false; // Small screens keep only the edges of the picture for the HUD
   traffic: Traffic;
   obstacles: Obstacles;
   cinematics: Cinematics;
@@ -623,6 +624,8 @@ export class Game {
     const root = getElement('#game-root');
     root.style.setProperty('--ui', String(THREE.MathUtils.clamp(scale, 0.72, 1.4)));
     root.classList.toggle('touch', matchMedia('(pointer: coarse)').matches || width <= 820);
+    this.compact = Math.min(width, height) <= COMPACT_MAX_SIDE;
+    root.classList.toggle('compact', this.compact);
     this.world.fitRoad(!this.menu);
   }
 
@@ -1580,7 +1583,9 @@ export class Game {
   updateCombo(dt: number): void {
     if (!this.combo) return;
     this.comboTimer -= dt;
-    this.comboFillEl.style.transform = `scaleX(${Math.max(0, this.comboTimer / this.comboWindow)})`;
+    const left = Math.max(0, this.comboTimer / this.comboWindow);
+    this.comboFillEl.style.transform = `scaleX(${left})`;
+    this.comboEl.style.setProperty('--left', left.toFixed(3)); // The compact HUD draws the time as a ring
     if (this.comboTimer > 0) return;
     const bonus = this.moodStickers.cashIn();
     this.score += this.comboPool + bonus;
@@ -2194,7 +2199,7 @@ export class Game {
 
       this.shownScore += (this.score - this.shownScore) * (1 - Math.exp(-rawDt * 7));
       if (this.score - this.shownScore < 1) this.shownScore = this.score;
-      const scoreText = formatScore(this.shownScore);
+      const scoreText = this.compact ? String(Math.floor(this.shownScore)) : formatScore(this.shownScore);
       if (scoreText !== this.lastScoreText) {
         this.lastScoreText = scoreText;
         this.scoreEl.textContent = scoreText;

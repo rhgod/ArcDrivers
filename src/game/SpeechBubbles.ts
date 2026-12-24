@@ -10,7 +10,8 @@ const TAIL_LENGTH = 27; // The bubble's pointer hangs below its box
 const CROWN_HEIGHT = 0.38; // From the neck to the top of the hair
 const TRAFFIC_EDGE_LINGER = 3500;
 const VOWELS = /[aeıioöuü]/i;
-const RADIO_MAX_SIDE = 600; // Windows with a shorter side than this have no room for bubbles over the road
+/** Windows with a shorter side than this get the compact HUD, and chatter leaves the road. */
+export const COMPACT_MAX_SIDE = 600;
 
 type BubbleOptions = {
   role?: 'traffic' | 'character' | 'cinematic';
@@ -69,11 +70,10 @@ export class SpeechBubbles {
   h: number;
 
   inShot = false; // Cinematic bars are covering the top and bottom
-  // On small screens driving chatter is read off a fixed "radio" box, with only a mark over the speaker
+  // On small screens driving chatter is read off a fixed "radio" line between the steering buttons
   readonly radioEl = document.createElement('div');
   readonly radioNameEl = document.createElement('strong');
   readonly radioTextEl = document.createElement('span');
-  readonly markEl = document.createElement('div');
   onAir: BubbleEntry | null = null;
 
   constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese }: {
@@ -88,10 +88,8 @@ export class SpeechBubbles {
     this.cameraPosition = new THREE.Vector3();
     this.radioEl.className = 'radio';
     this.radioEl.append(this.radioNameEl, this.radioTextEl);
-    this.markEl.className = 'speech-mark';
-    this.markEl.textContent = '…';
-    this.radioEl.hidden = this.markEl.hidden = true;
-    this.layer.append(this.radioEl, this.markEl);
+    this.radioEl.hidden = true;
+    this.layer.append(this.radioEl);
     this.w = window.innerWidth;
     this.h = window.innerHeight;
     window.addEventListener('resize', () => {
@@ -183,7 +181,7 @@ export class SpeechBubbles {
 
   /** Cinematic and menu lines stay in bubbles; everything said while driving goes to the radio when space is short. */
   usesRadio(entry: BubbleEntry): boolean {
-    return !this.inShot && !entry.nearby && Math.min(this.w, this.h) <= RADIO_MAX_SIDE;
+    return !this.inShot && !entry.nearby && Math.min(this.w, this.h) <= COMPACT_MAX_SIDE;
   }
 
   update(now = performance.now()): void {
@@ -285,34 +283,11 @@ export class SpeechBubbles {
     if (next && !this.usesRadio(next)) next = null;
     this.onAir = next;
     this.radioEl.hidden = !next;
-    this.markEl.hidden = true;
     if (!next) return;
     this.radioEl.classList.toggle('reaction', next.variant === 'reaction');
     this.radioEl.style.setProperty('--bubble-accent', next.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
     this.radioNameEl.textContent = next.element.querySelector('strong')!.textContent;
     this.radioTextEl.textContent = next.chars.slice(0, next.visibleChars).join('');
-    this.radioEl.style.top = `${this.radioTop()}px`;
-    this.markSpeaker(next);
-  }
-
-  /** Under the score and, in a race, the standings; on tall windows also under the power bar. */
-  radioTop(): number {
-    const tall = this.h > this.w;
-    const above = document.querySelectorAll<HTMLElement>(`.hud-score, #race-hud:not([hidden])${tall ? ', #powerup-hud:not(.hidden)' : ''}`);
-    return Math.max(0, ...Array.from(above, (element) => element.getBoundingClientRect().bottom)) + 10;
-  }
-
-  /** A small "…" over whoever is talking. The player's own driver needs none. */
-  markSpeaker(entry: BubbleEntry): void {
-    if (entry.role === 'character' || !entry.object.parent) return;
-    entry.object.getWorldPosition(this.worldPosition);
-    this.projected.copy(this.worldPosition);
-    this.projected.y += entry.roof + 0.4;
-    this.projected.project(this.camera);
-    if (Math.abs(this.projected.x) > 1 || Math.abs(this.projected.y) > 1 || Math.abs(this.projected.z) > 1) return;
-    this.markEl.hidden = false;
-    this.markEl.style.left = `${((this.projected.x * 0.5 + 0.5) * this.w).toFixed(1)}px`;
-    this.markEl.style.top = `${((-this.projected.y * 0.5 + 0.5) * this.h).toFixed(1)}px`;
   }
 
   pinAtEdge(entry: BubbleEntry, now: number, x = Number.NaN, y = Number.NaN): void {
@@ -393,6 +368,6 @@ export class SpeechBubbles {
     for (const entry of this.entries) entry.element.remove();
     this.entries.clear();
     this.onAir = null;
-    this.radioEl.hidden = this.markEl.hidden = true;
+    this.radioEl.hidden = true;
   }
 }

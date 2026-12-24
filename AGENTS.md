@@ -25,7 +25,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - Match the existing strict TypeScript style; keep `.ts` on relative imports. Never edit `dist/`.
 - Keep changes focused, preserve unrelated worktree changes, extend existing systems instead of adding managers or dependencies.
 - Keep keyboard and touch controls working.
-- Every screen size plays the same: the HUD scales with `--ui` (`Game.fitScreen`), tall windows pull the camera back (`World.fitRoad`), and nothing sits on the road: on small screens driving chatter moves to a one-line radio box (`SpeechBubbles.updateRadio`).
+- Every screen size plays the same: the HUD scales with `--ui` (`Game.fitScreen`), tall windows pull the camera back (`World.fitRoad`), and nothing sits on the road: on small screens (`.compact`, short side up to `COMPACT_MAX_SIDE`) the HUD keeps to the edges: bare score, standings as a mini track, combo as a ring, one radio line between the buttons, no speed or best, sound buttons only when paused.
 - Traffic drivers never talk. On a near miss only, one may react with a face drawn in the poster style (`Moods.ts`, chances in `CHANCES`); it sticks to the combo counter, which tallies each kind until the combo ends. A banked combo adds points per sticker, more for rarer faces (`RARITY_POINTS`); a burned one adds nothing. Lines belong to the player's driver, police, soldiers and cinematics. Check phone portrait and landscape, tablet and desktop after interface changes.
 - Keep separate music, vehicle/effect and voice volumes; stop gameplay audio when a run ends.
 - Optional models must never be required; keep the procedural fallback.
