@@ -1,5 +1,6 @@
-// v3: season 2. Earlier scores come from an easier game and cannot be compared
-const STORAGE_KEY = 'arcdrivers.leaderboard.v3';
+// v4: season 3. Earlier scores were earned under other rules and cannot be compared
+const STORAGE_KEY = 'arcdrivers.leaderboard.v4';
+const SEASON = 3;
 const SESSION_KEY = 'arcdrivers.session.v1';
 const PENDING_KEY = 'arcdrivers.pending.v1';
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
@@ -14,11 +15,11 @@ export type ScoreEntry = {
   combo: number;
 };
 export type RankedEntry = ScoreEntry & { rank: number; is_me: boolean };
-export type TableQuery = { limit: number; character?: string | null; week?: boolean };
+export type TableQuery = { limit: number; character?: string | null; week?: boolean; today?: boolean };
 export type EnterStatus = 'ok' | 'wrong_pin' | 'locked' | 'bad_name' | 'bad_pin';
 type Session = { name: string; token: string };
 /** A run the server has not confirmed yet. The id lets the server ignore a run it already has. */
-type PendingRun = ScoreEntry & { id: string };
+type PendingRun = ScoreEntry & { id: string; season?: number }; // Runs saved by season 2 carry no season
 
 class RequestError extends Error {
   readonly status: number;
@@ -102,9 +103,10 @@ export class LeaderboardService {
   }
 
   /** Best run per player, and the signed-in player's own row even when it is below the limit. */
-  async getShared({ limit, character = null, week = false }: TableQuery): Promise<RankedEntry[]> {
+  async getShared({ limit, character = null, week = false, today = false }: TableQuery): Promise<RankedEntry[]> {
     return this.call('get_leaderboard', {
       p_limit: limit, p_character: character, p_week: week, p_token: this.session?.token ?? null,
+      p_today: today,
     });
   }
 
@@ -112,7 +114,7 @@ export class LeaderboardService {
   async submitShared(entry: ScoreEntry): Promise<boolean> {
     if (!this.session) return false;
     // Filed under the signed-in name, so another player on this browser never sends it as theirs
-    this.setPending([...this.getPending(), { ...entry, player: this.session.name, id: createRunId() }]);
+    this.setPending([...this.getPending(), { ...entry, player: this.session.name, id: createRunId(), season: SEASON }]);
     return this.sendPending();
   }
 
@@ -136,6 +138,7 @@ export class LeaderboardService {
           p_distance: run.distance,
           p_combo: run.combo,
           p_run_id: id,
+          p_season: run.season ?? 2,
         });
         if (status !== 'ok') {
           // The run waits for its player to sign in again, unless they already did meanwhile
