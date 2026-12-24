@@ -24,6 +24,13 @@ function cached<A extends number[], G extends THREE.BufferGeometry>(
 
 export const sharedBox = cached('box', (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d));
 export const sharedPlane = cached('plane', (w: number, h: number) => new THREE.PlaneGeometry(w, h));
+/** An upright plane narrower at the top than at the bottom. */
+export const sharedTrapezoid = cached('trapezoid', (bottom: number, top: number, h: number) => {
+  const geometry = new THREE.PlaneGeometry(1, h);
+  const position = geometry.getAttribute('position');
+  for (let i = 0; i < position.count; i++) position.setX(i, position.getX(i) * (position.getY(i) > 0 ? top : bottom));
+  return geometry;
+});
 export const sharedCone = cached('cone', (r: number, h: number, segments: number) => new THREE.ConeGeometry(r, h, segments));
 export const sharedCylinder = cached('cylinder', (top: number, bottom: number, h: number, segments: number) => (
   new THREE.CylinderGeometry(top, bottom, h, segments)
