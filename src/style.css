@@ -397,6 +397,8 @@ button { cursor: pointer; }
 @keyframes combo-bump { from { transform: scale(1.3); } }
 @keyframes combo-shake { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg) translateY(-2px); } }
 @keyframes combo-bank { 0%, 30% { opacity: 1; } 15%, 30% { transform: rotate(-4deg) scale(1.15); } 90% { opacity: 1; } to { opacity: 0; transform: translate(-75vw, -90px) rotate(-3deg) scale(.25); } }
+.combo.banked.bonus { animation: combo-bank-bonus 1.5s ease-in both; }
+@keyframes combo-bank-bonus { 0% { opacity: 1; } 8% { transform: rotate(-4deg) scale(1.15); } 16%, 70% { opacity: 1; transform: rotate(-4deg); } 95% { opacity: 1; } to { opacity: 0; transform: translate(-75vw, -90px) rotate(-3deg) scale(.25); } }
 @keyframes combo-burn { 0%, 60% { opacity: 1; } 10% { transform: translateX(12px) rotate(5deg); } 20% { transform: translateX(-12px) rotate(-10deg); } 30%, 60% { transform: rotate(-4deg); } to { opacity: 0; transform: translateY(24vh) rotate(14deg); } }
 .toast { position: absolute; top: 25%; left: 50%; z-index: 3; padding: 7px 30px 8px; color: var(--paper); background: linear-gradient(100deg, var(--stage) 0 12px, var(--ink) 12px); font: 900 27px/1.05 var(--display); white-space: nowrap; clip-path: polygon(2% 0, 100% 10%, 97% 100%, 0 90%); opacity: 0; pointer-events: none; transform: translate(-50%, 0) rotate(-3deg) scale(1.5); transition: opacity .12s, transform .22s cubic-bezier(.2, 1.6, .4, 1); }
 .combo.burned ~ .toast { top: 39%; } /* Makes room for the burned pool */
@@ -503,7 +505,7 @@ button { cursor: pointer; }
   .recorder-frame, .recorder-rec i, .recorder-battery.low div, .cutout-name span, .loading-mark, .power-frame.active, .power-frame.active::before, .power-frame.active::after { animation: none; }
   .combo.active :is(strong, span), .combo.active .combo-flames, .combo-flames i { animation: none; }
   .combo-flames i { clip-path: polygon(22% 100%, 6% 82%, 1% 76%, 3% 67%, 10% 75%, 14% 78%, 16% 63%, 22% 50%, 25% 62%, 29% 67%, 30% 45%, 34% 25%, 39% 43%, 43% 54%, 44% 36%, 48% 13%, 53% 34%, 57% 48%, 59% 46%, 65% 27%, 67% 45%, 71% 63%, 74% 54%, 80% 38%, 82% 53%, 86% 79%, 89% 73%, 98% 64%, 97% 73%, 94% 82%, 78% 100%); }
-  .combo:is(.banked, .burned) { animation: combo-fade 1.1s both; }
+  .combo:is(.banked, .burned), .combo.banked.bonus { animation: combo-fade 1.1s both; }
   .cut-in, .cut-in.active, .cinema-bars div, .toast { transition-duration: .01ms; }
   .speech-bubble-inner, .speech-bubble.reaction .speech-bubble-inner, .speech-bubble.is-leaving .speech-bubble-inner {
     animation-duration: .01ms;

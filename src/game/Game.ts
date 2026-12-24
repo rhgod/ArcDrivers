@@ -1582,11 +1582,14 @@ export class Game {
     this.comboTimer -= dt;
     this.comboFillEl.style.transform = `scaleX(${Math.max(0, this.comboTimer / this.comboWindow)})`;
     if (this.comboTimer > 0) return;
-    this.score += this.comboPool;
+    const bonus = this.moodStickers.cashIn();
+    this.score += this.comboPool + bonus;
     this.audio.comboBank(this.combo);
+    this.comboPoolEl.textContent = `+${(this.comboPool + bonus).toLocaleString('tr-TR')}`;
     this.closeCombo('banked');
+    if (bonus) this.comboEl.classList.add('bonus'); // Lingers, so the sticker points can be read
     // Lands together with the flying combo
-    this.scoreEl.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 320, delay: 620, easing: 'ease-out' });
+    this.scoreEl.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 320, delay: bonus ? 1300 : 620, easing: 'ease-out' });
   }
 
   burnCombo(): void {

@@ -38,6 +38,9 @@ export function drawMood(mood: Mood): string {
 // Chance of each on a near miss; the rest of the time the driver keeps a straight face
 const CHANCES: [Mood, number][] = [['surprised', 0.3], ['scared', 0.2], ['angry', 0.1]];
 const FLIGHT_MS = 650;
+// What a sticker is worth when its combo is banked: the rarer the face, the more (100, 150, 300)
+const RARITY_POINTS = 30;
+const points = (mood: Mood): number => Math.round(RARITY_POINTS / CHANCES.find(([name]) => name === mood)![1]);
 
 export function rollMood(roll = Math.random()): Mood | null {
   for (const [mood, chance] of CHANCES) {
@@ -95,8 +98,29 @@ export class MoodStickers {
     for (const face of this.rootEl.querySelectorAll('.mood-flight')) for (const flight of face.getAnimations()) flight.finish();
   }
 
+  /** For a combo that ends well: every sticker turns into its points, and the total is returned. */
+  cashIn(): number {
+    this.ground();
+    let total = 0;
+    for (const [mood, count] of this.counts) {
+      const sticker = this.listEl.querySelector(`.${mood}`)!;
+      sticker.querySelector('b')!.textContent = `+${points(mood) * count}`;
+      sticker.classList.add('stuck');
+      total += points(mood) * count;
+    }
+    return total;
+  }
+
+  /** Drops the faces still in the air; they must not land after this. */
+  ground(): void {
+    for (const face of this.rootEl.querySelectorAll('.mood-flight')) {
+      for (const flight of face.getAnimations()) flight.cancel();
+      face.remove();
+    }
+  }
+
   clear(): void {
-    for (const face of this.rootEl.querySelectorAll('.mood-flight')) face.remove();
+    this.ground();
     this.listEl.replaceChildren();
     this.counts.clear();
   }
