@@ -406,13 +406,6 @@ function addHeroBody(root: THREE.Group, variant: keyof typeof HERO_CARS, bodyMat
   box(root, 0.22, 0.14, 0.06, MAT_PILLAR, tip, 0.43, -nose - 0.03);
   rod(root, [tip, 0.43, -nose + 0.14], [tip, 0.43, -nose - 0.07], 0.06, MAT_CHROME, 10);
   rod(root, [tip, 0.43, -nose - 0.05], [tip, 0.43, -nose - 0.076], 0.042, MAT_PILLAR, 10);
-  // Creases along the hood, following its fall towards the nose
-  const hood = top.filter(([z]) => z >= frontZ);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < hood.length - 2; i++) {
-      rod(root, [side * (half - 0.34), hood[i][1] + 0.02, hood[i][0]], [side * (half - 0.34), hood[i + 1][1] + 0.02, hood[i + 1][0]], 0.012, seam, 5);
-    }
-  }
   // Wipers, tailgate seam and handle, rear wiper and high brake light
   const { topY, front, rear } = cabin;
   const rake = -Math.atan2(front[0] - front[1], topY - beltY);
@@ -504,8 +497,8 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
     for (const y of [0.45, 0.5, 0.55]) box(root, 0.66, 0.012, 0.02, lambert(0x4a535d), 0, y, nose + 0.035);
     box(root, 0.74, 0.06, 0.06, MAT_CHROME, 0, 0.33, nose + 0.03);
     box(root, 0.74, 0.07, 0.05, lambert(0x6a737d), 0, 0.34, -nose - 0.02);
-    for (const y of [0.83, 0.73]) {
-      for (const side of [-1, 1]) box(root, 0.19, 0.038, 0.03, MAT_CHROME, side * 0.08, y, -nose - 0.012, 0, 0, side * -0.5);
+    for (const y of [0.85, 0.785]) {
+      for (const side of [-1, 1]) box(root, 0.15, 0.022, 0.02, MAT_CHROME, side * 0.063, y, -nose - 0.012, 0, 0, side * -0.5);
     }
   } else if (key === 'polo') {
     for (const side of [-1, 1]) {
@@ -561,7 +554,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
       box(root, 0.36, 0.04, 0.03, MAT_HEADLIGHT, side * 0.56, 0.635, nose + 0.032, 0, 0, side * 0.14);
       disc(root, 0.042, 0.02, MAT_HEADLIGHT, side * 0.5, 0.58, nose + 0.034, 12).rotation.set(Math.PI / 2, 0, 0);
       // Tall lamps climbing from the tail up the rear pillar
-      for (const [name, w, h, cut, mat, z] of [['case', 0.25, 0.4, 0.07, black, 0.012], ['lens', 0.21, 0.36, 0.055, MAT_BRAKE, -0.002], ['core', 0.11, 0.05, 0.015, MAT_HEADLIGHT_COOL, -0.018]] as const) {
+      for (const [name, w, h, cut, mat, z] of [['case', 0.23, 0.38, 0.07, black, 0.018], ['lens', 0.18, 0.33, 0.055, MAT_BRAKE, 0.006], ['inset', 0.1, 0.19, 0.035, lambert(0x6a1220), -0.006], ['core', 0.1, 0.045, 0.012, MAT_HEADLIGHT_COOL, -0.014]] as const) {
         const lamp = panel(`fiesta${name}`, chamfered(w, h, cut), 0.04, mat);
         lamp.position.set(side * 0.63, name === 'core' ? 0.7 : 0.77, -nose + z);
         root.add(lamp);
@@ -604,6 +597,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
     roof: roofMat,
     pillar: key === 'polo' ? bodyMat : black, // Black lets the C3's white roof float
     trim: MAT_PILLAR,
+    frame: MAT_CHROME,
     glass: MAT_HERO_GLASS,
     rearGlass: MAT_HERO_REAR_GLASS,
   });

@@ -63,14 +63,14 @@ function section(z: number, { line, halfWidth, arches, round, radius = RADIUS }:
   const draw = end >= 0.26 ? 0 : (1 - Math.max(0, end) / 0.26) ** 2;
   const belt = heightAt(line, z);
   // Beyond the axles the underside lifts and tucks in, so the tyres show from in front and behind
-  const overhang = Math.min(1, Math.max(0, ...arches.map((axle) => (Math.abs(z) - Math.abs(axle) - radius * 0.7) / 0.15)));
-  const bottom = Math.max(archAt(z, arches, radius, HUB, SILL), SILL + overhang * 0.13) + draw * 0.03;
+  const overhang = Math.min(1, Math.max(0, ...arches.map((axle) => (Math.abs(z) - Math.abs(axle) - radius * 0.8) / 0.35)));
+  const bottom = Math.max(archAt(z, arches, radius, HUB, SILL), SILL + overhang * 0.11) + draw * 0.03;
   const flare = Math.max(0, ...arches.map((axle) => 1 - Math.abs(z - axle) / (radius + 0.1)));
   const wide = halfWidth - draw * round - 0.025 + Math.min(0.035, flare * 0.06);
   return {
     bottom, belt,
     shoulder: Math.max(bottom + 0.035, belt - 0.14),
-    foot: wide - 0.035 - overhang * 0.2,
+    foot: wide - 0.035 - overhang * 0.09,
     wide,
     ledge: halfWidth - 0.11 - draw * round,
   };
@@ -191,6 +191,7 @@ export type CabinPaint = {
   roof: THREE.Material;
   pillar: THREE.Material;
   trim: THREE.Material;
+  frame: THREE.Material; // Round the sunroof
   glass: THREE.Material;
   rearGlass: THREE.Material;
 };
@@ -283,15 +284,9 @@ export function greenhouse(parent: THREE.Object3D, key: string, cabin: Cabin, pa
     facet(points, ring(stations[stations.length - 1]), new THREE.Vector3(0, 0, -1));
   });
   if (sunroof) {
-    add('sunroof', paint.rearGlass, (points) => {
-      for (let i = 0; i < stations.length - 1; i++) {
-        if (!open(stations[i][0], stations[i + 1][0])) continue;
-        const [a, b] = [ring(stations[i]), ring(stations[i + 1])];
-        for (const j of [1, 2]) facet(points, [a[j], a[j + 1], b[j + 1], b[j]].map((p) => p.clone().setY(p.y - 0.035)), up);
-      }
-    });
-    for (const x of [-flat, flat]) rod(parent, [x, topY + 0.06, sunroof[0]], [x, topY + 0.06, sunroof[1]], 0.022, paint.trim);
-    for (const z of sunroof) rod(parent, [-flat, topY + 0.06, z], [flat, topY + 0.06, z], 0.022, paint.trim);
+    // Open: only the frame, so the cabin and its driver show from above
+    for (const x of [-flat, flat]) rod(parent, [x, topY + 0.06, sunroof[0]], [x, topY + 0.06, sunroof[1]], 0.02, paint.frame);
+    for (const z of sunroof) rod(parent, [-flat, topY + 0.06, z], [flat, topY + 0.06, z], 0.02, paint.frame);
   }
   return windows;
 }
