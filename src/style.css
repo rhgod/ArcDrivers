@@ -523,12 +523,13 @@ button { cursor: pointer; }
 .speech-mark { position: absolute; translate: -50% -100%; padding: 0 7px 6px; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); font: 900 18px/.6 var(--display); }
 .radio[hidden], .speech-mark[hidden] { display: none; }
 
-/* A traffic driver's feelings: a cut-paper face slaps on over the car and fades, no words */
-.mood { position: absolute; translate: -50% -100%; width: calc(64px * var(--ui, 1)); }
-.mood[hidden] { display: none; }
-.mood span { display: block; transform-origin: 50% 100%; animation: mood-pop 1.2s cubic-bezier(.2, 1.4, .4, 1) both; }
-.mood svg { display: block; width: 100%; overflow: visible; }
-.mood.scared svg { animation: mood-shake .08s linear infinite alternate; }
-@keyframes mood-pop { from { opacity: 0; transform: scale(1.9) rotate(-18deg); } 14%, 62% { opacity: 1; transform: rotate(-5deg); } to { opacity: 0; transform: translateY(-16px) rotate(-5deg) scale(.85); } }
-@keyframes mood-shake { from { translate: -1.5px 0; } to { translate: 1.5px 0; } }
-@media (prefers-reduced-motion: reduce) { .mood.scared svg { animation: none; } }
+/* A traffic driver's feelings: a cut-paper face jumps from the car onto the combo counter and stays as a sticker */
+.mood-flight { position: absolute; left: 0; top: 0; z-index: 5; width: calc(64px * var(--ui, 1)); pointer-events: none; }
+.mood-flight svg, .mood-sticker svg { display: block; width: 100%; overflow: visible; }
+.combo-moods { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; display: flex; justify-content: center; gap: 10px; margin-top: 8px; } /* Outside the flow, so the flames keep their size */
+.mood-sticker { position: relative; width: 62px; rotate: -7deg; visibility: hidden; }
+.mood-sticker:nth-child(2n) { rotate: 6deg; }
+.mood-sticker.stuck { visibility: visible; }
+.mood-sticker b { position: absolute; right: -9px; bottom: -6px; padding: 1px 6px 2px; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); font: 900 23px/1 var(--display); rotate: 5deg; }
+#game-root:has(.cinema-bars.active) .mood-flight, #game-root.in-menu .mood-flight { display: none; }
+@media (prefers-reduced-motion: reduce) { .mood-sticker { rotate: none; } }

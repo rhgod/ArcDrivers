@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { canPlace } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 import type { CharacterId } from './Characters.ts';
-import type { Mood } from './Moods.ts';
 
 const LANES = [-4.15, 0, 4.15];
 export const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
@@ -27,9 +26,8 @@ export const LONGEST_HALF_LENGTH = 3.45; // The bus
 
 type TrafficOptions = {
   getRoadBlocks?: () => RoadBlock[]; // Everything on the road, obstacles included
-  onCollision?: (vehicle: THREE.Group, gender: string) => void;
+  onCollision?: (vehicle: THREE.Group) => void;
   onNearMiss?: (position: THREE.Vector3) => void;
-  onMood?: (vehicle: THREE.Group, mood: Mood) => void;
   onSmash?: (position: THREE.Vector3) => void;
   onCrush?: (position: THREE.Vector3) => void;
 };
@@ -37,11 +35,9 @@ type TrafficOptions = {
 type TrafficEntry = {
   vehicle: THREE.Group;
   lane: number;
-  gender: 'female' | 'male';
   speed: number;
   close: boolean; // Was in or beside the player's path moments before they drew level
   near: boolean;
-  chatted: boolean;
   passed: boolean;
   fleeing: boolean;
   panics: boolean | null; // Decided once, when Börta's power-up first reaches this car
@@ -52,7 +48,6 @@ type TrafficEntry = {
   knockSpin: number;
   crushed: boolean;
   crushT: number;
-  chatter: boolean;
 };
 
 export class Traffic {
@@ -60,39 +55,34 @@ export class Traffic {
   getRoadBlocks: () => RoadBlock[];
   onCollision?: TrafficOptions['onCollision'];
   onNearMiss?: TrafficOptions['onNearMiss'];
-  onMood?: TrafficOptions['onMood'];
   onSmash?: TrafficOptions['onSmash'];
   onCrush?: TrafficOptions['onCrush'];
   vehicles: TrafficEntry[];
   spawnDistance: number; // Road left to drive before the next car
   planned: boolean; // In a race the cars come from the shared RoadPlan
   panicQuota: number;
-  lastChatterAt: number;
 
-  constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onMood, onSmash, onCrush }: TrafficOptions = {}) {
+  constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onSmash, onCrush }: TrafficOptions = {}) {
     this.scene = scene;
     this.getRoadBlocks = getRoadBlocks ?? (() => this.getBlocks());
     this.onCollision = onCollision;
     this.onNearMiss = onNearMiss;
-    this.onMood = onMood;
     this.onSmash = onSmash;
     this.onCrush = onCrush;
     this.vehicles = [];
     this.spawnDistance = 12;
     this.planned = false;
     this.panicQuota = Math.random();
-    this.lastChatterAt = -Infinity;
   }
 
-  spawn({ lane, z = TRAFFIC_SPAWN_Z, kind = null, chatter = true, speed = 0.85 + Math.random() * 0.24 }: {
+  spawn({ lane, z = TRAFFIC_SPAWN_Z, kind = null, speed = 0.85 + Math.random() * 0.24 }: {
     lane?: number;
     z?: number;
     kind?: string | null;
-    chatter?: boolean;
     speed?: number;
   } = {}): TrafficEntry {
     const chosenKind = kind ?? TRAFFIC_KINDS[Math.floor(Math.random() * TRAFFIC_KINDS.length)];
-    const gender: TrafficEntry['gender'] = Math.random() > 0.5 ? 'female' : 'male';
+    const gender = Math.random() > 0.5 ? 'female' : 'male';
     const vehicle = createTrafficVehicle(chosenKind, gender);
     vehicle.position.set(LANES[lane ?? Math.floor(Math.random() * 3)], 0, z);
     vehicle.rotation.y = 0;
@@ -100,11 +90,9 @@ export class Traffic {
     const entry: TrafficEntry = {
       vehicle,
       lane: lane ?? 1,
-      gender,
       speed,
       close: false,
       near: false,
-      chatted: false,
       passed: false,
       fleeing: false,
       panics: null,
@@ -115,7 +103,6 @@ export class Traffic {
       knockSpin: 0,
       crushed: false,
       crushT: 0,
-      chatter,
     };
     this.vehicles.push(entry);
     return entry;
@@ -150,8 +137,6 @@ export class Traffic {
     if (!this.planned && this.spawnDistance <= 0 && this.vehicles.length < MAX_VEHICLES) {
       this.spawnDistance = this.spawnSafely(worldSpeed, playerX, playerZ, distance);
     }
-
-    const now = performance.now();
 
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const item = this.vehicles[i];
@@ -191,12 +176,6 @@ export class Traffic {
       }
 
       const distanceAhead = playerZ - vehicle.position.z;
-      if (item.chatter && !item.chatted && distanceAhead >= 15 && distanceAhead <= 50 && now - this.lastChatterAt >= 2600) {
-        item.chatted = true;
-        this.lastChatterAt = now;
-        this.onMood?.(vehicle, Math.random() < 0.5 ? 'angry' : 'surprised');
-      }
-
       // BÖRTA POWER-UP: part of the traffic panics, takes fright and flees away from her!
       if (powerUp === 'borta') item.panics ??= this.rollPanic();
       if (powerUp === 'borta' && item.panics && vehicle.position.z < playerZ + 4) {
@@ -206,8 +185,6 @@ export class Traffic {
           const diff = vehicle.position.x - playerX;
           if (Math.abs(diff) > 0.6) item.fleeDir = Math.sign(diff);
           else item.fleeDir = vehicle.position.x >= 0 ? 1 : -1;
-
-          this.onMood?.(vehicle, 'scared');
         }
         vehicle.position.x += item.fleeDir * 10.5 * dt;
         vehicle.rotation.y = item.fleeDir * 0.35;
@@ -234,14 +211,12 @@ export class Traffic {
           item.knockVx = dir * 19;
           item.knockSpin = dir * 7.5;
           this.onSmash?.(vehicle.position);
-          this.onMood?.(vehicle, 'scared');
           continue;
         } else if (powerUp === 'umut') {
           // Umut crushes the car flat with his tank!
           item.crushed = true;
           item.crushT = 0.25;
           this.onCrush?.(vehicle.position);
-          this.onMood?.(vehicle, 'scared');
           continue;
         } else if (powerUp === 'borta' && item.fleeing) {
           // Never crash while cars are actively fleeing from Börta
@@ -257,7 +232,7 @@ export class Traffic {
           item.fleeing = true;
           item.fleeDir = vehicle.position.x >= playerX ? 1 : -1;
           vehicle.position.x += item.fleeDir * 1.4;
-          this.onCollision?.(vehicle, item.gender);
+          this.onCollision?.(vehicle);
           return;
         }
       }
@@ -269,9 +244,6 @@ export class Traffic {
       if (item.close && !item.near && !item.fleeing && gap <= 0 && dx >= HIT_WIDTH) {
         item.near = true;
         this.onNearMiss?.(vehicle.position);
-        if (item.chatter && Math.random() > 0.4) {
-          this.onMood?.(vehicle, 'surprised');
-        }
       }
       if (!item.passed && vehicle.position.z > playerZ + 4) {
         item.passed = true;

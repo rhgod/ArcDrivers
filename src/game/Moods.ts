@@ -1,4 +1,4 @@
-/** What a traffic driver shows instead of saying something. */
+/** What a traffic driver feels when the player squeezes past. */
 export type Mood = 'angry' | 'scared' | 'surprised';
 
 const INK = '#0a0a0c';
@@ -33,4 +33,71 @@ export function drawMood(mood: Mood): string {
     <polygon points="${burst}" fill="${color}" stroke="${PAPER}" stroke-width="3.5"/>
     ${features}
   </svg>`;
+}
+
+// Chance of each on a near miss; the rest of the time the driver keeps a straight face
+const CHANCES: [Mood, number][] = [['surprised', 0.3], ['scared', 0.2], ['angry', 0.1]];
+const FLIGHT_MS = 650;
+
+export function rollMood(roll = Math.random()): Mood | null {
+  for (const [mood, chance] of CHANCES) {
+    if (roll < chance) return mood;
+    roll -= chance;
+  }
+  return null;
+}
+
+/** Faces stuck onto the combo counter, one sticker per mood with how many the running combo has collected. */
+export class MoodStickers {
+  readonly rootEl = document.querySelector<HTMLElement>('#game-root')!;
+  readonly listEl = document.querySelector<HTMLElement>('#combo-moods')!;
+  readonly counts = new Map<Mood, number>();
+
+  /** The face pops where the car is and flies to its sticker. */
+  add(mood: Mood, from: { x: number; y: number }): void {
+    const count = (this.counts.get(mood) ?? 0) + 1;
+    this.counts.set(mood, count);
+    let sticker = this.listEl.querySelector<HTMLElement>(`.${mood}`);
+    if (!sticker) {
+      sticker = document.createElement('div'); // Not a span: the combo styles those
+      sticker.className = `mood-sticker ${mood}`;
+      sticker.innerHTML = `${drawMood(mood)}<b></b>`; // Our own markup, nothing from players
+      this.listEl.append(sticker);
+    }
+    const badge = sticker.querySelector('b')!;
+    const land = (): void => {
+      badge.textContent = `×${this.counts.get(mood) ?? count}`;
+      sticker.classList.add('stuck');
+      sticker.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' });
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return land();
+
+    const face = document.createElement('div');
+    face.className = 'mood-flight';
+    face.innerHTML = drawMood(mood);
+    this.rootEl.append(face);
+    const slot = sticker.getBoundingClientRect();
+    const at = (x: number, y: number, scale: number): string => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(-8deg) scale(${scale})`;
+    const flight = face.animate([
+      { transform: at(from.x, from.y, 0.4) },
+      { transform: at(from.x, from.y, 1.2), offset: 0.3 },
+      { transform: at(from.x, from.y, 1), offset: 0.45, easing: 'cubic-bezier(.5, 0, .8, .6)' },
+      { transform: at(slot.x + slot.width / 2, slot.y + slot.height / 2, 0.7) },
+    ], { duration: FLIGHT_MS, fill: 'forwards' });
+    flight.onfinish = () => {
+      face.remove();
+      land();
+    };
+  }
+
+  /** Puts any face still in the air straight onto its sticker. */
+  land(): void {
+    for (const face of this.rootEl.querySelectorAll('.mood-flight')) for (const flight of face.getAnimations()) flight.finish();
+  }
+
+  clear(): void {
+    for (const face of this.rootEl.querySelectorAll('.mood-flight')) face.remove();
+    this.listEl.replaceChildren();
+    this.counts.clear();
+  }
 }

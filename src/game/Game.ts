@@ -14,6 +14,7 @@ import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
 import { createGhost, RaceGhosts } from './RaceGhosts.ts';
 import { RaceScreen } from './RaceScreen.ts';
 import { ShareCard } from './ShareCard.ts';
+import { MoodStickers, rollMood } from './Moods.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
@@ -178,6 +179,7 @@ export class Game {
   raceGhosts: RaceGhosts;
   raceScreen: RaceScreen;
   shareCard: ShareCard;
+  moodStickers: MoodStickers;
   traffic: Traffic;
   obstacles: Obstacles;
   cinematics: Cinematics;
@@ -328,9 +330,8 @@ export class Game {
     const getRoadBlocks = () => this.getRoadBlocks();
     this.traffic = new Traffic(this.world.scene, {
       getRoadBlocks,
-      onCollision: (hitVehicle, gender) => this.handleCrash(hitVehicle, gender),
+      onCollision: (hitVehicle) => this.handleCrash(hitVehicle),
       onNearMiss: (position) => this.nearMiss(position),
-      onMood: (vehicle, mood) => this.bubbles.react(vehicle, mood),
       onSmash: (pos) => {
         this.audio.drift();
         this.landTrick('smash');
@@ -415,6 +416,7 @@ export class Game {
     this.buildCharacterSelector();
     this.previews = new CharacterPreviews();
     this.shareCard = new ShareCard();
+    this.moodStickers = new MoodStickers();
     this.bindUI();
     this.fitScreen();
     window.addEventListener('resize', () => this.fitScreen());
@@ -699,6 +701,7 @@ export class Game {
     getElement('#game-root').classList.add('in-shot');
     this.bubbles.inShot = true;
     this.bubbles.clear(); // Leftover chatter would stack on the cinematic line
+    this.moodStickers.land();
     // Slide the picture up so the cut-in strip does not cover the wheels
     const { camera } = this.world;
     camera.setViewOffset(camera.aspect, 1, 0, 0.08, camera.aspect, 1);
@@ -1548,11 +1551,13 @@ export class Game {
     this.bestCombo = 0;
     this.nearMisses = 0;
     this.comboEl.className = 'combo';
+    this.moodStickers.clear();
   }
 
   /** Each trick raises the multiplier by its steps and adds its points to the pool, which is banked only once the combo ends clean. */
   landTrick(kind: keyof typeof TRICKS): void {
     const { label, points, steps } = TRICKS[kind];
+    if (!this.combo) this.moodStickers.clear(); // The last combo's stickers left with it
     this.combo = Math.min(MAX_COMBO, this.combo + steps);
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const heat = (this.combo - 1) / (MAX_COMBO - 1);
@@ -1599,6 +1604,15 @@ export class Game {
     this.comboEl.className = `combo ${outcome}`;
   }
 
+  /** Where a spot above a car shows on screen, held inside the window: a car just passed may be off its edge. */
+  screenPoint(position: THREE.Vector3): { x: number; y: number } {
+    const point = new THREE.Vector3(position.x, 2.2, position.z).project(this.world.camera);
+    return {
+      x: (THREE.MathUtils.clamp(point.x, -0.85, 0.85) * 0.5 + 0.5) * window.innerWidth,
+      y: (-THREE.MathUtils.clamp(point.y, -0.7, 0.85) * 0.5 + 0.5) * window.innerHeight,
+    };
+  }
+
   nearMiss(position: THREE.Vector3): void {
     if (this.invulnTimer > 0 || this.powerGrace > 0) return; // No risk, no reward
     this.nearMisses++;
@@ -1608,6 +1622,8 @@ export class Game {
     } else {
       this.landTrick('nearMiss');
     }
+    const mood = rollMood();
+    if (mood) this.moodStickers.add(mood, this.screenPoint(position));
     // Only now and then, so the praise stays special
     if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
     const point = new THREE.Vector3(position.x, 1.05, position.z + 1.5);
@@ -1746,7 +1762,7 @@ export class Game {
     this.takeHit(`${label} POLİS PEŞİNDE!`);
   }
 
-  handleCrash(hitVehicle: THREE.Group | null, gender = 'male'): void {
+  handleCrash(hitVehicle: THREE.Group | null): void {
     if (this.state !== 'playing' || this.isProtected()) return;
 
     this.burnCombo();
@@ -1759,7 +1775,6 @@ export class Game {
         position: hitVehicle.position.clone().add(new THREE.Vector3(0, 1.0, 0)),
         count: 14, color: 0xff9d43, speed: 5.5, size: 0.13, life: 0.5, gravity: 2.5,
       });
-      this.bubbles.react(hitVehicle, 'angry');
     }
 
     this.takeHit('ÇARPTIN! POLİS PEŞİNDE!');

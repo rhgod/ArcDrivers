@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import { drawMood } from './Moods.ts';
-import type { Mood } from './Moods.ts';
 
 const MAX_TRAFFIC_BUBBLES = 3;
 const TYPEWRITER_DELAY = 280;
@@ -77,7 +75,6 @@ export class SpeechBubbles {
   readonly radioTextEl = document.createElement('span');
   readonly markEl = document.createElement('div');
   onAir: BubbleEntry | null = null;
-  readonly moods = new Map<THREE.Object3D, { element: HTMLDivElement; lift: number }>();
 
   constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese }: {
     speakAnimalese?: (text: string, voice: string) => void;
@@ -161,39 +158,6 @@ export class SpeechBubbles {
     return entry;
   }
 
-  /** A face pops up over a traffic driver and fades away on its own. */
-  react(object: THREE.Object3D, mood: Mood): void {
-    this.dropMood(object);
-    const element = document.createElement('div');
-    element.className = `mood ${mood}`;
-    const face = document.createElement('span');
-    face.innerHTML = drawMood(mood); // Our own markup, nothing from players
-    face.addEventListener('animationend', () => this.dropMood(object, element));
-    element.append(face);
-    this.layer.append(element);
-    this.moods.set(object, { element, lift: findAnchor(object).roof + 0.5 });
-    this.placeMoods();
-  }
-
-  dropMood(object: THREE.Object3D, only?: HTMLDivElement): void {
-    const mood = this.moods.get(object);
-    if (!mood || (only && mood.element !== only)) return;
-    mood.element.remove();
-    this.moods.delete(object);
-  }
-
-  placeMoods(): void {
-    for (const [object, { element, lift }] of this.moods) {
-      object.getWorldPosition(this.worldPosition);
-      this.projected.copy(this.worldPosition);
-      this.projected.y += lift;
-      this.projected.project(this.camera);
-      element.hidden = Math.abs(this.projected.x) > 1 || Math.abs(this.projected.y) > 1 || Math.abs(this.projected.z) > 1;
-      element.style.left = `${((this.projected.x * 0.5 + 0.5) * this.w).toFixed(1)}px`;
-      element.style.top = `${((-this.projected.y * 0.5 + 0.5) * this.h).toFixed(1)}px`;
-    }
-  }
-
   /** Clears a speaker's earlier line so two never stack up. */
   dismiss(object: THREE.Object3D): void {
     for (const entry of this.entries) if (entry.object === object && !entry.removing) this.fadeOut(entry);
@@ -224,7 +188,6 @@ export class SpeechBubbles {
 
   update(now = performance.now()): void {
     this.updateRadio(now);
-    this.placeMoods();
     if (!this.entries.size) return;
     for (const entry of this.entries) {
       if (entry.removing) {
@@ -429,8 +392,6 @@ export class SpeechBubbles {
   clear() {
     for (const entry of this.entries) entry.element.remove();
     this.entries.clear();
-    for (const { element } of this.moods.values()) element.remove();
-    this.moods.clear();
     this.onAir = null;
     this.radioEl.hidden = this.markEl.hidden = true;
   }
