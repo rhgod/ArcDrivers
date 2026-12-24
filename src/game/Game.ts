@@ -22,8 +22,11 @@ import type { EnterStatus, RankedEntry, ScoreEntry } from './LeaderboardService.
 import { LeaderboardScreen } from './LeaderboardScreen.ts';
 import { milestones, resultNote } from './Goals.ts';
 import { Progress } from './Progress.ts';
-import type { Counter, Mission } from './Progress.ts';
-import { drawMastery, drawMissions } from './ProgressView.ts';
+import type { Counter } from './Progress.ts';
+import { CURRENCY } from './Catalog.ts';
+import { MissionHud } from './MissionHud.ts';
+import { GarageScreen } from './GarageScreen.ts';
+import { Coins } from './Coins.ts';
 import type { Milestone, Rival } from './Goals.ts';
 import { FpsMeter } from './FpsMeter.ts';
 import { createCharacterVehicle, createTank, createPoliceCar, createTrafficVehicle } from '../models/ProceduralVehicles.ts';
@@ -40,7 +43,7 @@ const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in 
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
 type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
-type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board' | 'room';
+type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board' | 'room' | 'garage';
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 const POWERUP_DURATION = 6.2;
@@ -87,7 +90,6 @@ GRACE_RING_GEOM.rotateX(-Math.PI / 2);
 const TRAIL_GEOM = new THREE.PlaneGeometry(0.16, 1.15);
 TRAIL_GEOM.rotateX(-Math.PI / 2);
 const TRAIL_MAT = new THREE.MeshBasicMaterial({ color: 0x0b0e12, transparent: true, opacity: 0.62, depthWrite: false });
-const GOLD = 0xffc93c;
 const trailMaterials = new Map<number, THREE.MeshBasicMaterial>();
 function trailMaterial(color: number): THREE.MeshBasicMaterial {
   let material = trailMaterials.get(color);
@@ -179,6 +181,10 @@ export class Game {
   endedAt = 0;
   progress: Progress;
   lookTrailTimer = 0;
+  missionHud = new MissionHud();
+  garage!: GarageScreen;
+  coins!: Coins;
+  garageReturn: MenuScreen = 'welcome';
   policeCar: THREE.Group | null;
   policeOfficer: THREE.Group | null;
   cinematicDriver: THREE.Group | null;
@@ -269,7 +275,12 @@ export class Game {
     });
 
     this.selectedCharacterId = this.loadSavedCharacter();
-    this.progress = new Progress(this.selectedCharacterId);
+    this.progress = new Progress();
+    this.coins = new Coins(this.world.scene, LANE_X);
+    this.garage = new GarageScreen(this.progress, {
+      onDriver: (id) => void this.selectCharacter(id),
+      onChange: () => void this.selectCharacter(this.selectedCharacterId),
+    });
     this.playerName = this.leaderboard.session?.name ?? this.loadSavedPlayerName();
     this.player = null;
     this.isTankForm = false;
@@ -427,6 +438,7 @@ export class Game {
       map: getElement('#map-screen'),
       over: getElement('#game-over-screen'),
       board: getElement('#board-screen'),
+      garage: getElement('#garage-screen'),
       room: getElement('#room-screen'),
     };
     this.cutInEl = getElement('#cut-in');
@@ -448,8 +460,6 @@ export class Game {
     this.moodStickers = new MoodStickers();
     this.bindUI();
     this.fitScreen();
-    // Phones start with the list folded so the driver stays in view
-    if (getElement('#game-root').classList.contains('compact')) getElement<HTMLDetailsElement>('.select-missions').open = false;
     window.addEventListener('resize', () => this.fitScreen());
     this.updateBest();
     this.renderLeaderboard();
@@ -475,7 +485,7 @@ export class Game {
       models.add(createPickup(char));
       world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
     }
-    models.add(createTank(), createPoliceCar(), createSoldier(), createGhost(CHARACTERS[0], CHARACTERS[0].name).group);
+    models.add(this.coins.model(), createTank(), createPoliceCar(), createSoldier(), createGhost(CHARACTERS[0], CHARACTERS[0].name).group);
     world.renderer.initTexture(world.getBackdrop([POLICE_COLOR], true));
     models.traverse((part) => { part.frustumCulled = false; });
     this.effects.smoke(new THREE.Vector3(0, 0, -20), { count: 1, life: 0.01 });
@@ -600,23 +610,60 @@ export class Game {
     }
   }
 
-  /** A driver's own vehicle, in the mastery colour if it is unlocked and on. */
+  /** A driver's own vehicle in what they are wearing, or what is being tried on in the showroom. */
   createVehicle(id: CharacterId, withDriver = true): THREE.Group {
-    const paint = this.progress.look(id).paint ? getCharacter(id).masterPaint : undefined;
-    return createCharacterVehicle(id, { withDriver, paint });
+    const tried = this.menu === 'garage' && this.garage.selected?.kind === 'skin' ? this.garage.selected : undefined;
+    return createCharacterVehicle(id, { withDriver, skin: tried ?? this.progress.equipped(id, 'skin') });
   }
 
-  drawProgress(): void {
-    drawMissions(this.progress);
-    drawMastery(this.progress, this.selectedCharacterId, (part) => {
-      this.progress.toggleLook(this.selectedCharacterId, part);
-      void this.selectCharacter(this.selectedCharacterId);
-    });
+  openGarage(): void {
+    this.garageReturn = this.menu === 'welcome' ? 'welcome' : 'select';
+    this.garage.selected = null;
+    this.setMenu('garage');
+    void this.selectCharacter(this.selectedCharacterId);
+  }
+
+  closeGarage(): void {
+    this.garage.selected = null;
+    const home = this.garageReturn === 'welcome';
+    this.returnToMenu(home ? 'welcome' : 'select');
+    if (home) void this.selectCharacter(this.selectedCharacterId); // Takes off what was only tried on
+  }
+
+  drawMissionHud(): void {
+    // A race shows its standings there, so it keeps only the wallet
+    this.missionHud.draw(this.progress.data.coins, this.race ? [] : this.progress.missions(this.selectedCharacterId));
+  }
+
+  drawWallet(): void {
+    for (const element of document.querySelectorAll('.wallet')) element.textContent = `${this.progress.data.coins} ${CURRENCY}`;
+  }
+
+  /** What the run that just ended put in the wallet. */
+  drawEarnings(): void {
+    const { picked, finished } = this.progress.run;
+    const reward = finished.reduce((sum, mission) => sum + mission.reward, 0);
+    // Opening the shop would leave the room, so a race result has no shortcut to it
+    getElement('.earned-row button').hidden = Boolean(this.race);
+    getElement('#earned').textContent = `+${picked + reward} ${CURRENCY}${finished.length ? ` • ${finished.length} GÖREV TAMAM` : ''}`;
+    this.drawWallet();
   }
 
   countProgress(counter: Counter, amount = 1): void {
-    const finished: Mission[] = this.progress.count(counter, this.selectedCharacterId, amount);
-    if (finished.length) this.showToast('GÖREV TAMAM! +1 YILDIZ', MILESTONE_TOAST_MS);
+    const finished = this.progress.count(this.selectedCharacterId, counter, amount);
+    if (!finished.length) return;
+    const reward = finished.reduce((sum, mission) => sum + mission.reward, 0);
+    this.showToast(`GÖREV TAMAM! +${reward} ${CURRENCY}`, MILESTONE_TOAST_MS);
+  }
+
+  updateCoins(dt: number, speed: number): void {
+    if (!this.player) return;
+    for (const position of this.coins.update(dt, speed, this.totalTime, this.player.position, () => this.getRoadBlocks())) {
+      this.progress.pickUpCoin();
+      this.countProgress('coin');
+      this.audio.coin();
+      this.effects.burst({ position, count: 5, color: 0xffd75e, speed: 2.5, size: 0.08, life: 0.3, gravity: 1 });
+    }
   }
 
   async selectCharacter(id: CharacterId, { playVoice = false }: { playVoice?: boolean } = {}): Promise<void> {
@@ -629,8 +676,11 @@ export class Game {
       this.drawRoom();
     }
     try { localStorage.setItem(CHAR_STORAGE_KEY, char.id); } catch { /* ignore */ }
-    this.progress.pickDriver(char.id);
-    this.drawProgress();
+    if (this.menu === 'garage') {
+      this.setStageColor(char.stageColor);
+      this.world.setStage(char.stageColor);
+      this.garage.draw(char.id);
+    }
 
     // Rebuild showroom showcase: vehicle + driver STANDING beside it holding their signature item!
     if (this.showroomVehicle) this.showroomGroup.remove(this.showroomVehicle);
@@ -661,6 +711,7 @@ export class Game {
       btn.setAttribute('aria-pressed', String(btn.dataset.char === char.id));
     });
     if (this.menu === 'select') this.showProfile(char);
+    this.drawWallet();
     if (playVoice) {
       this.bubbles.clear();
       await this.audio.start();
@@ -890,6 +941,10 @@ export class Game {
     getElement('#map-back-button').addEventListener('click', () => this.setMenu('select'));
     getElement('#start-button').addEventListener('click', () => this.start());
     getElement('#restart-button').addEventListener('click', () => this.playAgain());
+    document.querySelectorAll('[data-open-garage]').forEach((button) => {
+      button.addEventListener('click', () => this.openGarage());
+    });
+    getElement('#garage-back-button').addEventListener('click', () => this.closeGarage());
     // A tap anywhere skips the ending, but not the tap that was still steering when the run ended
     this.canvas.addEventListener('pointerdown', () => {
       if (performance.now() - this.endedAt > ENDING_TAP_DELAY_MS) this.skipEnding();
@@ -944,6 +999,10 @@ export class Game {
         }
       }
       if (this.menu === 'board' && event.key === 'Escape') this.setMenu(this.boardReturn);
+      if (this.menu === 'garage' && event.key === 'Escape') {
+        this.closeGarage();
+        return;
+      }
       if ((event.key === 'Escape' || event.key.toLowerCase() === 'p') && !event.defaultPrevented) this.setPaused(!this.paused);
       // A focused button already turns Enter into its own click
       if (event.target instanceof HTMLButtonElement) return;
@@ -1064,10 +1123,7 @@ export class Game {
   }
 
   setPaused(paused: boolean): void {
-    if (paused && this.state === 'playing') {
-      this.progress.save();
-      drawMissions(this.progress);
-    }
+    if (paused && this.state === 'playing') this.progress.save();
     if (this.paused === paused || (paused && this.state !== 'playing')) return;
     this.paused = paused;
     this.pauseScreenEl.classList.toggle('hidden', !paused);
@@ -1230,7 +1286,8 @@ export class Game {
 
   returnToMenu(menu: 'select' | 'welcome' = 'select'): void {
     this.progress.save(); // A run left from the pause menu keeps what it counted
-    this.drawProgress();
+    this.drawWallet();
+    this.coins.clear();
     this.audio.stopGameplayAudio();
     this.endPowerUp();
     this.clearPolice();
@@ -1283,7 +1340,7 @@ export class Game {
     this.shakeAmount = 0;
     this.state = 'playing';
     this.resetScore();
-    this.progress.startRun(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()));
+    this.progress.startRun(this.selectedCharacterId, new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date()));
     // A race has its own road and its own standings
     this.milestones = this.race ? [] : milestones(this.leaderboard.getBest(), this.rivals);
     this.fpsMeter?.reset();
@@ -1299,6 +1356,7 @@ export class Game {
     this.obstacles.clear();
     this.obstacles.soldiersEnabled = char.id === 'umut';
     this.clearPickups();
+    this.coins.clear();
     this.clearTrails();
     this.bubbles.clear();
     this.cinematics.finish();
@@ -1875,6 +1933,7 @@ export class Game {
     this.traffic.clear();
     this.obstacles.clear();
     this.clearPickups();
+    this.coins.clear();
     this.clearTrails();
     if (this.player) this.player.visible = true;
     if (!this.policeCar && this.player) {
@@ -1932,7 +1991,7 @@ export class Game {
     getElement('#final-near').textContent = String(this.nearMisses);
     this.bestBeforeRun = best;
     this.progress.save();
-    this.drawProgress();
+    this.drawEarnings();
     this.drawResultNote(result);
     this.setMenu('over');
     this.updateBest();
@@ -2077,6 +2136,8 @@ export class Game {
       this.countProgress('distance', meters);
       this.updateCombo(simDt);
       this.checkMilestones();
+      this.updateCoins(simDt, speed);
+      this.drawMissionHud();
       this.lane = this.targetLane;
 
       const targetX = LANE_X[this.targetLane];
@@ -2173,13 +2234,13 @@ export class Game {
       this.player.rotation.z = THREE.MathUtils.clamp(-this.lateralSpeed * 0.016, -0.28, 0.28) + rollExtra;
       this.player.rotation.y = Math.PI - THREE.MathUtils.clamp(this.lateralSpeed * 0.006, -0.2, 0.2) + yawExtra;
 
-      // Mastery trail: two streaks in the driver's colour behind the rear wheels
-      if (this.progress.look(this.selectedCharacterId).trail && !this.isTankForm) {
+      // A bought trail: streaks behind the rear wheels
+      const worn = this.progress.equipped(this.selectedCharacterId, 'trail');
+      if (worn && !this.isTankForm) {
         this.lookTrailTimer -= rawDt;
         if (this.lookTrailTimer <= 0) {
           this.lookTrailTimer = 0.03;
-          const gold = this.progress.rank(this.selectedCharacterId) >= 3;
-          const material = trailMaterial(gold ? GOLD : getCharacter(this.selectedCharacterId).colorHex);
+          const material = trailMaterial(worn.body);
           const spread = this.selectedCharacterId === 'alper' ? [0] : [-0.74, 0.74];
           for (const side of spread) {
             const mark = new THREE.Mesh(TRAIL_GEOM, material);
@@ -2353,7 +2414,7 @@ export class Game {
       this.roomChanged();
     }
     this.menuTalkTimer -= dt;
-    if (this.menuTalkTimer <= 0) this.talkInMenu();
+    if (this.menuTalkTimer <= 0 && this.menu !== 'garage') this.talkInMenu();
 
     if (this.menu === 'welcome') {
       const speaker = ((this.menuLineIndex - 1) * 3) % CHARACTERS.length;
@@ -2392,7 +2453,7 @@ export class Game {
       camera.clearViewOffset();
     }
     const halfWidth = lens * camera.aspect * distance;
-    const shift = !space?.height && window.innerWidth > 820 ? halfWidth * 0.3 : 0;
+    const shift = !space?.height && window.innerWidth > 820 ? halfWidth * (this.menu === 'garage' ? 0.52 : 0.3) : 0; // The shop's panel is wider than the roster
     const x = this.showroomGroup.position.x + 0.45 - shift + Math.sin(this.totalTime * 0.5) * 0.06;
     camera.position.set(x, 1.2, this.showroomGroup.position.z + 1 + distance);
     camera.lookAt(x, 0.55, this.showroomGroup.position.z + 1);

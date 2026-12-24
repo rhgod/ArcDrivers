@@ -656,6 +656,10 @@ export class AudioManager {
     setTimeout(() => this.blip({ frequency: 780, slide: 220, duration: 0.16, type: 'triangle', volume: 0.1 }), 65);
   }
 
+  coin() {
+    this.blip({ frequency: 1180, slide: 420, duration: 0.09, type: 'triangle', volume: 0.07 });
+  }
+
   tankBlast() {
     this.blip({ frequency: 110, slide: -78, duration: 0.78, type: 'sawtooth', volume: 0.22 });
     this.blip({ frequency: 64, slide: -38, duration: 0.88, type: 'sine', volume: 0.26 });

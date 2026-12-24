@@ -1,88 +1,70 @@
 /**
- * Missions and driver mastery. Three missions are always open; finishing one gives the driver a star and opens the
- * next. Stars only unlock looks, never anything that changes speed, score or collisions.
+ * The wallet, each driver's three missions and what has been bought. Kept on this device.
+ * A finished mission pays coins and opens the next, harder one in its place.
  */
-import { getCharacter } from './Characters.ts';
+import { ITEMS, REWARD_MISSIONS } from './Catalog.ts';
+import type { Item } from './Catalog.ts';
 import type { CharacterId } from './Characters.ts';
 
-const STORAGE_KEY = 'arcdrivers.progress.v1';
+const STORAGE_KEY = 'arcdrivers.progress.v2';
+const REWARDS = [40, 60, 90];
 
-export type Counter = 'nearMiss' | 'combo' | 'bank' | 'distance' | 'escape' | 'power' | 'live' | 'scare' | 'smash' | 'crush';
-/** `easy` adds up over runs, `skill` has to happen within one run, `driver` counts only with its driver. */
-type Slot = 'easy' | 'skill' | 'driver';
-export type Mission = { slot: Slot; counter: Counter; target: number; progress: number; driver?: CharacterId };
-
-type Template = { counter: Counter; targets: [number, number, number]; text: (target: string) => string };
-
-const EASY: Template[] = [
-  { counter: 'nearMiss', targets: [15, 30, 50], text: (n) => `Toplam ${n} yakın geçiş yap` },
-  { counter: 'power', targets: [2, 3, 5], text: (n) => `${n} güç kutusu topla` },
-  { counter: 'distance', targets: [2000, 4000, 7000], text: (n) => `Toplam ${n} metre sür` },
-  { counter: 'escape', targets: [1, 2, 3], text: (n) => `Polisten ${n} kez kurtul` },
-];
-const SKILL: Template[] = [
-  { counter: 'combo', targets: [4, 6, 8], text: (n) => `Komboyu x${n} yap` },
-  { counter: 'nearMiss', targets: [10, 16, 24], text: (n) => `Tek sürüşte ${n} yakın geçiş yap` },
-  { counter: 'bank', targets: [1500, 3000, 5000], text: (n) => `Tek komboda ${n} puan topla` },
-  { counter: 'distance', targets: [1000, 1800, 2800], text: (n) => `Tek sürüşte ${n} metre git` },
-];
-const DRIVER: Record<CharacterId, Template> = {
-  alper: { counter: 'live', targets: [4, 8, 12], text: (n) => `Canlı yayında ${n} yakın geçiş yap` },
-  borta: { counter: 'scare', targets: [5, 9, 14], text: (n) => `${n} aracı panikle kaçır` },
-  burak: { counter: 'smash', targets: [3, 6, 9], text: (n) => `Drift atarken ${n} aracı yoldan çıkar` },
-  umut: { counter: 'crush', targets: [5, 9, 14], text: (n) => `Tankla ${n} kez ezip geç` },
+export type Counter = 'nearMiss' | 'combo' | 'bank' | 'distance' | 'escape' | 'power' | 'coin' | 'live' | 'scare' | 'smash' | 'crush';
+type Template = {
+  counter: Counter;
+  targets: [number, number, number];
+  run?: boolean; // Has to happen within one run
+  short: string; // The label while driving
+  text: (target: string) => string;
 };
 
-/** Stars needed for each rank and what it unlocks. */
-export const RANKS = [
-  { stars: 0, title: 'ÇAYLAK', unlocks: '' },
-  { stars: 3, title: 'KALFA', unlocks: 'iz efekti' },
-  { stars: 8, title: 'USTA', unlocks: 'ikinci araç rengi' },
-  { stars: 15, title: 'EFSANE', unlocks: 'altın iz' },
-];
+const MISSIONS: Record<CharacterId, [Template, Template, Template]> = {
+  alper: [
+    { counter: 'live', targets: [4, 8, 12], short: 'CANLI YAYIN', text: (n) => `Canlı yayında ${n} yakın geçiş yap` },
+    { counter: 'combo', targets: [4, 6, 8], run: true, short: 'KOMBO', text: (n) => `Komboyu x${n} yap` },
+    { counter: 'coin', targets: [20, 40, 70], short: 'ALTIN TOPLA', text: (n) => `Yolda ${n} altın topla` },
+  ],
+  borta: [
+    { counter: 'scare', targets: [5, 9, 14], short: 'PANİK', text: (n) => `${n} aracı panikle kaçır` },
+    { counter: 'distance', targets: [1000, 1800, 2800], run: true, short: 'METRE', text: (n) => `Tek sürüşte ${n} metre git` },
+    { counter: 'power', targets: [2, 4, 6], short: 'GÜÇ KUTUSU', text: (n) => `${n} güç kutusu topla` },
+  ],
+  burak: [
+    { counter: 'smash', targets: [3, 6, 9], short: 'DRIFT VURUŞU', text: (n) => `Drift atarken ${n} aracı yoldan çıkar` },
+    { counter: 'bank', targets: [1500, 3000, 5000], run: true, short: 'KOMBO PUANI', text: (n) => `Tek komboda ${n} puan topla` },
+    { counter: 'escape', targets: [1, 2, 3], short: 'POLİSTEN KAÇ', text: (n) => `Polisten ${n} kez kurtul` },
+  ],
+  umut: [
+    { counter: 'crush', targets: [5, 9, 14], short: 'TANKLA EZ', text: (n) => `Tankla ${n} kez ezip geç` },
+    { counter: 'nearMiss', targets: [8, 14, 22], run: true, short: 'YAKIN GEÇİŞ', text: (n) => `Tek sürüşte ${n} yakın geçiş yap` },
+    { counter: 'coin', targets: [20, 40, 70], short: 'ALTIN TOPLA', text: (n) => `Yolda ${n} altın topla` },
+  ],
+};
 
-export type Look = { trail: boolean; paint: boolean }; // Whether an unlocked look is switched on
+export type Mission = { short: string; text: string; progress: number; target: number; reward: number };
+export type Slot = 'skin' | 'trail';
 type Saved = {
-  missions: Mission[];
-  done: Record<Slot, number>;
-  stars: Partial<Record<CharacterId, number>>;
-  looks: Partial<Record<CharacterId, Look>>;
+  coins: number;
+  progress: Partial<Record<CharacterId, number[]>>;
+  done: Partial<Record<CharacterId, number[]>>;
+  owned: string[];
+  equipped: Partial<Record<CharacterId, Partial<Record<Slot, string>>>>;
   days: number;
   lastDay: string;
 };
 
-export function missionText({ slot, counter, target, driver }: Mission): string {
-  const list = slot === 'easy' ? EASY : slot === 'skill' ? SKILL : [DRIVER[driver!]];
-  const text = list.find((template) => template.counter === counter)!.text(target.toLocaleString('tr-TR'));
-  return driver ? `${getCharacter(driver).name}: ${text}` : text;
-}
-
-function createMission(slot: Slot, done: number, driver: CharacterId): Mission {
-  const template = slot === 'driver' ? DRIVER[driver] : (slot === 'easy' ? EASY : SKILL)[done % 4];
-  const target = template.targets[Math.min(2, Math.floor(done / 4))];
-  return { slot, counter: template.counter, target, progress: 0, ...(slot === 'driver' && { driver }) };
-}
+const empty = (): Saved => ({ coins: 0, progress: {}, done: {}, owned: [], equipped: {}, days: 0, lastDay: '' });
 
 export class Progress {
-  data: Saved;
-  /** Finished during the current run, for the result screen. */
-  finished: Mission[] = [];
+  data: Saved = empty();
+  /** What the current run earned, for the result screen. */
+  run = { picked: 0, finished: [] as Mission[] };
 
-  constructor(driver: CharacterId) {
-    this.data = this.load(driver);
-  }
-
-  load(driver: CharacterId): Saved {
+  constructor() {
     try {
-      const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Saved | null;
-      // Anything unreadable starts over rather than breaking the game
-      if (value?.missions?.length === 3 && value.missions.every((mission) => missionText(mission))) return value;
-    } catch { /* ignore */ }
-    const done = { easy: 0, skill: 0, driver: 0 };
-    return {
-      missions: (['easy', 'skill', 'driver'] as const).map((slot) => createMission(slot, 0, driver)),
-      done, stars: {}, looks: {}, days: 0, lastDay: '',
-    };
+      const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Partial<Saved> | null;
+      if (value && Number.isFinite(value.coins) && Array.isArray(value.owned)) this.data = { ...empty(), ...value };
+    } catch { /* Anything unreadable starts over rather than breaking the game */ }
   }
 
   save(): void {
@@ -92,9 +74,10 @@ export class Progress {
   }
 
   /** `today` is the Istanbul date. The day count never resets. */
-  startRun(today: string): void {
-    this.finished = [];
-    for (const mission of this.data.missions) if (mission.slot === 'skill') mission.progress = 0;
+  startRun(driver: CharacterId, today: string): void {
+    this.run = { picked: 0, finished: [] };
+    const progress = this.data.progress[driver] ??= [0, 0, 0];
+    MISSIONS[driver].forEach((mission, i) => { if (mission.run) progress[i] = 0; });
     if (this.data.lastDay !== today) {
       this.data.lastDay = today;
       this.data.days++;
@@ -102,54 +85,75 @@ export class Progress {
     this.save();
   }
 
+  missions(driver: CharacterId): Mission[] {
+    return MISSIONS[driver].map((template, i) => {
+      const tier = Math.min(2, this.data.done[driver]?.[i] ?? 0);
+      const target = template.targets[tier];
+      return {
+        short: template.short,
+        text: template.text(target.toLocaleString('tr-TR')),
+        progress: Math.min(target, Math.floor(this.data.progress[driver]?.[i] ?? 0)),
+        target,
+        reward: REWARDS[tier],
+      };
+    });
+  }
+
+  pickUpCoin(): void {
+    this.data.coins++;
+    this.run.picked++;
+  }
+
   /** Counts something that happened to `driver` and returns the missions it finished. */
-  count(counter: Counter, driver: CharacterId, amount = 1): Mission[] {
+  count(driver: CharacterId, counter: Counter, amount = 1): Mission[] {
+    const finished: Mission[] = [];
     // A combo's height and a banked pool are records to reach; everything else adds up
     const peak = counter === 'combo' || counter === 'bank';
-    const finished: Mission[] = [];
-    this.data.missions.forEach((mission, index) => {
-      if (mission.counter !== counter || (mission.driver && mission.driver !== driver)) return;
-      mission.progress = peak ? Math.max(mission.progress, amount) : mission.progress + amount;
-      if (mission.progress < mission.target) return;
-      mission.progress = mission.target;
-      finished.push(mission);
-      const done = ++this.data.done[mission.slot];
-      this.data.stars[driver] = this.stars(driver) + 1;
-      this.data.missions[index] = createMission(mission.slot, done, driver);
+    MISSIONS[driver].forEach((template, i) => {
+      if (template.counter !== counter) return;
+      const progress = this.data.progress[driver] ??= [0, 0, 0];
+      progress[i] = peak ? Math.max(progress[i], amount) : progress[i] + amount;
+      const mission = this.missions(driver)[i];
+      if (progress[i] < mission.target) return;
+      finished.push({ ...mission, progress: mission.target });
+      const done = this.data.done[driver] ??= [0, 0, 0];
+      done[i]++;
+      progress[i] = 0;
+      this.data.coins += mission.reward;
     });
     if (finished.length) {
-      this.finished.push(...finished);
+      this.run.finished.push(...finished);
       this.save();
     }
     return finished;
   }
 
-  /** A driver mission that has not moved yet follows the driver the player picks. */
-  pickDriver(driver: CharacterId): void {
-    const index = this.data.missions.findIndex((mission) => mission.slot === 'driver');
-    const mission = this.data.missions[index];
-    if (mission.driver === driver || mission.progress) return;
-    this.data.missions[index] = createMission('driver', this.data.done.driver, driver);
+  finishedCount(driver: CharacterId): number {
+    return (this.data.done[driver] ?? []).reduce((sum, n) => sum + n, 0);
+  }
+
+  owns(driver: CharacterId, item: Item): boolean {
+    return item.price === null ? this.finishedCount(driver) >= REWARD_MISSIONS : this.data.owned.includes(item.id);
+  }
+
+  buy(item: Item): boolean {
+    if (item.price === null || this.data.owned.includes(item.id) || this.data.coins < item.price) return false;
+    this.data.coins -= item.price;
+    this.data.owned.push(item.id);
     this.save();
+    return true;
   }
 
-  stars(driver: CharacterId): number {
-    return this.data.stars[driver] ?? 0;
+  equipped(driver: CharacterId, slot: Slot): Item | undefined {
+    const id = this.data.equipped[driver]?.[slot];
+    return ITEMS[driver].find((item) => item.id === id && this.owns(driver, item));
   }
 
-  rank(driver: CharacterId): number {
-    return RANKS.filter((rank) => this.stars(driver) >= rank.stars).length - 1;
-  }
-
-  look(driver: CharacterId): Look {
-    const chosen = this.data.looks[driver] ?? { trail: true, paint: true };
-    const rank = this.rank(driver);
-    return { trail: rank >= 1 && chosen.trail, paint: rank >= 2 && chosen.paint };
-  }
-
-  toggleLook(driver: CharacterId, part: keyof Look): void {
-    const chosen = this.data.looks[driver] ?? { trail: true, paint: true };
-    this.data.looks[driver] = { ...chosen, [part]: !chosen[part] };
+  /** Puts an owned item on, or takes it off if it already is. */
+  toggle(driver: CharacterId, item: Item): void {
+    if (!this.owns(driver, item)) return;
+    const worn = this.data.equipped[driver] ??= {};
+    worn[item.kind] = worn[item.kind] === item.id ? undefined : item.id;
     this.save();
   }
 }

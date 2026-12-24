@@ -82,6 +82,10 @@
         </div>
       </section>
 
+      <div id="mission-hud" class="mission-hud" aria-label="Altın ve görevler">
+        <strong class="coin-line"><i></i><span id="coin-count">0</span></strong>
+        <ul></ul>
+      </div>
       <ol id="race-hud" class="race-hud" aria-label="Yarış sıralaması" hidden></ol>
       <div id="race-countdown" class="race-countdown" role="status" hidden></div>
       <div id="speech-layer" class="speech-layer"></div>
@@ -119,6 +123,7 @@
           <div class="home-actions">
             <button type="submit" class="primary-button"><span id="enter-label">KARAKTER SEÇ</span><b>→</b></button>
             <button id="friends-button" class="secondary-button" type="button" hidden><span>ARKADAŞLARINLA OYNA</span></button>
+            <button class="secondary-button" type="button" data-open-garage><span>ÖZELLEŞTİR</span></button>
           </div>
         </form>
 
@@ -135,11 +140,6 @@
         <h2 class="headline select-title"><span>SÜRÜCÜNÜ</span> <span>SEÇ!</span></h2>
         <div class="stage-space" aria-hidden="true"></div>
         <div id="character-grid" class="roster"></div>
-        <details class="mission-box select-missions" open>
-          <summary class="eyebrow">GÖREVLER <small class="mission-days"></small></summary>
-          <ul class="mission-list"></ul>
-          <div id="mastery" class="mastery"></div>
-        </details>
         <div class="select-profile">
           <div id="select-name" class="cutout-name"></div>
           <dl class="select-facts">
@@ -147,6 +147,7 @@
             <div><dt>EŞYA</dt><dd id="select-item"></dd></div>
             <div><dt>GÜÇ</dt><dd id="select-power"></dd></div>
           </dl>
+          <button class="select-start select-back" type="button" data-open-garage><span>ÖZELLEŞTİR • <b class="wallet"></b></span></button>
           <button id="map-button" class="select-start" type="button"><span>HARİTAYA GEÇ</span></button>
         </div>
         <p class="select-hint"><span class="keycap">↑</span><span class="keycap">↓</span> SEÇ <span class="keycap">↵</span> DEVAM</p>
@@ -185,6 +186,20 @@
         </div>
       </section>
 
+      <section id="garage-screen" class="screen garage-screen hidden" aria-label="Özelleştir">
+        <h2 class="headline"><span>ÖZELLEŞTİR</span></h2>
+        <div id="garage-drivers" class="board-chips" role="group" aria-label="Sürücü"></div>
+        <div class="stage-space" aria-hidden="true"></div>
+        <div class="garage-panel">
+          <div class="garage-wallet"><strong id="garage-coins"></strong><small id="garage-days"></small></div>
+          <span class="eyebrow">GÖREVLER</span>
+          <ul id="garage-missions" class="garage-missions"></ul>
+          <span class="eyebrow">MARKET</span>
+          <div id="garage-items" class="garage-items"></div>
+        </div>
+        <button id="garage-back-button" class="secondary-button" type="button"><span>← GERİ</span></button>
+      </section>
+
       <section id="game-over-screen" class="screen game-over-screen hidden">
         <h2 class="headline"><span>SÜRÜŞ</span> <span>BİTTİ!</span></h2>
         <div class="result-row">
@@ -196,8 +211,9 @@
           <div><dt>EN İYİ KOMBO</dt><dd id="final-combo">—</dd></div>
           <div><dt>YAKIN GEÇİŞ</dt><dd id="final-near">0</dd></div>
         </dl>
-        <div class="mission-box">
-          <ul class="mission-list"></ul>
+        <div class="earned-row">
+          <strong id="earned"></strong>
+          <button type="button" data-open-garage>ÖZELLEŞTİR →</button>
         </div>
         <div class="leaderboard-box">
           <span class="eyebrow">SKOR TABLOSU</span>
@@ -238,9 +254,6 @@
 
       <section id="pause-screen" class="screen pause-screen hidden" role="dialog" aria-label="Oyun duraklatıldı">
         <h2 class="headline"><span>MOLA</span> <span>VERDİN!</span></h2>
-        <div class="mission-box">
-          <ul class="mission-list"></ul>
-        </div>
         <div class="gameover-actions">
           <button id="resume-button" class="primary-button" type="button"><span>DEVAM ET</span><b>→</b></button>
           <button id="pause-menu-button" class="secondary-button" type="button"><span>SÜRÜCÜ DEĞİŞTİR</span></button>
