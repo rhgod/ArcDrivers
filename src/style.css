@@ -742,4 +742,5 @@ button { cursor: pointer; }
 @media (orientation: landscape) {
   #game-root.compact .game-over-screen > .leaderboard-box { grid-row: 1 / 4; }
   #game-root.compact .game-over-screen > .mission-box { grid-column: 2; grid-row: 4; align-self: start; margin: 0; }
+  #game-root.compact .game-over-screen .mission-list li { font-size: 13px; }
 }
