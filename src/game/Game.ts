@@ -9,7 +9,7 @@ import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
 import { COMPACT_MAX_SIDE, getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
 import { PICKUP_HALF_LENGTH, PICKUP_SPAWN_Z, PICKUP_SPEED, RoadPlan } from './RoadPlan.ts';
-import { KMH_PER_SPEED, METERS_PER_UNIT, POINTS_PER_METER, speedAt, START_SPEED } from './Speed.ts';
+import { KMH_PER_SPEED, METERS_PER_UNIT, momentumAt, POINTS_PER_METER, speedAt, START_SPEED } from './Speed.ts';
 import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
 import { createGhost, RaceGhosts } from './RaceGhosts.ts';
 import { RaceScreen } from './RaceScreen.ts';
@@ -145,6 +145,9 @@ export class Game {
   distance: number; // Metres
   combo: number; // Multiplier of the latest trick, 0 when no combo is running
   comboPool: number; // Points not banked yet; a hit burns them
+  momentumPool!: number; // The pool without a power's extra pay: what it will add to the speed
+  momentumPoints!: number; // Banked so far this run
+  momentum!: number; // Extra speed right now; eases towards what the banked points are worth
   comboTimer: number;
   comboWindow: number;
   bestCombo: number;
@@ -299,6 +302,9 @@ export class Game {
     this.distance = 0;
     this.combo = 0;
     this.comboPool = 0;
+    this.momentumPool = 0;
+    this.momentumPoints = 0;
+    this.momentum = 0;
     this.comboTimer = 0;
     this.comboWindow = COMBO_SECONDS;
     this.bestCombo = 0;
@@ -1675,6 +1681,9 @@ export class Game {
     this.distance = 0;
     this.combo = 0;
     this.comboPool = 0;
+    this.momentumPool = 0;
+    this.momentumPoints = 0;
+    this.momentum = 0;
     this.comboTimer = 0;
     this.bestCombo = 0;
     this.nearMisses = 0;
@@ -1698,6 +1707,8 @@ export class Game {
     this.countProgress('combo', this.combo);
     const gained = points * this.combo;
     this.comboPool += gained;
+    // Speed follows the driving, not the pay: Alper's richer near misses must not make Alper faster
+    this.momentumPool += (kind === 'nearMissLive' ? TRICKS.nearMiss.points : points) * this.combo;
     this.audio.comboStep(this.combo);
     this.shakeAmount = Math.max(this.shakeAmount, heat * 0.13);
     this.comboTrickEl.textContent = `${label}  +${gained}`;
@@ -1719,6 +1730,7 @@ export class Game {
     if (this.comboTimer > 0) return;
     const bonus = this.moodStickers.cashIn();
     this.score += this.comboPool + bonus;
+    this.momentumPoints += this.momentumPool + bonus;
     this.countProgress('bank', this.comboPool + bonus);
     this.audio.comboBank(this.combo);
     this.comboPoolEl.textContent = `+${(this.comboPool + bonus).toLocaleString('tr-TR')}`;
@@ -1739,6 +1751,7 @@ export class Game {
   closeCombo(outcome: 'banked' | 'burned'): void {
     this.combo = 0;
     this.comboPool = 0;
+    this.momentumPool = 0;
     this.comboTimer = 0;
     this.comboEl.className = `combo ${outcome}`;
   }
@@ -2128,7 +2141,9 @@ export class Game {
         this.powerFillEl.style.transform = 'scaleX(1)';
       }
 
-      const speed = speedAt(this.elapsed);
+      const momentum = this.race ? 0 : momentumAt(this.momentumPoints);
+      this.momentum += (momentum - this.momentum) * -Math.expm1(-simDt / 2.5); // A bank is felt as a push, not a jolt
+      const speed = speedAt(this.elapsed) + this.momentum;
       this.speed = speed;
       const meters = simDt * speed * METERS_PER_UNIT;
       this.distance += meters;

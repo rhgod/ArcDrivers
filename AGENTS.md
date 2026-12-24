@@ -36,7 +36,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 - Each driver has three missions of their own (`Progress.ts`, kept on this device). They and coins picked off the road pay the wallet, which buys looks only (skins, trails): nothing sold may change speed, score, collisions or visibility. One reward skin per driver is earned by missions, not bought. The day count never resets.
 - No lives: the first crash starts a police chase (`POLICE_CHASE_DURATION`), a second one during it ends the run.
-- Speed has no cap but its growth slows (`SPEED_GAIN`, `SPEED_RAMP_SECONDS`). Traffic and obstacles spawn by distance, not time (`*_SPACING`).
+- Speed has no cap but its growth slows (`SPEED_GAIN`, `SPEED_RAMP_SECONDS`). Outside races, banked combo points add up to 110 km/h on top (`momentumAt`), so good drivers reach the hard part sooner; a power's extra pay does not count towards it. Traffic and obstacles spawn by distance, not time (`*_SPACING`).
 - Every spawn must pass `canPlace` in `RoadPath.ts`, so a drivable route always stays open. Using only two lanes too long triggers roadwork (`updateRoadwork`).
 - Combo points wait in a pool: banked when the combo ends cleanly, lost on a crash. Each passed car counts as its own near miss.
 - Power-up order: cinematic, line finishes in the bubble (visible in the cinematic frame), then effects and HUD, then a short invulnerability (`POWERUP_GRACE_SECONDS`). The power timer starts after it, and near misses do not pay during it.
@@ -62,7 +62,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 - A room (`?room=CODE`, up to four players) is a public Supabase Realtime channel. Nothing is stored and no SQL is needed; anyone with the code can join or send, so `RaceRoom` checks everything it receives.
 - The road comes from `RoadPlan`: seed plus distance, never what a player does, so it is the same for everyone. Change spawning rules there and in `Traffic`/`Obstacles` together.
-- Race order and ghost positions follow the score, not distance driven. Speed must keep depending on driving time alone (`Speed.ts`): scores between messages are predicted from it, which keeps messages to lane changes and banked points plus one every two seconds. The free plan allows 100 a second across all rooms.
+- Race order and ghost positions follow the score, not distance driven. Race speed must keep depending on driving time alone (no momentum): scores between messages are predicted from it, which keeps messages to lane changes and banked points plus one every two seconds. The free plan allows 100 a second across all rooms.
 - Ghosts never touch anything. The best score wins and leads on the road; race scores stay out of every leaderboard. Pausing or a cinematic holds only that player.
 
 ## Checks
