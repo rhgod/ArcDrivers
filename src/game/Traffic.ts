@@ -11,7 +11,7 @@ const PANIC_DISTANCE = 30; // Road units ahead at which a car takes fright, clos
 
 // A car dodged this late, or brushed while changing lanes, is a near miss. Seconds take over from
 // distance at speed; otherwise the chance would shrink as the run gets faster.
-const NEAR_MISS_GAP = 7;
+export const NEAR_MISS_GAP = 7;
 const NEAR_MISS_SECONDS = 0.18;
 
 /** Traffic thickens with distance, never score, so a big combo does not flood the road. */
@@ -64,6 +64,7 @@ export class Traffic {
   spawnDistance: number; // Road left to drive before the next car
   planned: boolean; // In a race the cars come from the shared RoadPlan
   panicQuota: number;
+  nearMissGap = NEAR_MISS_GAP; // Wider for a first-time driver
 
   constructor(scene: THREE.Scene, { getRoadBlocks, onCollision, onNearMiss, onSmash, onCrush, onScare }: TrafficOptions = {}) {
     this.scene = scene;
@@ -245,7 +246,7 @@ export class Traffic {
       item.alongside = dz < hitZ && dx >= HIT_WIDTH;
 
       const gap = playerZ - hitZ - vehicle.position.z;
-      if (dx < 2.9 && gap < Math.max(NEAR_MISS_GAP, worldSpeed * item.speed * NEAR_MISS_SECONDS) && vehicle.position.z < playerZ + hitZ) item.close = true;
+      if (dx < 2.9 && gap < Math.max(this.nearMissGap, worldSpeed * item.speed * NEAR_MISS_SECONDS) && vehicle.position.z < playerZ + hitZ) item.close = true;
       if (item.close && !item.near && !item.fleeing && gap <= 0 && dx >= HIT_WIDTH) {
         item.near = true;
         this.onNearMiss?.(vehicle.position);

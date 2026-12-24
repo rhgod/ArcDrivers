@@ -3,7 +3,7 @@ import { animatePickup, createPickup } from '../models/PickupModels.ts';
 import { isClear } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 import { World, type MapId } from './World.ts';
-import { Traffic, TRAFFIC_KINDS, TRAFFIC_SPAWN_Z } from './Traffic.ts';
+import { NEAR_MISS_GAP, Traffic, TRAFFIC_KINDS, TRAFFIC_SPAWN_Z } from './Traffic.ts';
 import { Obstacles, OBSTACLE_KINDS, OBSTACLE_SPAWN_Z } from './Obstacles.ts';
 import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
@@ -41,6 +41,11 @@ const CHAR_STORAGE_KEY = 'arcdrivers.character.v1';
 const PLAYER_NAME_STORAGE_KEY = 'arcdrivers.playerName.v1';
 const MAP_STORAGE_KEY = 'arcdrivers.map.v1';
 const MODE_STORAGE_KEY = 'arcdrivers.mode.v1';
+const PLAYED_STORAGE_KEY = 'arcdrivers.played.v1';
+const SHAKE_STORAGE_KEY = 'arcdrivers.shake.v1';
+// A first-ever drive: near misses come easier and the first item arrives early
+const FIRST_RUN = { nearMissGap: 18, pickupWait: 4, hintAt: 6, seconds: 60 };
+const BREATHER_SECONDS = 3; // Road left clear of new cars after a chase or a power
 const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in daylight
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
@@ -212,6 +217,9 @@ export class Game {
   invitedTo: string | null; // Room code of the link the game was opened with
   race: { seed: number; plan: RoadPlan } | null; // Set from the start of a race until its results are closed
   mode: GameMode = 'normal';
+  firstRun = false;
+  hinted = false; // The near-miss hint, once on the first run
+  cameraShake = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   hunt: TimeHunt | null = null; // Set only for a timed run
   countdownTimer: number; // 0 when no race is about to start
   roomDrawTimer: number;
@@ -547,6 +555,16 @@ export class Game {
   }
 
   bindAudioSettings(): void {
+    const shake = getElement<HTMLInputElement>('#camera-shake');
+    try {
+      const saved = localStorage.getItem(SHAKE_STORAGE_KEY);
+      if (saved) this.cameraShake = saved === 'on';
+    } catch { /* ignore */ }
+    shake.checked = this.cameraShake;
+    shake.addEventListener('change', () => {
+      this.cameraShake = shake.checked;
+      try { localStorage.setItem(SHAKE_STORAGE_KEY, shake.checked ? 'on' : 'off'); } catch { /* ignore */ }
+    });
     const panel = getElement('#audio-settings');
     const toggle = getElement('#audio-settings-toggle');
     const setOpen = (open: boolean): void => {
@@ -1372,7 +1390,10 @@ export class Game {
     this.lane = 1;
     this.targetLane = 1;
     this.complainNext = false;
-    this.pickupTimer = this.rollPickupWait();
+    this.firstRun = !this.race && this.isFirstDrive();
+    this.hinted = false;
+    this.traffic.nearMissGap = this.firstRun ? FIRST_RUN.nearMissGap : NEAR_MISS_GAP;
+    this.pickupTimer = this.firstRun ? FIRST_RUN.pickupWait : this.rollPickupWait();
     this.traffic.clear();
     this.obstacles.clear();
     this.obstacles.soldiersEnabled = char.id === 'umut';
@@ -1555,6 +1576,7 @@ export class Game {
     this.powerUp = null;
     this.powerUpRemaining = 0;
     this.powerHudEl?.classList.add('hidden');
+    if (this.state === 'playing') this.breathe();
 
     if (this.player) {
       // Restore upright rotation & rolled-up windows cleanly
@@ -1594,6 +1616,35 @@ export class Game {
 
   pickupBlock(lane: number, z: number): RoadBlock {
     return { lane, z, speed: PICKUP_SPEED, half: PICKUP_HALF_LENGTH, passable: true };
+  }
+
+  /** True once per device, for someone with no record yet. */
+  isFirstDrive(): boolean {
+    if (this.leaderboard.getBest()) return false;
+    try {
+      if (localStorage.getItem(PLAYED_STORAGE_KEY)) return false;
+      localStorage.setItem(PLAYED_STORAGE_KEY, '1');
+    } catch { /* ignore */ }
+    return true;
+  }
+
+  /** Ends the first drive's help after a minute, and says once what a near miss is. */
+  coachFirstRun(): void {
+    if (!this.firstRun) return;
+    if (this.elapsed > FIRST_RUN.seconds) {
+      this.firstRun = false;
+      this.traffic.nearMissGap = NEAR_MISS_GAP;
+    } else if (!this.hinted && !this.nearMisses && this.elapsed > FIRST_RUN.hintAt) {
+      this.hinted = true;
+      this.showToast('SON ANDA KAÇ, PUAN KAP!', 2600);
+    }
+  }
+
+  /** Holds new cars and obstacles back for a moment, after the pressure lifts. */
+  breathe(): void {
+    const road = this.speed * BREATHER_SECONDS;
+    this.traffic.spawnDistance = Math.max(this.traffic.spawnDistance, road);
+    this.obstacles.spawnDistance = Math.max(this.obstacles.spawnDistance, road);
   }
 
   rollPickupWait(): number {
@@ -1795,6 +1846,9 @@ export class Game {
   nearMiss(position: THREE.Vector3): void {
     if (this.invulnTimer > 0 || this.powerGrace > 0 || this.powerUp === 'umut') return; // No risk, no reward
     this.nearMisses++;
+    // 1 for a brush, 0 for a full lane's width between them
+    const beside = this.player ? Math.abs(position.x - this.player.position.x) : LANE_X[2];
+    this.audio.whoosh(THREE.MathUtils.clamp((LANE_X[2] - beside) / (LANE_X[2] - 1.6), 0, 1));
     if (this.powerUp === 'alper') {
       this.landTrick('nearMissLive');
       this.cheerLiveStream();
@@ -1886,6 +1940,7 @@ export class Game {
     this.policeHudEl.classList.remove('active');
     this.audio.setPoliceSiren(false);
     this.showToast('POLİSİ ATLATTIN!');
+    this.breathe();
     this.countProgress('escape');
   }
 
@@ -2210,6 +2265,7 @@ export class Game {
       this.countProgress('distance', meters);
       this.updateCombo(simDt);
       this.checkMilestones();
+      this.coachFirstRun();
       this.updateCoins(simDt, speed);
       this.drawMissionHud();
       this.lane = this.targetLane;
@@ -2396,8 +2452,8 @@ export class Game {
           this.beginPowerUp(char);
         }
       } else {
-        const sx = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
-        const sy = this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
+        const sx = this.cameraShake && this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
+        const sy = this.cameraShake && this.shakeAmount ? (Math.random() - 0.5) * this.shakeAmount : 0;
         this.world.camera.position.x += (this.player.position.x * 0.16 - this.world.camera.position.x) * Math.min(1, rawDt * 2.6);
         this.world.camera.position.y += (4.9 * this.world.pullback - this.world.camera.position.y) * Math.min(1, rawDt * 2.4);
         this.world.camera.position.z += (PLAYER_Z + 10.2 * this.world.pullback - this.world.camera.position.z) * Math.min(1, rawDt * 2.4);

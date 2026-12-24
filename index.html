@@ -36,13 +36,13 @@
         <div class="live-indicator"><i></i> NIGHT RUN <span>•</span> ISTANBUL</div>
         <div class="audio-tools">
           <button id="pause-button" class="icon-button" type="button" aria-label="Oyunu duraklat" title="Duraklat (P)" hidden><span aria-hidden="true">Ⅱ</span></button>
-          <button id="audio-settings-toggle" class="icon-button" type="button" aria-label="Ses ayarlarını aç" aria-controls="audio-settings" aria-expanded="false" title="Ses ayarları"><span aria-hidden="true">☷</span></button>
+          <button id="audio-settings-toggle" class="icon-button" type="button" aria-label="Ayarları aç" aria-controls="audio-settings" aria-expanded="false" title="Ayarlar"><span aria-hidden="true">☷</span></button>
           <button id="sound-toggle" class="icon-button" type="button" aria-label="Sesi aç veya kapat" aria-pressed="true" title="Sesi aç/kapat"><span id="sound-icon">♫</span></button>
         </div>
-        <section id="audio-settings" class="audio-settings" aria-label="Ses ayarları" hidden>
+        <section id="audio-settings" class="audio-settings" aria-label="Ayarlar" hidden>
           <header class="audio-settings-header">
-            <strong>SES AYARLARI</strong>
-            <button id="audio-settings-close" class="audio-settings-close" type="button" aria-label="Ses ayarlarını kapat">×</button>
+            <strong>AYARLAR</strong>
+            <button id="audio-settings-close" class="audio-settings-close" type="button" aria-label="Ayarları kapat">×</button>
           </header>
           <label class="volume-control" for="music-volume">
             <span class="volume-label"><span>MÜZİK</span><output id="music-volume-value">100%</output></span>
@@ -56,6 +56,7 @@
             <span class="volume-label"><span>KONUŞMA</span><output id="voice-volume-value">100%</output></span>
             <input id="voice-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Konuşma ses seviyesi" />
           </label>
+          <label class="volume-label shake-control" for="camera-shake"><span>KAMERA SARSINTISI</span><input id="camera-shake" type="checkbox" checked /></label>
         </section>
       </header>
 
