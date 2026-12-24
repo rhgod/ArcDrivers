@@ -8,7 +8,7 @@ export const REWARD_MISSIONS = 5;
  * The same ladder for every driver, 24.000 in all. A very good run pays about 600 (see Progress.ts), so buying
  * everything takes some 40 of them; the first trail is a couple of ordinary runs.
  */
-const PRICES = { firstTrail: 400, firstSkin: 800, secondTrail: 1200, secondSkin: 2400 };
+const PRICES = { firstTrail: 700, firstSkin: 1300, secondTrail: 2000, secondSkin: 4000 };
 
 /** Money as the player reads it: 24.000 */
 export const amount = (coins: number): string => coins.toLocaleString('tr-TR');
