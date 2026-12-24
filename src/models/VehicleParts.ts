@@ -50,39 +50,50 @@ export type Hull = {
   line: readonly Point[]; // Beltline and bonnet, tail to nose
   halfWidth: number;
   arches: readonly number[];
+  round: number; // How far both ends draw in, seen from above
   radius?: number;
-  hub?: number;
-  sill?: number;
 };
+
+const HUB = 0.36;
+const SILL = 0.31;
+const RADIUS = 0.43;
+
+function section(z: number, { line, halfWidth, arches, round, radius = RADIUS }: Hull) {
+  const end = Math.min(z - line[0][0], line[line.length - 1][0] - z);
+  const draw = end >= 0.26 ? 0 : (1 - Math.max(0, end) / 0.26) ** 2;
+  const belt = heightAt(line, z);
+  // Beyond the axles the underside lifts and tucks in, so the tyres show from in front and behind
+  const overhang = Math.min(1, Math.max(0, ...arches.map((axle) => (Math.abs(z) - Math.abs(axle) - radius * 0.7) / 0.15)));
+  const bottom = Math.max(archAt(z, arches, radius, HUB, SILL), SILL + overhang * 0.13) + draw * 0.03;
+  const flare = Math.max(0, ...arches.map((axle) => 1 - Math.abs(z - axle) / (radius + 0.1)));
+  const wide = halfWidth - draw * round - 0.025 + Math.min(0.035, flare * 0.06);
+  return {
+    bottom, belt,
+    shoulder: Math.max(bottom + 0.035, belt - 0.14),
+    foot: wide - 0.035 - overhang * 0.2,
+    wide,
+    ledge: halfWidth - 0.11 - draw * round,
+  };
+}
 
 /**
  * A car body lofted through cross sections: sill, a shoulder that swells over each wheel, a ledge tucked in under the
- * windows and a crowned deck. Both ends draw in, and the arches are openings in the body itself.
+ * windows and a crowned deck. The arches are openings in the body itself.
  */
-export function carShell(key: string, { line, halfWidth, arches, radius = 0.43, hub = 0.36, sill = 0.31 }: Hull, material: THREE.Material): THREE.Mesh {
+export function carShell(key: string, hull: Hull, material: THREE.Material): THREE.Mesh {
   const geometry = cached(`shell:${key}`, () => {
+    const { line, arches, radius = RADIUS } = hull;
     const tail = line[0][0];
     const nose = line[line.length - 1][0];
-    const stations = [tail, tail + 0.07, tail + 0.24, nose - 0.24, nose - 0.07, nose, ...line.map(([z]) => z)];
+    const stations = [tail, tail + 0.07, tail + 0.26, nose - 0.26, nose - 0.07, nose, ...line.map(([z]) => z)];
     for (const axle of arches) {
       for (let i = 0; i <= 8; i++) stations.push(axle - Math.cos((i / 8) * Math.PI) * radius);
       stations.push(axle - radius - 0.1, axle + radius + 0.1);
     }
     const zs = [...new Set(stations.filter((z) => z >= tail && z <= nose).map((z) => Math.round(z * 1000) / 1000))].sort((a, b) => a - b);
-
     const sections = zs.map((z) => {
-      const end = Math.min(z - tail, nose - z);
-      const draw = end >= 0.24 ? 0 : (1 - end / 0.24) ** 2; // Plan view rounds off into both ends
-      const belt = heightAt(line, z);
-      // Beyond the axles the underside lifts and tucks in, so the tyres show from in front and behind
-      const overhang = Math.min(1, Math.max(0, ...arches.map((axle) => (Math.abs(z) - Math.abs(axle) - radius * 0.7) / 0.15)));
-      const bottom = Math.max(archAt(z, arches, radius, hub, sill), sill + overhang * 0.13) + draw * 0.03;
-      const flare = Math.max(0, ...arches.map((axle) => 1 - Math.abs(z - axle) / (radius + 0.1)));
-      const wide = halfWidth - draw * 0.08 - 0.025 + Math.min(0.035, flare * 0.06);
-      const shoulder = Math.max(bottom + 0.035, belt - 0.14);
-      const right: [number, number][] = [
-        [wide - 0.035 - overhang * 0.2, bottom], [wide, shoulder], [halfWidth - 0.11 - draw * 0.08, belt], [0, belt + 0.025],
-      ];
+      const { bottom, shoulder, belt, foot, wide, ledge } = section(z, hull);
+      const right: [number, number][] = [[foot, bottom], [wide, shoulder], [ledge, belt], [0, belt + 0.025]];
       const ring = [...right, ...right.slice(0, -1).reverse().map(([x, y]): [number, number] => [-x, y])];
       return ring.map(([x, y]) => new THREE.Vector3(x, y, z));
     });
@@ -106,12 +117,183 @@ export function carShell(key: string, { line, halfWidth, arches, radius = 0.43, 
         points.push(ring[0], b, c);
       }
     }
-    const shell = new THREE.BufferGeometry().setFromPoints(points);
-    shell.computeVertexNormals(); // Unshared corners, so every facet stays flat
-    shell.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(points.length * 2), 2));
-    return shell;
+    return solid(points);
   });
   return new THREE.Mesh(geometry, material);
+}
+
+/** Loose triangles with what `mergeStatic` needs. Corners are not shared, so every facet stays flat. */
+function solid(points: THREE.Vector3[]): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  geometry.computeVertexNormals();
+  geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(points.length * 2), 2));
+  return geometry;
+}
+
+/** A band round one arch that lies on the shell, with a lip turning in under it. */
+export function archBand(key: string, hull: Hull, axle: number, side: number, band: number, material: THREE.Material): THREE.Mesh {
+  const geometry = cached(`band:${key}:${axle}:${side}`, () => {
+    const radius = hull.radius ?? RADIUS;
+    const surface = (z: number, y: number, out: number): THREE.Vector3 => {
+      const { bottom, shoulder, belt, foot, wide, ledge } = section(z, hull);
+      const x = y <= shoulder
+        ? THREE.MathUtils.mapLinear(Math.max(y, bottom), bottom, shoulder, foot, wide)
+        : THREE.MathUtils.mapLinear(Math.min(y, belt), shoulder, belt, wide, ledge);
+      return new THREE.Vector3(side * (x + out), y, z);
+    };
+    const points: THREE.Vector3[] = [];
+    const outward = new THREE.Vector3(side, 0, 0);
+    const steps = 10;
+    const at = (i: number, r: number, out: number): THREE.Vector3 => {
+      const angle = (i / steps) * Math.PI;
+      return surface(axle - Math.cos(angle) * r, HUB - 0.04 + Math.sin(angle) * r, out);
+    };
+    for (let i = 0; i < steps; i++) {
+      const inner = [at(i, radius, 0.022), at(i + 1, radius, 0.022)];
+      const rim = [at(i, radius + band, 0.012), at(i + 1, radius + band, 0.012)];
+      facet(points, [inner[0], rim[0], rim[1], inner[1]], outward);
+      const under = [inner[0].clone().setX(inner[0].x - side * 0.12), inner[1].clone().setX(inner[1].x - side * 0.12)];
+      const angle = ((i + 0.5) / steps) * Math.PI;
+      facet(points, [under[0], inner[0], inner[1], under[1]], new THREE.Vector3(0, -Math.sin(angle), Math.cos(angle)));
+    }
+    return solid(points);
+  });
+  return new THREE.Mesh(geometry, material);
+}
+
+/** Adds a flat convex polygon as triangles facing `outward`, whatever order its corners came in. */
+function facet(points: THREE.Vector3[], corners: readonly THREE.Vector3[], outward: THREE.Vector3): void {
+  const triangle = new THREE.Triangle();
+  const normal = new THREE.Vector3();
+  for (let i = 1; i < corners.length - 1; i++) {
+    triangle.set(corners[0], corners[i], corners[i + 1]).getNormal(normal);
+    if (normal.dot(outward) < 0) points.push(corners[0], corners[i + 1], corners[i]);
+    else points.push(corners[0], corners[i], corners[i + 1]);
+  }
+}
+
+export type Cabin = {
+  halfWidth: number; // At the beltline
+  lean: number; // How far each side tips in by the roof
+  beltY: number;
+  topY: number;
+  front: readonly [belt: number, roof: number]; // Windscreen, as z at its foot and top
+  rear: readonly [belt: number, roof: number];
+  pillarB: number;
+  pillarC: readonly [belt: number, roof: number]; // Front edge of the rear pillar
+  sill: number; // Painted height of the tailgate under the rear window
+  roofEnd: readonly [z: number, lift: number]; // Lip over the rear window
+  sunroof?: readonly [from: number, to: number];
+};
+
+export type CabinPaint = {
+  body: THREE.Material;
+  roof: THREE.Material;
+  pillar: THREE.Material;
+  trim: THREE.Material;
+  glass: THREE.Material;
+  rearGlass: THREE.Material;
+};
+
+/**
+ * The greenhouse as one closed skin: pillars, windows, tailgate and domed roof share their edges. Returns the four
+ * side windows, front then rear for each side, which sit at the height of `beltY`/`topY`'s middle so they can drop.
+ */
+export function greenhouse(parent: THREE.Object3D, key: string, cabin: Cabin, paint: CabinPaint): THREE.Mesh[] {
+  const { halfWidth, lean, beltY, topY, front, rear, pillarB, pillarC, sill, roofEnd, sunroof } = cabin;
+  const height = topY - beltY;
+  const widthAt = (y: number): number => halfWidth - (lean * (y - beltY)) / height;
+  const along = ([belt, roof]: readonly [number, number], y: number): number => belt + ((roof - belt) * (y - beltY)) / height;
+  const add = (name: string, material: THREE.Material, build: (points: THREE.Vector3[]) => void, y = 0): THREE.Mesh => {
+    const geometry = cached(`cabin:${key}:${name}`, () => {
+      const points: THREE.Vector3[] = [];
+      build(points);
+      return solid(points).translate(0, -y, 0);
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.y = y;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const windows: THREE.Mesh[] = [];
+  const low = beltY + 0.035;
+  const high = topY - 0.055;
+  const sideY = (beltY + topY) / 2;
+  for (const side of [-1, 1]) {
+    const out = new THREE.Vector3(side, 0.2, 0);
+    // A strip of the side between two edges, each given as z at a height
+    const strip = (from: (y: number) => number, to: (y: number) => number, y0: number, y1: number) => (points: THREE.Vector3[]) => {
+      const at = (z: number, y: number): THREE.Vector3 => new THREE.Vector3(side * widthAt(y), y, z);
+      facet(points, [at(from(y0), y0), at(to(y0), y0), at(to(y1), y1), at(from(y1), y1)], out);
+    };
+    const windscreen = (y: number): number => along(front, y);
+    const windscreenInner = (y: number): number => along(front, y) - 0.075;
+    const quarter = (y: number): number => along(pillarC, y);
+    const tail = (y: number): number => along(rear, y);
+    add(`a${side}`, paint.trim, strip(windscreenInner, windscreen, beltY, topY));
+    add(`b${side}`, paint.trim, strip(() => pillarB - 0.035, () => pillarB + 0.035, beltY, topY));
+    add(`c${side}`, paint.pillar, strip(tail, quarter, beltY, topY));
+    add(`sill${side}`, paint.trim, strip(quarter, windscreenInner, beltY, low));
+    add(`rail${side}`, paint.trim, strip(quarter, windscreenInner, high, topY));
+    windows.push(
+      add(`front${side}`, paint.glass, strip(() => pillarB + 0.035, windscreenInner, low, high), sideY),
+      add(`rear${side}`, paint.rearGlass, strip(quarter, () => pillarB - 0.035, low, high), sideY),
+    );
+  }
+
+  const across = (ends: readonly [number, number], out: THREE.Vector3, y0: number, y1: number, inset0 = 0, inset1 = 1) => (
+    (points: THREE.Vector3[]) => {
+      const at = (share: number, y: number): THREE.Vector3 => new THREE.Vector3((share * 2 - 1) * widthAt(y), y, along(ends, y));
+      facet(points, [at(inset0, y0), at(inset1, y0), at(inset1, y1), at(inset0, y1)], out);
+    }
+  );
+  add('windscreen', paint.glass, across(front, new THREE.Vector3(0, 0.5, 1), beltY, topY));
+  // Tailgate: painted foot, framed window, painted header
+  const back = new THREE.Vector3(0, 0.3, -1);
+  add('gate', paint.body, across(rear, back, beltY, beltY + sill));
+  add('gate-left', paint.pillar, across(rear, back, beltY + sill, high, 0, 0.06));
+  add('gate-right', paint.pillar, across(rear, back, beltY + sill, high, 0.94, 1));
+  add('gate-glass', paint.rearGlass, across(rear, back, beltY + sill, high, 0.06, 0.94));
+  add('header', paint.roof, across(rear, back, high, topY));
+
+  // Roof: chamfered edges and a low crown, lofted from the windscreen to the lip
+  const half = widthAt(topY);
+  const flat = half - 0.09;
+  const stations: [z: number, lift: number][] = [
+    [front[1] + 0.02, 0], [front[1] - 0.16, 0.055], [(front[1] + rear[1]) / 2, 0.075], [rear[1] + 0.14, 0.055], [roofEnd[0], roofEnd[1]],
+  ];
+  if (sunroof) stations.push([sunroof[0], 0.065], [sunroof[1], 0.065]);
+  stations.sort((a, b) => b[0] - a[0]);
+  const ring = ([z, lift]: readonly [number, number]): THREE.Vector3[] => [
+    new THREE.Vector3(-half, topY, z), new THREE.Vector3(-flat, topY + lift * 0.8, z), new THREE.Vector3(0, topY + lift, z),
+    new THREE.Vector3(flat, topY + lift * 0.8, z), new THREE.Vector3(half, topY, z),
+  ];
+  const up = new THREE.Vector3(0, 1, 0);
+  const open = (a: number, b: number): boolean => Boolean(sunroof) && a <= sunroof![0] && b >= sunroof![1];
+  add('roof', paint.roof, (points) => {
+    for (let i = 0; i < stations.length - 1; i++) {
+      const [a, b] = [ring(stations[i]), ring(stations[i + 1])];
+      for (let j = 0; j < 4; j++) {
+        if ((j === 1 || j === 2) && open(stations[i][0], stations[i + 1][0])) continue;
+        facet(points, [a[j], a[j + 1], b[j + 1], b[j]], up);
+      }
+    }
+    facet(points, ring(stations[0]), new THREE.Vector3(0, 0, 1));
+    facet(points, ring(stations[stations.length - 1]), new THREE.Vector3(0, 0, -1));
+  });
+  if (sunroof) {
+    add('sunroof', paint.rearGlass, (points) => {
+      for (let i = 0; i < stations.length - 1; i++) {
+        if (!open(stations[i][0], stations[i + 1][0])) continue;
+        const [a, b] = [ring(stations[i]), ring(stations[i + 1])];
+        for (const j of [1, 2]) facet(points, [a[j], a[j + 1], b[j + 1], b[j]].map((p) => p.clone().setY(p.y - 0.035)), up);
+      }
+    });
+    for (const x of [-flat, flat]) rod(parent, [x, topY + 0.06, sunroof[0]], [x, topY + 0.06, sunroof[1]], 0.022, paint.trim);
+    for (const z of sunroof) rod(parent, [-flat, topY + 0.06, z], [flat, topY + 0.06, z], 0.022, paint.trim);
+  }
+  return windows;
 }
 
 /** A closed side view stretched across the car: roofs, tanks, tails. */
@@ -174,13 +356,11 @@ export function alloyWheel(side: number, style: RimStyle): THREE.Group {
   const g = new THREE.Group();
   const rubber = sharedLambert(0x15181d);
   const spoke = sharedLambert(style.spoke);
-  disc(g, 0.33, 0.24, rubber);
-  for (const x of [-0.09, 0.09]) {
-    const shoulder = new THREE.Mesh(sharedTorus(0.305, 0.055, 6, 20), rubber);
-    shoulder.rotation.y = Math.PI / 2;
-    shoulder.position.x = x;
-    g.add(shoulder);
-  }
+  const tyre = new THREE.Mesh(cached('tyre', () => new THREE.LatheGeometry(
+    [[0.22, -0.12], [0.315, -0.12], [0.36, -0.075], [0.36, 0.075], [0.315, 0.12], [0.22, 0.12]].map(([r, x]) => new THREE.Vector2(r, x)),
+    20,
+  ).rotateZ(Math.PI / 2)), rubber);
+  g.add(tyre);
   disc(g, 0.245, 0.02, sharedLambert(style.face), side * 0.128);
   const lip = new THREE.Mesh(sharedTorus(0.236, 0.022, 5, 20), spoke);
   lip.rotation.y = Math.PI / 2;
