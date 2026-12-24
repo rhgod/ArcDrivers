@@ -523,8 +523,12 @@ button { cursor: pointer; }
 .speech-mark { position: absolute; translate: -50% -100%; padding: 0 7px 6px; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); font: 900 18px/.6 var(--display); }
 .radio[hidden], .speech-mark[hidden] { display: none; }
 
-/* A traffic driver's feelings: pops over the car and fades, no words */
-.mood { position: absolute; translate: -50% -100%; font-size: calc(46px * var(--ui, 1)); line-height: 1; }
+/* A traffic driver's feelings: a cut-paper face slaps on over the car and fades, no words */
+.mood { position: absolute; translate: -50% -100%; width: calc(64px * var(--ui, 1)); }
 .mood[hidden] { display: none; }
-.mood span { display: block; transform-origin: 50% 100%; filter: drop-shadow(0 2px 3px var(--ink)); animation: mood-pop 1.2s ease-out both; }
-@keyframes mood-pop { from { opacity: 0; transform: scale(.4); } 15% { opacity: 1; transform: scale(1.25); } 28%, 60% { opacity: 1; transform: scale(1); } to { opacity: 0; transform: translateY(-18px); } }
+.mood span { display: block; transform-origin: 50% 100%; animation: mood-pop 1.2s cubic-bezier(.2, 1.4, .4, 1) both; }
+.mood svg { display: block; width: 100%; overflow: visible; }
+.mood.scared svg { animation: mood-shake .08s linear infinite alternate; }
+@keyframes mood-pop { from { opacity: 0; transform: scale(1.9) rotate(-18deg); } 14%, 62% { opacity: 1; transform: rotate(-5deg); } to { opacity: 0; transform: translateY(-16px) rotate(-5deg) scale(.85); } }
+@keyframes mood-shake { from { translate: -1.5px 0; } to { translate: 1.5px 0; } }
+@media (prefers-reduced-motion: reduce) { .mood.scared svg { animation: none; } }

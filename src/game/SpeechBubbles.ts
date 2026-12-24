@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Mood } from './Traffic.ts';
+import { drawMood } from './Moods.ts';
+import type { Mood } from './Moods.ts';
 
 const MAX_TRAFFIC_BUBBLES = 3;
 const TYPEWRITER_DELAY = 280;
@@ -10,7 +11,6 @@ const NEARBY_MARGIN = 34; // Room for the name tag
 const TAIL_LENGTH = 27; // The bubble's pointer hangs below its box
 const CROWN_HEIGHT = 0.38; // From the neck to the top of the hair
 const TRAFFIC_EDGE_LINGER = 3500;
-const MOOD_FACES: Record<Mood, string> = { angry: '😠', scared: '😱', surprised: '😮' };
 const VOWELS = /[aeıioöuü]/i;
 const RADIO_MAX_SIDE = 600; // Windows with a shorter side than this have no room for bubbles over the road
 
@@ -165,9 +165,9 @@ export class SpeechBubbles {
   react(object: THREE.Object3D, mood: Mood): void {
     this.dropMood(object);
     const element = document.createElement('div');
-    element.className = 'mood';
+    element.className = `mood ${mood}`;
     const face = document.createElement('span');
-    face.textContent = MOOD_FACES[mood];
+    face.innerHTML = drawMood(mood); // Our own markup, nothing from players
     face.addEventListener('animationend', () => this.dropMood(object, element));
     element.append(face);
     this.layer.append(element);

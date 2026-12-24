@@ -1,0 +1,36 @@
+/** What a traffic driver shows instead of saying something. */
+export type Mood = 'angry' | 'scared' | 'surprised';
+
+const INK = '#0a0a0c';
+const PAPER = '#f6f4ee';
+
+// Flat cut-paper faces on a torn burst, like the rest of the poster look: hard corners, ink outlines, one loud colour
+const FACES: Record<Mood, { burst: string; color: string; features: string }> = {
+  angry: {
+    burst: '50,2 62,17 84,9 82,31 99,42 85,55 95,78 71,77 63,97 48,83 27,95 25,73 3,69 15,51 2,31 22,28 21,7 39,18',
+    color: '#d90429',
+    features: `<path fill="${INK}" d="M20 30 47 42 45 50 18 39ZM80 30 53 42 55 50 82 39ZM29 46 43 51 40 59 29 57ZM71 46 57 51 60 59 71 57Z"/>
+      <path fill="${PAPER}" stroke="${INK}" stroke-width="4" d="M29 76 36 64H64L71 76 62 73 56 79 50 72 44 79 38 73Z"/>`,
+  },
+  scared: {
+    burst: '50,4 59,14 71,6 75,19 90,17 87,32 98,42 88,52 97,66 83,70 85,87 69,83 60,97 50,85 39,96 32,82 16,88 17,71 3,66 13,53 2,40 14,32 9,17 25,19 29,5 41,15',
+    color: '#1f66ff',
+    features: `<path fill="${PAPER}" stroke="${INK}" stroke-width="4" d="M22 31 36 26 47 35 45 52 30 55 21 45ZM78 31 64 26 53 35 55 52 70 55 79 45Z"/>
+      <path fill="${INK}" d="M32 38H38V45H32ZM62 38H68V45H62Z"/>
+      <path fill="${INK}" d="M33 64 44 60 50 66 57 60 68 65 65 80 55 76 49 83 42 76 34 79Z"/>`,
+  },
+  surprised: {
+    burst: '48,3 66,11 87,8 89,29 98,48 90,66 92,89 70,88 52,98 33,90 9,92 11,70 2,52 10,33 8,11 30,12',
+    color: PAPER,
+    features: `<path fill="${INK}" d="M21 27 41 18 44 25 24 34ZM79 27 59 18 56 25 76 34ZM30 38 40 40 39 52 29 50ZM70 38 60 40 61 52 71 50ZM40 62 60 60 66 74 57 86 42 85 34 73Z"/>`,
+  },
+};
+
+export function drawMood(mood: Mood): string {
+  const { burst, color, features } = FACES[mood];
+  return `<svg viewBox="-6 -6 112 112" aria-hidden="true">
+    <polygon points="${burst}" fill="${INK}" stroke="${INK}" stroke-width="11"/>
+    <polygon points="${burst}" fill="${color}" stroke="${PAPER}" stroke-width="3.5"/>
+    ${features}
+  </svg>`;
+}

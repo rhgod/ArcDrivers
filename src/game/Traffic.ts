@@ -3,11 +3,10 @@ import * as THREE from 'three';
 import { canPlace } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 import type { CharacterId } from './Characters.ts';
+import type { Mood } from './Moods.ts';
 
 const LANES = [-4.15, 0, 4.15];
 export const TRAFFIC_KINDS = ['taxi', 'van', 'suv', 'sedan', 'coupe', 'truck', 'pickup', 'bus', 'pickup', 'sedan'];
-/** What a traffic driver shows instead of saying something. */
-export type Mood = 'angry' | 'scared' | 'surprised';
 const PANIC_SHARE = 0.4; // Share of traffic that flees from Börta; the rest must still be dodged
 
 // A car dodged this late, or brushed while changing lanes, is a near miss. Seconds take over from
