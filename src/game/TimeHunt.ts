@@ -15,7 +15,7 @@ const COMBO_BONUS = 0.08; // More per step of the multiplier
 const FADE_SECONDS = 200;
 const FADE_FLOOR = 0.1;
 const WARNING_SECONDS = 8;
-const BEST_KEY = 'arcdrivers.timed.v1';
+const BEST_KEY = 'arcdrivers.timed.v2';
 
 export function huntBest(): number {
   try { return Number(localStorage.getItem(BEST_KEY)) || 0; } catch { return 0; }

@@ -8,7 +8,7 @@ const ROW = 5;
 const STEP = 3; // Road between coins of a row
 const SPEED = 0.9; // Share of the player's speed, like traffic
 const SPAWN_Z = -108;
-const WAIT = { min: 90, max: 170 }; // Road driven between rows
+const WAIT = { min: 80, max: 150 }; // Road driven between rows
 const REACH = { z: 1.8, x: 1.8 };
 
 function createCoin(): THREE.Group {

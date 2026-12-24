@@ -45,7 +45,6 @@ const PLAYED_STORAGE_KEY = 'arcdrivers.played.v1';
 const SHAKE_STORAGE_KEY = 'arcdrivers.shake.v1';
 // A first-ever drive: near misses come easier and the first item arrives early
 const FIRST_RUN = { nearMissGap: 18, pickupWait: 4, hintAt: 6, seconds: 60 };
-const BREATHER_SECONDS = 3; // Road left clear of new cars after a chase or a power
 const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in daylight
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
@@ -1576,7 +1575,6 @@ export class Game {
     this.powerUp = null;
     this.powerUpRemaining = 0;
     this.powerHudEl?.classList.add('hidden');
-    if (this.state === 'playing') this.breathe();
 
     if (this.player) {
       // Restore upright rotation & rolled-up windows cleanly
@@ -1622,7 +1620,8 @@ export class Game {
   isFirstDrive(): boolean {
     if (this.leaderboard.getBest()) return false;
     try {
-      if (localStorage.getItem(PLAYED_STORAGE_KEY)) return false;
+      // The season 3 table is left behind by players from before this mark existed
+      if (localStorage.getItem(PLAYED_STORAGE_KEY) || localStorage.getItem('arcdrivers.leaderboard.v4')) return false;
       localStorage.setItem(PLAYED_STORAGE_KEY, '1');
     } catch { /* ignore */ }
     return true;
@@ -1638,13 +1637,6 @@ export class Game {
       this.hinted = true;
       this.showToast('SON ANDA KAÇ, PUAN KAP!', 2600);
     }
-  }
-
-  /** Holds new cars and obstacles back for a moment, after the pressure lifts. */
-  breathe(): void {
-    const road = this.speed * BREATHER_SECONDS;
-    this.traffic.spawnDistance = Math.max(this.traffic.spawnDistance, road);
-    this.obstacles.spawnDistance = Math.max(this.obstacles.spawnDistance, road);
   }
 
   rollPickupWait(): number {
@@ -1940,7 +1932,6 @@ export class Game {
     this.policeHudEl.classList.remove('active');
     this.audio.setPoliceSiren(false);
     this.showToast('POLİSİ ATLATTIN!');
-    this.breathe();
     this.countProgress('escape');
   }
 

@@ -1,6 +1,6 @@
 -- Season 4 starts with the combo speed-up, on an empty table: faster runs cannot be compared with season 3's.
--- Every season 3 run is deleted for good; names and PINs carry over. NOT YET RUN: run once, together with
--- publishing the game version that sends season 4. Until then `submit_run` drops that version's runs.
+-- Every season 3 run is deleted for good; names and PINs carry over. Run once, just before publishing the
+-- game version that sends season 4.
 -- Games still open in the previous version send season 3: answered with 'ok' and not stored.
 
 begin;

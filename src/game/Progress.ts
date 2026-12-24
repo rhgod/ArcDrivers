@@ -8,7 +8,8 @@ import type { Item } from './Catalog.ts';
 import type { CharacterId } from './Characters.ts';
 
 const STORAGE_KEY = 'arcdrivers.progress.v2';
-const REWARDS = [40, 60, 90];
+const REWARDS = [45, 70, 100];
+const WALLET_SEASON = 4; // Coins saved before this season's prices are dropped once; purchases and missions stay
 
 export type Counter = 'nearMiss' | 'combo' | 'bank' | 'distance' | 'escape' | 'power' | 'coin' | 'live' | 'scare' | 'smash' | 'crush';
 type Template = {
@@ -47,6 +48,7 @@ export type Mission = { short: string; text: string; progress: number; target: n
 export type Slot = 'skin' | 'trail';
 type Saved = {
   coins: number;
+  wallet: number; // The WALLET_SEASON these coins belong to
   progress: Partial<Record<CharacterId, number[]>>;
   done: Partial<Record<CharacterId, number[]>>;
   owned: string[];
@@ -55,7 +57,7 @@ type Saved = {
   lastDay: string;
 };
 
-const empty = (): Saved => ({ coins: 0, progress: {}, done: {}, owned: [], equipped: {}, days: 0, lastDay: '' });
+const empty = (): Saved => ({ coins: 0, wallet: WALLET_SEASON, progress: {}, done: {}, owned: [], equipped: {}, days: 0, lastDay: '' });
 
 export class Progress {
   data: Saved = empty();
@@ -65,7 +67,10 @@ export class Progress {
   constructor() {
     try {
       const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Partial<Saved> | null;
-      if (value && Number.isFinite(value.coins) && Array.isArray(value.owned)) this.data = { ...empty(), ...value };
+      if (value && Number.isFinite(value.coins) && Array.isArray(value.owned)) {
+        this.data = { ...empty(), ...value };
+        if (value.wallet !== WALLET_SEASON) Object.assign(this.data, { coins: 0, wallet: WALLET_SEASON });
+      }
     } catch { /* Anything unreadable starts over rather than breaking the game */ }
   }
 
