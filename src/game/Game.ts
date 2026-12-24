@@ -639,6 +639,7 @@ export class Game {
     this.showroomPad.visible = menu !== null;
     this.showroomGroup.visible = menu !== null && menu !== 'welcome';
     this.world.camera.fov = menu ? 40 : 57;
+    this.world.camera.clearViewOffset();
     this.world.fitRoad(!menu);
     this.bubbles.clear();
     this.menuTalkTimer = 0.9;
@@ -2258,9 +2259,22 @@ export class Game {
   /** Low, slightly tilted hero shot that keeps the character in the free right-hand part of the screen. */
   frameMenu(): void {
     const camera = this.world.camera;
-    const distance = 5.9;
-    const halfWidth = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * distance;
-    const shift = window.innerWidth > 820 ? halfWidth * 0.3 : 0;
+    let distance = 5.9;
+    // Phone layouts leave a gap for the drivers: step back until they fit it and slide the picture onto it
+    const space = this.compact ? this.menuScreens[this.menu!].querySelector('.stage-space')?.getBoundingClientRect() : undefined;
+    const lens = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    if (space?.height) {
+      const { innerWidth: width, innerHeight: height } = window;
+      distance = Math.max(distance, (2.3 * height / space.height) / (2 * lens));
+      const seen = 2 * lens * distance; // World units from the top of the window to the bottom
+      const x = (space.left + space.width / 2) / width - 0.5;
+      const y = (space.top + space.height / 2) / height - 0.5 + 0.35 / seen; // The drivers' middle sits above the look-at point
+      camera.setViewOffset(camera.aspect, 1, -x * camera.aspect, -y, camera.aspect, 1);
+    } else {
+      camera.clearViewOffset();
+    }
+    const halfWidth = lens * camera.aspect * distance;
+    const shift = !space?.height && window.innerWidth > 820 ? halfWidth * 0.3 : 0;
     const x = this.showroomGroup.position.x + 0.45 - shift + Math.sin(this.totalTime * 0.5) * 0.06;
     camera.position.set(x, 1.2, this.showroomGroup.position.z + 1 + distance);
     camera.lookAt(x, 0.55, this.showroomGroup.position.z + 1);

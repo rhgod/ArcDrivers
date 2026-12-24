@@ -574,3 +574,151 @@ button { cursor: pointer; }
 .radio strong { display: none; } /* The colour of the edge says who */
 .radio.reaction { border-left-color: #d90429; }
 .radio[hidden] { display: none; }
+
+/* Compact menus (phones): each screen is one column under the top bar, or two when held sideways. The drivers stand
+   in the .stage-space gap, which the camera follows. Speech bubbles have no room to stand here. */
+.stage-space { display: none; }
+#game-root.compact.in-menu .speech-layer { display: none; }
+#game-root.compact.in-menu .topbar { height: 52px; }
+#game-root.compact .screen { left: 0; right: 0; top: 52px; bottom: 0; width: auto; max-height: none; zoom: 1; transform: none; display: flex; flex-direction: column; gap: 8px; padding: 4px 14px max(12px, env(safe-area-inset-bottom)); overflow: hidden auto; }
+#game-root.compact .screen > * { flex: none; margin: 0; min-width: 0; }
+#game-root.compact .stage-space { display: block; flex: 1 1 0; min-height: 130px; pointer-events: none; }
+#game-root.compact .headline { justify-content: center; width: auto; gap: 4px 6px; font-size: 32px; transform: rotate(-3deg); transform-origin: center; }
+#game-root.compact .headline span { padding: 7px 11px 4px; }
+#game-root.compact .beta-tag { margin-left: -8px; padding: 2px 8px; font-size: 14px; }
+#game-root.compact .primary-button { width: 100%; padding-block: 13px; font-size: 25px; }
+#game-root.compact .secondary-button { padding: 11px 16px 12px; font-size: 18px; text-align: center; }
+#game-root.compact .leaderboard-box { width: 100%; padding: 12px 18px; }
+#game-root.compact .leaderboard-list { margin-top: 6px; }
+#game-root.compact .leaderboard-list li:first-child:not(.lb-empty) { font-size: 21px; }
+#game-root.compact .leaderboard-list li { padding-block: 3px; font-size: 18px; }
+#game-root.compact .lb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Home: logo, the four drivers, sign-in, then the top three */
+#game-root.compact .welcome-screen { top: 58px; }
+#game-root.compact .welcome-screen .headline { flex-wrap: nowrap; font-size: 38px; }
+#game-root.compact .hero-copy { display: none; }
+#game-root.compact .nickname-form { width: 100%; }
+#game-root.compact .player-card { width: 100%; }
+#game-root.compact .nickname-row input { height: 50px; padding: 0 16px; font-size: 22px; }
+#game-root.compact .nickname-field.pin-field { flex-basis: 104px; }
+#game-root.compact .pin-hint { width: 100%; font-size: 13px; }
+#game-root.compact .home-actions { display: grid; gap: 7px; margin-top: 8px; }
+#game-root.compact .home-actions > * { width: 100%; margin: 0; }
+#game-root.compact .welcome-leaderboard li:nth-child(n+4) { display: none; }
+#game-root.compact .board-link { margin-top: 4px; }
+
+/* Driver: the chosen one on stage, the four as tiles below */
+#game-root.compact .start-screen { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+#game-root.compact .start-screen > :is(.select-title, .stage-space, .roster, .map-picker, .select-profile) { position: static; transform: none; }
+#game-root.compact .start-screen :is(button) { pointer-events: auto; }
+#game-root.compact .roster { width: 100%; grid-template-columns: repeat(4, 1fr); gap: 6px; pointer-events: auto; }
+#game-root.compact .char-card { --cut: polygon(0 3%, 100% 0, 97% 100%, 2% 97%); width: 100%; height: 92px; }
+#game-root.compact .char-card canvas { left: 3px; right: auto; top: 3px; width: calc(100% - 6px); height: calc(100% - 6px); clip-path: var(--cut); }
+#game-root.compact .char-card.selected::before { inset: -4px; }
+#game-root.compact .char-number { display: none; }
+#game-root.compact .char-card strong { left: 6px; bottom: 7px; font-size: 21px; color: var(--paper); text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink); }
+#game-root.compact .select-profile { align-items: stretch; gap: 8px; }
+#game-root.compact .cutout-name { display: none; }
+#game-root.compact .select-facts { min-width: 0; padding: 10px 16px; }
+#game-root.compact .select-facts dd { font-size: 15px; }
+#game-root.compact .select-start { width: 100%; margin: 0; }
+
+/* Map: two big cards share the height */
+#game-root.compact .map-picker { flex: 1 1 0; width: 100%; min-height: 150px; grid-auto-rows: 1fr; gap: 10px; pointer-events: auto; }
+#game-root.compact .map-card, #game-root.compact .map-card:is(:hover, :focus-visible) { width: 100%; height: 100%; }
+#game-root.compact .map-card strong, #game-root.compact .map-card[aria-pressed='true'] strong { left: 16px; bottom: 10px; font-size: 34px; }
+
+/* Data screens dim the stage behind them */
+#game-root.compact :is(.board-screen, .game-over-screen) { background: rgba(10, 10, 12, .62); }
+
+/* Score table: fits the width, the driver is shown by colour alone */
+#game-root.compact .board-panel { flex: 1 1 0; display: flex; flex-direction: column; min-height: 180px; padding: 12px 12px 10px; }
+#game-root.compact .board-filters { gap: 6px; }
+#game-root.compact .board-chips button { padding: 6px 8px; font-size: 14px; }
+#game-root.compact .board-scroll { flex: 1; height: auto; min-height: 0; margin-top: 8px; overflow-x: hidden; }
+#game-root.compact .board-table { table-layout: fixed; font-size: 18px; }
+#game-root.compact .board-table th:nth-child(1), #game-root.compact .board-table .lb-rank { width: 34px; padding-left: 6px; }
+#game-root.compact .board-table th:nth-child(3), #game-root.compact .board-table .board-driver { width: 22px; font-size: 0; padding-right: 0; }
+#game-root.compact .board-table th:nth-child(4), #game-root.compact .board-table .board-score { width: 86px; text-align: right; padding-right: 4px; }
+#game-root.compact .board-table .board-name { max-width: none; }
+#game-root.compact .board-table tbody tr:first-child :is(.board-score, .board-name) { font-size: 20px; }
+
+/* Result: score, then the table takes what is left, buttons always in reach */
+#game-root.compact .result-row { justify-content: center; }
+#game-root.compact .result-card { margin: 0; }
+#game-root.compact .result-card strong { padding: 6px 26px 5px 18px; font-size: 46px; }
+#game-root.compact .result-card small { font-size: 14px; }
+#game-root.compact .result-grade { margin: 0; padding: 4px 18px 2px; font-size: 56px; }
+#game-root.compact .result-stats { display: grid; grid-template-columns: repeat(3, 1fr); }
+#game-root.compact .result-stats div { padding: 5px 10px; }
+#game-root.compact .result-stats dt { font-size: 12px; }
+#game-root.compact .result-stats dd { font-size: 22px; }
+#game-root.compact .game-over-screen .leaderboard-box { flex: 1 1 0; min-height: 104px; overflow-y: auto; }
+#game-root.compact .game-over-screen .gameover-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; width: auto; }
+#game-root.compact .game-over-screen .gameover-actions > :is(#restart-button, #score-share-button) { grid-column: 1 / -1; width: 100%; }
+
+/* Room: list and choices, the chosen driver, then the actions */
+#game-root.compact .room-box { padding: 12px 18px; }
+#game-root.compact .room-screen .gameover-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+#game-root.compact .room-screen .primary-button { grid-column: 1 / -1; }
+#game-root.compact .room-screen .primary-button:disabled { opacity: 1; color: rgba(246, 244, 238, .55); background: #2b2b33; }
+
+@media (orientation: landscape) {
+  #game-root.compact .screen, #game-root.compact .welcome-screen { top: 4px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: 18px; row-gap: 6px; padding: 2px 14px 10px; }
+  #game-root.compact .screen:not(.welcome-screen) { top: 52px; }
+  #game-root.compact .headline { justify-content: flex-start; transform-origin: left center; font-size: 24px; }
+  #game-root.compact .primary-button { padding-block: 9px; font-size: 21px; }
+  #game-root.compact .secondary-button { padding-block: 8px; font-size: 16px; }
+
+  /* Home: sign-in left, table right */
+  #game-root.compact .welcome-screen .headline { grid-column: 1; font-size: 30px; margin-top: 8px; }
+  #game-root.compact .welcome-screen .stage-space { display: none; }
+  #game-root.compact .nickname-form { grid-column: 1; }
+  #game-root.compact .welcome-screen { background: rgba(10, 10, 12, .4); }
+  #game-root.compact .nickname-row input { height: 42px; font-size: 19px; }
+  #game-root.compact .welcome-screen .leaderboard-box { grid-column: 2; grid-row: 1 / span 3; margin-top: 52px; align-self: start; }
+  #game-root.compact .welcome-leaderboard li:nth-child(n+4) { display: flex; }
+
+  /* Driver: stage and tiles left, facts right */
+  #game-root.compact .start-screen { grid-template-columns: minmax(0, 1fr) minmax(0, 280px); }
+  #game-root.compact #start-screen { grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
+  #game-root.compact #start-screen > .select-title { grid-area: 1 / 1; }
+  #game-root.compact #start-screen > .stage-space { grid-area: 2 / 1; min-height: 0; height: 100%; }
+  #game-root.compact #start-screen > .roster { grid-area: 3 / 1; }
+  #game-root.compact #start-screen > .select-profile { grid-area: 1 / 2 / 4 / 3; align-self: end; }
+  #game-root.compact .char-card { height: 70px; }
+
+  /* Map: the cards side by side */
+  #game-root.compact #map-screen { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
+  #game-root.compact #map-screen .map-picker { grid-template-columns: 1fr 1fr; min-height: 0; }
+  #game-root.compact #map-screen .select-profile { flex-direction: row-reverse; }
+
+  /* Score table: full width, back button beside the title */
+  #game-root.compact .board-screen { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
+  #game-root.compact .board-screen .headline { grid-area: 1 / 1; margin-top: 8px; }
+  #game-root.compact #board-back-button { grid-area: 1 / 2; }
+  #game-root.compact .board-panel { grid-area: 2 / 1 / 3 / 3; min-height: 0; }
+  #game-root.compact .board-table th:nth-child(n+5), #game-root.compact .board-table td.board-extra { width: 92px; text-align: right; padding-right: 6px; }
+
+  /* Result: the run left, the table right */
+  #game-root.compact .game-over-screen { grid-template-rows: auto auto auto 1fr; align-content: stretch; }
+  #game-root.compact .game-over-screen > * { grid-column: 1; }
+  #game-root.compact .game-over-screen .leaderboard-box { grid-column: 2; grid-row: 1 / -1; min-height: 0; }
+  #game-root.compact .result-card strong { font-size: 36px; }
+  #game-root.compact .result-grade { font-size: 42px; }
+  #game-root.compact .game-over-screen .gameover-actions { align-self: end; }
+  #game-root.compact .game-over-screen .gameover-actions > :is(#restart-button, #score-share-button) { grid-column: auto; }
+
+  /* Room: list left, driver and actions right */
+  #game-root.compact .room-screen { grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; }
+  #game-root.compact .room-screen .headline { grid-area: 1 / 1; }
+  #game-root.compact .room-screen .room-box { grid-area: 2 / 1 / 4 / 2; align-self: start; max-height: 100%; overflow-y: auto; }
+  #game-root.compact .room-screen .stage-space { grid-area: 1 / 2 / 3 / 3; min-height: 0; height: 100%; }
+  #game-root.compact .room-screen .gameover-actions { grid-area: 3 / 2; }
+}
+
+/* The pause card stays as tall as its buttons */
+#game-root.compact .screen.pause-screen { display: flex; top: 50%; bottom: auto; left: 50%; right: auto; width: min(340px, 92vw); translate: -50% -50%; padding: 18px 20px 22px; gap: 14px; }
+#game-root.compact .pause-screen .gameover-actions { display: grid; gap: 8px; }
+#game-root.compact .pause-screen .gameover-actions > * { width: 100%; }
