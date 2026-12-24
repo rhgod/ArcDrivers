@@ -1,6 +1,7 @@
 // v3: season 2. Earlier scores come from an easier game and cannot be compared
 const STORAGE_KEY = 'arcdrivers.leaderboard.v3';
 const SESSION_KEY = 'arcdrivers.session.v1';
+const PENDING_KEY = 'arcdrivers.pending.v1';
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
 const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '').trim();
 const REQUEST_TIMEOUT_MS = 6000;
@@ -16,6 +17,21 @@ export type RankedEntry = ScoreEntry & { rank: number; is_me: boolean };
 export type TableQuery = { limit: number; character?: string | null; week?: boolean };
 export type EnterStatus = 'ok' | 'wrong_pin' | 'locked' | 'bad_name' | 'bad_pin';
 type Session = { name: string; token: string };
+/** A run the server has not confirmed yet. The id lets the server ignore a run it already has. */
+type PendingRun = ScoreEntry & { id: string };
+
+class RequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Leaderboard request failed: ${status}`);
+    this.status = status;
+  }
+}
+
+/** `crypto.randomUUID` is missing when the dev server is opened over plain HTTP from another device. */
+const createRunId = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 /**
  * Every run is kept on this device, which also gives the personal best.
@@ -27,6 +43,8 @@ export class LeaderboardService {
   session: Session | null = this.loadSession();
   /** Used when the browser blocks storage or it is full, so scores still last for this visit. */
   sessionScores: ScoreEntry[] | null = null;
+  sessionPending: PendingRun[] | null = null;
+  sending: Promise<unknown> = Promise.resolve(); // Sends wait for each other
 
   getScores(): ScoreEntry[] {
     if (this.sessionScores) return this.sessionScores;
@@ -90,18 +108,79 @@ export class LeaderboardService {
     });
   }
 
-  /** Returns false when this browser is no longer signed in. */
+  /** Keeps the run until the server confirms it. Returns false when this browser is no longer signed in. */
   async submitShared(entry: ScoreEntry): Promise<boolean> {
     if (!this.session) return false;
-    const { status } = await this.call('submit_run', {
-      p_token: this.session.token,
-      p_character: entry.character,
-      p_score: entry.score,
-      p_distance: entry.distance,
-      p_combo: entry.combo,
-    });
-    if (status === 'signed_out') this.setSession(null);
-    return status === 'ok';
+    // Filed under the signed-in name, so another player on this browser never sends it as theirs
+    this.setPending([...this.getPending(), { ...entry, player: this.session.name, id: createRunId() }]);
+    return this.sendPending();
+  }
+
+  /** Sends this player's waiting runs. Throws when the server cannot be reached; the runs then keep waiting. */
+  sendPending(): Promise<boolean> {
+    const send = this.sending.catch(() => { /* Reported to its own caller */ }).then(() => this.sendWaitingRuns());
+    this.sending = send;
+    return send;
+  }
+
+  async sendWaitingRuns(): Promise<boolean> {
+    let run: PendingRun | undefined;
+    while ((run = this.nextPending())) {
+      const { id } = run;
+      const token = this.session!.token;
+      try {
+        const { status } = await this.call('submit_run', {
+          p_token: token,
+          p_character: run.character,
+          p_score: run.score,
+          p_distance: run.distance,
+          p_combo: run.combo,
+          p_run_id: id,
+        });
+        if (status !== 'ok') {
+          // The run waits for its player to sign in again, unless they already did meanwhile
+          if (status === 'signed_out' && this.session?.token === token) this.setSession(null);
+          return false;
+        }
+      } catch (error) {
+        // 400: the server refuses this run's values, so sending it again cannot help
+        if (error instanceof RequestError && error.status === 400) this.removePending(id);
+        throw error;
+      }
+      this.removePending(id);
+    }
+    return Boolean(this.session);
+  }
+
+  /** The signed-in player's oldest waiting run. */
+  nextPending(): PendingRun | undefined {
+    return this.getPending().find((run) => run.player === this.session?.name);
+  }
+
+  getPending(): PendingRun[] {
+    if (this.sessionPending) return this.sessionPending;
+    try {
+      const value = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
+      return Array.isArray(value) ? value : [];
+    } catch {
+      return [];
+    }
+  }
+
+  setPending(runs: PendingRun[]): void {
+    if (this.sessionPending) {
+      this.sessionPending = runs;
+      return;
+    }
+    try {
+      localStorage.setItem(PENDING_KEY, JSON.stringify(runs));
+    } catch {
+      this.sessionPending = runs;
+    }
+  }
+
+  removePending(id: string): void {
+    this.setPending(this.getPending().filter((run) => run.id !== id));
   }
 
   async call(name: string, body: Record<string, unknown>) {
@@ -111,7 +190,7 @@ export class LeaderboardService {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (!response.ok) throw new Error(`Leaderboard request failed: ${response.status}`);
+    if (!response.ok) throw new RequestError(response.status);
     return response.json();
   }
 }

@@ -770,6 +770,7 @@ export class Game {
   }
 
   bindUI(): void {
+    window.addEventListener('online', () => void this.renderLeaderboard()); // Also sends runs that are waiting
     getElement('#nickname-form').addEventListener('submit', (event) => {
       event.preventDefault();
       void this.enterGame();
@@ -780,6 +781,9 @@ export class Game {
     getElement('#switch-player-button').addEventListener('click', () => this.switchPlayer());
     document.querySelectorAll('[data-open-board]').forEach((button) => {
       button.addEventListener('click', () => this.openBoard());
+    });
+    document.querySelectorAll('[data-share-link]').forEach((button) => {
+      button.addEventListener('click', () => void this.shareLink());
     });
     getElement('#board-back-button').addEventListener('click', () => this.setMenu(this.boardReturn));
     document.querySelectorAll('[data-go-home]').forEach((button) => {
@@ -1407,6 +1411,28 @@ export class Game {
     this.toastTimeout = setTimeout(() => toast.classList.remove('show'), 1100);
   }
 
+  /** Phones and tablets open their share sheet, other devices copy the link. */
+  async shareLink(): Promise<void> {
+    const url = getElement<HTMLMetaElement>('meta[property="og:url"]').content; // The live game, also from a local copy
+    const text = this.menu === 'over'
+      ? `ArcDrivers'ta ${Math.floor(this.score).toLocaleString('tr-TR')} puan yaptım. Beni geçebilir misin?`
+      : 'ArcDrivers: Sürücünü seç, trafikten sıyrıl, komboyu yakma!';
+    if ('share' in navigator && matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share({ title: 'ArcDrivers', text, url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return; // The player closed the sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      this.showToast('LİNK KOPYALANDI!');
+    } catch {
+      window.prompt('Linki buradan kopyala:', url);
+    }
+  }
+
   showControlsHint(): void {
     this.controlsToastEl.classList.add('visible');
     if (this.controlsToastTimeout !== null) clearTimeout(this.controlsToastTimeout);
@@ -1596,7 +1622,7 @@ export class Game {
     getElement('#best-score').textContent = formatScore(this.leaderboard.getBest());
   }
 
-  /** Shares the finished run first, if there is one, so the table that comes back includes it. */
+  /** Shares the finished run and any that are still waiting first, so the table that comes back includes them. */
   async renderLeaderboard(finished?: ScoreEntry): Promise<void> {
     const query = { limit: LEADERBOARD_ROWS };
     const drawLocal = (title: string) => this.drawLeaderboard(this.leaderboard.getLocalTable(query, this.playerName), title);
@@ -1605,13 +1631,21 @@ export class Game {
 
     this.drawLeaderboard([], 'SKOR TABLOSU', 'Yükleniyor…');
     try {
-      const saved = finished ? await this.leaderboard.submitShared(finished) : true;
+      let saved = true;
+      if (finished) saved = await this.leaderboard.submitShared(finished);
+      else {
+        const signedIn = Boolean(this.leaderboard.session);
+        await this.leaderboard.sendPending().catch((error) => console.warn('Waiting runs not sent yet:', error));
+        if (signedIn && !this.leaderboard.session && this.menu === 'welcome') this.updatePlayerCard();
+      }
       const shared = await this.leaderboard.getShared(query);
       if (request !== this.leaderboardRequest) return;
       this.drawLeaderboard(shared, saved ? 'SKOR TABLOSU' : 'GİRİŞ YAPMADIN • SKORUN BU CİHAZDA KALDI');
     } catch (error) {
       console.warn('Shared leaderboard unavailable, showing this device:', error);
-      if (request === this.leaderboardRequest) drawLocal('BAĞLANTI YOK • BU CİHAZIN SKORLARI');
+      if (request === this.leaderboardRequest) drawLocal(this.leaderboard.nextPending()
+        ? 'BAĞLANTI YOK • SONRA GÖNDERİLECEK'
+        : 'BAĞLANTI YOK • BU CİHAZIN SKORLARI');
     }
   }
 

@@ -99,6 +99,7 @@ button { cursor: pointer; }
 .player-card .eyebrow { padding: 2px 10px; color: var(--ink); background: var(--paper); }
 .player-card strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 900 32px/1 var(--display); }
 .player-card button, .board-link { padding: 4px 0; border: 0; color: var(--paper); background: none; font: 800 16px/1.1 var(--display); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.board-links { display: flex; flex-wrap: wrap; gap: 0 26px; }
 .board-link { margin-top: 8px; }
 :is(.player-card button, .board-link):is(:hover, :focus-visible) { outline: none; color: var(--ink); background: var(--paper); box-shadow: 0 0 0 4px var(--paper); text-decoration: none; }
 .nickname-row input { width: 100%; height: 56px; padding: 0 22px; border: 0; border-radius: 0; outline: none; color: var(--ink); background: var(--paper); font: 900 26px var(--display); clip-path: polygon(0 5%, 100% 0, 97% 100%, 1% 94%); }

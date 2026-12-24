@@ -45,9 +45,9 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 ## Leaderboard
 
-- Names are claimed with a PIN. The browser may only call the functions in `supabase/season2.sql`, never the tables.
+- Names are claimed with a PIN. The browser may only call the functions in `supabase/season2.sql` and `season2-run-ids.sql`, never the tables.
 - `.env` is committed on purpose: the URL and publishable key are public. Never put a secret key there.
-- Without a connection the game falls back to scores on this device.
+- Without a connection the game falls back to scores on this device. A signed-in player's run waits in the browser until the server confirms it and is sent again on the next table refresh or `online` event; its `p_run_id` keeps a repeat from adding a second row.
 - Season 2 is live; season 1 (`public.scores`) is a closed archive. The Supabase connector reaches the "ArcDrivers" project, which is the live database: ask before changing schema or player data, and add every schema change to `supabase/` as SQL.
 - Scores from tests must not reach the live table: stub `game.leaderboard.submitShared` and `saveLocal`.
 
@@ -61,5 +61,4 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 ## Open
 
 - Confirm real FPS on players' machines.
-- "Share link" button.
 - Undecided idea: live races in rooms with ghost cars. Needs seeded, distance-based spawning and Supabase Realtime.
