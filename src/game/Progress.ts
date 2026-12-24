@@ -1,6 +1,7 @@
 /**
  * The wallet, each driver's three missions and what has been bought. Kept on this device.
- * A finished mission pays coins and opens the next, harder one in its place.
+ * A finished mission pays coins and opens the next, harder one in its place, which starts counting on the next
+ * run: each of the three pays at most once per run, or a long run would earn without end.
  */
 import { ITEMS, REWARD_MISSIONS } from './Catalog.ts';
 import type { Item } from './Catalog.ts';
@@ -41,7 +42,8 @@ const MISSIONS: Record<CharacterId, [Template, Template, Template]> = {
   ],
 };
 
-export type Mission = { short: string; text: string; progress: number; target: number; reward: number };
+/** `paid`: its slot has paid in this run, so it waits for the next one. */
+export type Mission = { short: string; text: string; progress: number; target: number; reward: number; paid: boolean };
 export type Slot = 'skin' | 'trail';
 type Saved = {
   coins: number;
@@ -58,7 +60,7 @@ const empty = (): Saved => ({ coins: 0, progress: {}, done: {}, owned: [], equip
 export class Progress {
   data: Saved = empty();
   /** What the current run earned, for the result screen. */
-  run = { picked: 0, finished: [] as Mission[] };
+  run = { picked: 0, finished: [] as Mission[], paid: [false, false, false] };
 
   constructor() {
     try {
@@ -75,7 +77,7 @@ export class Progress {
 
   /** `today` is the Istanbul date. The day count never resets. */
   startRun(driver: CharacterId, today: string): void {
-    this.run = { picked: 0, finished: [] };
+    this.run = { picked: 0, finished: [], paid: [false, false, false] };
     const progress = this.data.progress[driver] ??= [0, 0, 0];
     MISSIONS[driver].forEach((mission, i) => { if (mission.run) progress[i] = 0; });
     if (this.data.lastDay !== today) {
@@ -95,6 +97,7 @@ export class Progress {
         progress: Math.min(target, Math.floor(this.data.progress[driver]?.[i] ?? 0)),
         target,
         reward: REWARDS[tier],
+        paid: this.run.paid[i],
       };
     });
   }
@@ -110,7 +113,7 @@ export class Progress {
     // A combo's height and a banked pool are records to reach; everything else adds up
     const peak = counter === 'combo' || counter === 'bank';
     MISSIONS[driver].forEach((template, i) => {
-      if (template.counter !== counter) return;
+      if (template.counter !== counter || this.run.paid[i]) return;
       const progress = this.data.progress[driver] ??= [0, 0, 0];
       progress[i] = peak ? Math.max(progress[i], amount) : progress[i] + amount;
       const mission = this.missions(driver)[i];
@@ -118,6 +121,7 @@ export class Progress {
       finished.push({ ...mission, progress: mission.target });
       const done = this.data.done[driver] ??= [0, 0, 0];
       done[i]++;
+      this.run.paid[i] = true;
       progress[i] = 0;
       this.data.coins += mission.reward;
     });

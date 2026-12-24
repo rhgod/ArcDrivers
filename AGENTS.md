@@ -35,6 +35,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 ## Gameplay rules
 
 - Each driver has three missions of their own (`Progress.ts`, kept on this device). They and coins picked off the road pay the wallet, which buys looks only (skins, trails): nothing sold may change speed, score, collisions or visibility. One reward skin per driver is earned by missions, not bought. The day count never resets.
+- Economy: each mission slot pays at most once per run, and every driver sells the same ladder (`PRICES`, 24.000 in all): a very good run pays about 600, so everything takes 30-40+ games. Recheck both together.
 - No lives: the first crash starts a police chase (`POLICE_CHASE_DURATION`), a second one during it ends the run.
 - Speed has no cap but its growth slows (`SPEED_GAIN`, `SPEED_RAMP_SECONDS`). Outside races, banked combo points add up to 110 km/h on top (`momentumAt`), so good drivers reach the hard part sooner; a power's extra pay does not count towards it. Traffic and obstacles spawn by distance, not time (`*_SPACING`).
 - Every spawn must pass `canPlace` in `RoadPath.ts`, so a drivable route always stays open. Using only two lanes too long triggers roadwork (`updateRoadwork`).

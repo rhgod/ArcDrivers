@@ -23,7 +23,7 @@ import { LeaderboardScreen } from './LeaderboardScreen.ts';
 import { milestones, resultNote } from './Goals.ts';
 import { Progress } from './Progress.ts';
 import type { Counter } from './Progress.ts';
-import { CURRENCY } from './Catalog.ts';
+import { amount, CURRENCY } from './Catalog.ts';
 import { MissionHud } from './MissionHud.ts';
 import { GarageScreen } from './GarageScreen.ts';
 import { Coins } from './Coins.ts';
@@ -642,7 +642,7 @@ export class Game {
   }
 
   drawWallet(): void {
-    for (const element of document.querySelectorAll('.wallet')) element.textContent = `${this.progress.data.coins} ${CURRENCY}`;
+    for (const element of document.querySelectorAll('.wallet')) element.textContent = `${amount(this.progress.data.coins)} ${CURRENCY}`;
   }
 
   /** What the run that just ended put in the wallet. */
@@ -651,7 +651,7 @@ export class Game {
     const reward = finished.reduce((sum, mission) => sum + mission.reward, 0);
     // Opening the shop would leave the room, so a race result has no shortcut to it
     getElement('.earned-row button').hidden = Boolean(this.race);
-    getElement('#earned').textContent = `+${picked + reward} ${CURRENCY}${finished.length ? ` • ${finished.length} GÖREV TAMAM` : ''}`;
+    getElement('#earned').textContent = `+${amount(picked + reward)} ${CURRENCY}${finished.length ? ` • ${finished.length} GÖREV TAMAM` : ''}`;
     this.drawWallet();
   }
 
