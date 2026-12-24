@@ -14,6 +14,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/Traffic.ts`, `Obstacles.ts`, `RoadPath.ts`: spawning, collisions, guaranteed open route.
 - `src/game/Characters.ts`: the four drivers and all their lines. `Cinematics.ts`, `SpeechBubbles.ts`, `CharacterPreviews.ts`: shots, bubbles, portraits.
 - `src/game/ShareCard.ts`: the score poster sent after a run.
+- `src/game/Goals.ts`: the record and rival a run is chasing. `Progress.ts`, `ProgressView.ts`: missions and driver mastery.
 - `src/game/RoadPlan.ts`, `RaceRoom.ts`, `RaceGhosts.ts`, `RaceScreen.ts`: live races. `Speed.ts`: the speed curve.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
 - `src/models/`: procedural vehicles, drivers and pickups; `VehicleParts.ts` shapes the drivers' own vehicles (lofted car shell, wheels); `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
@@ -33,6 +34,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 
 ## Gameplay rules
 
+- Three missions are always open (`Progress.ts`, kept on this device). Mastery unlocks looks only (trail, paint): nothing may change speed, score, collisions or visibility. The day count never resets.
 - No lives: the first crash starts a police chase (`POLICE_CHASE_DURATION`), a second one during it ends the run.
 - Speed has no cap but its growth slows (`SPEED_GAIN`, `SPEED_RAMP_SECONDS`). Traffic and obstacles spawn by distance, not time (`*_SPACING`).
 - Every spawn must pass `canPlace` in `RoadPath.ts`, so a drivable route always stays open. Using only two lanes too long triggers roadwork (`updateRoadwork`).

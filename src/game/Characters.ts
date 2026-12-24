@@ -12,6 +12,7 @@ export type Character = {
   voice: string;
   accent: string;
   colorHex: number;
+  masterPaint: number; // Second vehicle colour, unlocked by mastery
   bodyLabel: string;
   stageColor: string; // Backdrop of the selection screen
   power: string;
@@ -39,6 +40,7 @@ export const CHARACTERS: Character[] = [
     voice: 'alper',
     accent: '#ff6b2c',
     colorHex: 0xff641f,
+    masterPaint: 0x12b5c9,
     bodyLabel: 'Normal • Kısa siyah saç',
     stageColor: '#ff4a12',
     power: 'Canlı yayın: tek teker, yakın geçişe fazla puan',
@@ -101,6 +103,7 @@ export const CHARACTERS: Character[] = [
     voice: 'borta',
     accent: '#c48cb3',
     colorHex: 0x8a9299,
+    masterPaint: 0xc9342b,
     bodyLabel: 'Kadın • Uzun koyu kahve saç',
     stageColor: '#e23d94',
     power: 'Trafiğin yarısına yakını kaçar',
@@ -163,6 +166,7 @@ export const CHARACTERS: Character[] = [
     voice: 'burak',
     accent: '#4a90e2',
     colorHex: 0x0f2d52,
+    masterPaint: 0xf2f4f6,
     bodyLabel: 'Kaslı • Dalgalı siyah saç',
     stageColor: '#1f66ff',
     power: 'Driftte yandan vurduğunu uçurur',
@@ -225,6 +229,7 @@ export const CHARACTERS: Character[] = [
     voice: 'umut',
     accent: '#8dc66c',
     colorHex: 0x7b848a,
+    masterPaint: 0xf2b51d,
     bodyLabel: 'İnce yapılı • Kısa siyah saç',
     stageColor: '#43a81f',
     power: 'Tanka dönüşür, araçları ezer',

@@ -135,6 +135,11 @@
         <h2 class="headline select-title"><span>SÜRÜCÜNÜ</span> <span>SEÇ!</span></h2>
         <div class="stage-space" aria-hidden="true"></div>
         <div id="character-grid" class="roster"></div>
+        <details class="mission-box select-missions" open>
+          <summary class="eyebrow">GÖREVLER <small class="mission-days"></small></summary>
+          <ul class="mission-list"></ul>
+          <div id="mastery" class="mastery"></div>
+        </details>
         <div class="select-profile">
           <div id="select-name" class="cutout-name"></div>
           <dl class="select-facts">
@@ -191,6 +196,9 @@
           <div><dt>EN İYİ KOMBO</dt><dd id="final-combo">—</dd></div>
           <div><dt>YAKIN GEÇİŞ</dt><dd id="final-near">0</dd></div>
         </dl>
+        <div class="mission-box">
+          <ul class="mission-list"></ul>
+        </div>
         <div class="leaderboard-box">
           <span class="eyebrow">SKOR TABLOSU</span>
           <ol id="leaderboard-list" class="leaderboard-list"></ol>
@@ -230,6 +238,9 @@
 
       <section id="pause-screen" class="screen pause-screen hidden" role="dialog" aria-label="Oyun duraklatıldı">
         <h2 class="headline"><span>MOLA</span> <span>VERDİN!</span></h2>
+        <div class="mission-box">
+          <ul class="mission-list"></ul>
+        </div>
         <div class="gameover-actions">
           <button id="resume-button" class="primary-button" type="button"><span>DEVAM ET</span><b>→</b></button>
           <button id="pause-menu-button" class="secondary-button" type="button"><span>SÜRÜCÜ DEĞİŞTİR</span></button>

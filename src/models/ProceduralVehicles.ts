@@ -431,7 +431,7 @@ function addHeroBody(root: THREE.Group, variant: keyof typeof HERO_CARS, bodyMat
  *  - 'polo'   : Navy 2016 VW Polo (sharp German hatch wedge, horizontal chrome grille + VW badge, open glass sunroof!)
  *  - 'fiesta' : Grey Ford Fiesta (sporty wedge hood, trapezoidal chrome Aston-style grille, roof spoiler!)
  */
-export function createHeroCar(variant = 'c3', { withDriver = true }: { withDriver?: boolean } = {}): THREE.Group {
+export function createHeroCar(variant = 'c3', { withDriver = true, paint }: { withDriver?: boolean; paint?: number } = {}): THREE.Group {
   const root = new THREE.Group();
   const key = variant === 'c3' || variant === 'polo' ? variant : 'fiesta';
   const shape = HERO_CARS[key];
@@ -439,7 +439,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
   const { topY } = shape.cabin;
   const nose = length / 2;
   const half = width / 2;
-  const bodyMat = lambert(shape.body);
+  const bodyMat = lambert(paint ?? shape.body);
   const roofMat = lambert(shape.roof);
   const black = lambert(0x1a1e24);
   const lens = lambert(0x9fb2c4);
@@ -623,7 +623,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true }: { withDrive
   }
   root.userData.wheels = wheels;
   root.userData.model = variant;
-  mergeStatic(root, `hero:${variant}:${withDriver}`, [root.userData.driver, root.userData.steeringWheel, ...root.userData.windows, ...wheels]);
+  mergeStatic(root, `hero:${variant}:${withDriver}:${paint ?? ''}`, [root.userData.driver, root.userData.steeringWheel, ...root.userData.windows, ...wheels]);
   return root;
 }
 
@@ -925,12 +925,12 @@ export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): TH
   return root;
 }
 
-export function createCharacterVehicle(characterId: CharacterId, { withDriver = true }: { withDriver?: boolean } = {}): THREE.Group {
+export function createCharacterVehicle(characterId: CharacterId, { withDriver = true, paint }: { withDriver?: boolean; paint?: number } = {}): THREE.Group {
   switch (characterId) {
-    case 'alper': return createBike({ withDriver });
-    case 'borta': return createHeroCar('c3', { withDriver });
-    case 'burak': return createHeroCar('polo', { withDriver });
-    case 'umut': return createHeroCar('fiesta', { withDriver });
+    case 'alper': return createBike({ withDriver, ...(paint !== undefined && { primary: paint }) });
+    case 'borta': return createHeroCar('c3', { withDriver, paint });
+    case 'burak': return createHeroCar('polo', { withDriver, paint });
+    case 'umut': return createHeroCar('fiesta', { withDriver, paint });
     default: return createBike({ withDriver });
   }
 }

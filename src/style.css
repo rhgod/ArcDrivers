@@ -722,3 +722,24 @@ button { cursor: pointer; }
 #game-root.compact .screen.pause-screen { display: flex; top: 50%; bottom: auto; left: 50%; right: auto; width: min(340px, 92vw); translate: -50% -50%; padding: 18px 20px 22px; gap: 14px; }
 #game-root.compact .pause-screen .gameover-actions { display: grid; gap: 8px; }
 #game-root.compact .pause-screen .gameover-actions > * { width: 100%; }
+
+/* Missions and driver mastery */
+.mission-box { color: var(--paper); background: var(--ink); padding: 8px 14px 10px; clip-path: polygon(0 0, 100% 3%, 98% 100%, 1% 96%); }
+.mission-box .eyebrow small { margin-left: 8px; font-size: 12px; opacity: .8; }
+.mission-box summary { width: max-content; cursor: pointer; }
+.mission-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.mission-list li { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0 4px; font: 700 16px/1.2 'Barlow Condensed', sans-serif; border-bottom: 3px solid transparent; border-image: linear-gradient(90deg, var(--stage) calc(var(--share) * 100%), rgba(246, 244, 238, .18) 0) 1; }
+.mission-list li strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mission-list li.done { color: var(--stage); }
+.mastery p { margin: 6px 0 0; font: 800 15px/1.2 var(--display); }
+.mastery button { margin: 6px 6px 0 0; padding: 3px 10px; border: 0; color: var(--ink); background: var(--paper); font: 800 14px/1.2 var(--display); cursor: pointer; }
+.mastery button[aria-pressed="false"] { opacity: .6; }
+.select-missions { right: 3vw; top: 96px; width: 330px; pointer-events: auto; }
+.game-over-screen .mission-box { margin-top: 8px; padding-block: 3px 4px; }
+.game-over-screen .mission-list { margin: 0; }
+.pause-screen .mission-box { margin-top: 14px; padding: 0; clip-path: none; }
+#game-root.compact .select-missions { position: static; width: auto; }
+@media (orientation: landscape) {
+  #game-root.compact .game-over-screen > .leaderboard-box { grid-row: 1 / 4; }
+  #game-root.compact .game-over-screen > .mission-box { grid-column: 2; grid-row: 4; align-self: start; margin: 0; }
+}
