@@ -20,7 +20,7 @@ Live beta: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishe
 - `src/game/ReleaseNotes.ts`, `Releases.ts`: the version tag and its "Yenilikler" dialog.
 - `src/game/LeaderboardService.ts`, `LeaderboardScreen.ts`, `supabase/`: shared scores.
 - `src/models/`: procedural vehicles, drivers and pickups; `VehicleParts.ts` shapes the drivers' own vehicles (lofted car shell, wheels); `SharedGeometry.ts` and `MergeStatic.ts` are the performance helpers. `ModelLoader.ts` (optional GLB) is unused.
-- `src/audio/AudioManager.ts`: mix and limiter, voice, effects. `Engine.ts`: the three engine characters (test builds show a picker in the settings). `Music.ts`: the original, generated drive tune.
+- `src/audio/AudioManager.ts`: mix and limiter, voice, effects. `Engine.ts`: the engine, from CC0 recordings of a real car (`engine-*.wav`), in three voicings (test builds show a picker in the settings). `Music.ts`: the original, generated drive tune.
 - `src/style.css`, `index.html`: overlays and markup.
 
 ## Conventions

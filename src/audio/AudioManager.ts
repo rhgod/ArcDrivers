@@ -135,7 +135,7 @@ export class AudioManager {
     this.musicGain = null;
     this.voiceGain = null;
     this.engine = null;
-    this.engineStyle = 'rumble';
+    this.engineStyle = 'natural';
     this.enabled = true;
     this.noiseBuffer = null;
     this.voiceType = 'car'; // 'bike' | 'car' | 'tank'
@@ -188,7 +188,7 @@ export class AudioManager {
     this.vehicleGain.gain.value = this.vehicleBaseGain * this.categoryVolumes.vehicle ** 2;
     this.vehicleGain.connect(this.master);
 
-    this.engine = new Engine(this.context, this.vehicleGain, this.noiseBuffer);
+    this.engine = new Engine(this.context, this.vehicleGain);
     this.engine.style = this.engineStyle;
 
     // Keep music and speech separate so dialogue can sit clearly in the mix.

@@ -1,53 +1,47 @@
 /**
- * The driver's engine, generated while it plays. There are three characters to choose between while the sound is
- * being tested: exhaust pulses, an electric whine, and wind with only a short growl when something happens.
+ * The driver's engine: two loops cut from a recording of a real car, pitched by simulated gears.
+ * Recording: "racing car engine sound loops" by domasx2, CC0 (public domain), https://opengameart.org/content/racing-car-engine-sound-loops
+ * There are three voicings of it to choose between while the sound is being tested.
  */
 
-export const ENGINE_STYLES = ['rumble', 'electric', 'wind'] as const;
+import highUrl from './engine-high.wav';
+import lowUrl from './engine-low.wav';
+
+export const ENGINE_STYLES = ['natural', 'deep', 'sport'] as const;
 export type EngineStyle = (typeof ENGINE_STYLES)[number];
 export type VehicleType = 'bike' | 'car' | 'tank';
 
 /** Road speed at which each simulated gear starts, in km/h. */
 const GEARS = [0, 150, 190, 235, 285, 340, 400, 470, 560];
-/** Firing rate of the recorded-in-code loop at a playback rate of 1, in Hz. */
-const LOOP_FIRING_HZ = 36;
-const PITCH = { car: 1, bike: 1.5, tank: 0.62 };
+/** Strongest tone of each loop as recorded, in Hz; playback is pitched from these. */
+const LOOPS = [{ url: lowUrl, hz: 43.5 }, { url: highUrl, hz: 70 }];
+/** `hz` is the pitch at the top of a gear, `cutoff` how bright, `drive` how much the peaks are squashed for bite. */
+const VOICINGS: Record<EngineStyle, { hz: number; cutoff: number; drive: number; volume: number }> = {
+  natural: { hz: 82, cutoff: 1700, drive: 0, volume: 0.024 },
+  deep: { hz: 58, cutoff: 800, drive: 0, volume: 0.026 },
+  sport: { hz: 116, cutoff: 2600, drive: 2.5, volume: 0.014 },
+};
+const PITCH = { car: 1, bike: 1.6, tank: 0.65 };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-/** A few seconds of exhaust pulses, no two alike, so the loop does not turn into one flat tone. */
-function exhaustLoop(context: BaseAudioContext): AudioBuffer {
-  const rate = context.sampleRate;
-  const buffer = context.createBuffer(1, rate * 3, rate);
-  const data = buffer.getChannelData(0);
-  const pulses = LOOP_FIRING_HZ * 3;
-  // Uneven strokes are what make it lope like an engine
-  const strokes = [1, 0.55, 0.8, 0.45];
-  for (let pulse = 0; pulse < pulses; pulse++) {
-    const start = Math.floor(((pulse + (Math.random() - 0.5) * 0.09) / LOOP_FIRING_HZ) * rate);
-    const strength = strokes[pulse % strokes.length] * (0.82 + Math.random() * 0.36);
-    const body = 88 + Math.random() * 14;
-    for (let i = 0; i < rate * 0.07; i++) {
-      const t = i / rate;
-      const value = Math.exp(-t / 0.014) * (Math.sin(2 * Math.PI * body * t) + 0.45 * Math.sin(2 * Math.PI * body * 2.3 * t))
-        + Math.exp(-t / 0.004) * (Math.random() * 2 - 1) * 0.5;
-      // Pulses near the end carry over to the start, so the loop has no seam
-      data[(start + i + data.length) % data.length] += value * strength * Math.min(1, i / 40) * 0.45;
-    }
-  }
-  return buffer;
-}
+const driveCurve = (amount: number): Float32Array<ArrayBuffer> => {
+  const curve = new Float32Array(257);
+  for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / 128 - 1) * amount) / Math.tanh(amount);
+  return curve;
+};
 
 export class Engine {
-  style: EngineStyle = 'rumble';
+  style: EngineStyle = 'natural';
+  /** Settles when the recording has been loaded; until then, and if that fails, the engine is silent. */
+  readonly ready: Promise<void>;
   private context: BaseAudioContext;
-  private exhaust: AudioBufferSourceNode;
-  private exhaustGain: GainNode;
-  private exhaustFilter: BiquadFilterNode;
-  private whine: { oscillator: OscillatorNode; ratio: number }[] = [];
-  private whineGain: GainNode;
-  private roadFilter: BiquadFilterNode;
-  private roadGain: GainNode;
+  private loops: { source: AudioBufferSourceNode; gain: GainNode; hz: number }[] = [];
+  private input: GainNode;
+  private shaper: WaveShaperNode;
+  private filter: BiquadFilterNode;
+  private output: GainNode;
+  private shaped: EngineStyle | null = null;
 
   private gear = 0;
   /** Seconds left of the dip after a gear change. */
@@ -59,68 +53,51 @@ export class Engine {
   /** Seconds left with the foot off the throttle. */
   private liftTime = 0;
   private nextLift = 6;
-  /** In the wind character, how much of the growl is still sounding, from 1 to 0. */
-  private growl = 0;
   private clock = 0;
 
-  constructor(context: BaseAudioContext, output: AudioNode, noise: AudioBuffer) {
+  constructor(context: BaseAudioContext, destination: AudioNode) {
     this.context = context;
+    this.input = context.createGain();
+    this.shaper = context.createWaveShaper();
+    this.filter = context.createBiquadFilter();
+    this.filter.type = 'lowpass';
+    this.filter.frequency.value = 1200;
+    this.output = context.createGain();
+    this.output.gain.value = 0;
+    this.input.connect(this.shaper).connect(this.filter).connect(this.output).connect(destination);
+    this.ready = this.load().catch((error: unknown) => console.warn('Engine sound could not be loaded', error));
+  }
 
-    this.exhaust = context.createBufferSource();
-    this.exhaust.buffer = exhaustLoop(context);
-    this.exhaust.loop = true;
-    this.exhaustFilter = context.createBiquadFilter();
-    this.exhaustFilter.type = 'lowpass';
-    this.exhaustFilter.frequency.value = 900;
-    this.exhaustGain = context.createGain();
-    this.exhaustGain.gain.value = 0;
-    this.exhaust.connect(this.exhaustFilter).connect(this.exhaustGain).connect(output);
-    this.exhaust.start();
-
-    // A soft fifth and octave over the root, slightly out of tune so it shimmers
-    this.whineGain = context.createGain();
-    this.whineGain.gain.value = 0;
-    this.whineGain.connect(output);
-    for (const [ratio, volume, type] of [[1, 0.6, 'sine'], [1.503, 0.3, 'sine'], [2.01, 0.14, 'triangle']] as const) {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = type;
-      oscillator.frequency.value = 220 * ratio;
-      gain.gain.value = volume;
-      oscillator.connect(gain).connect(this.whineGain);
-      oscillator.start();
-      this.whine.push({ oscillator, ratio });
-    }
-
-    // Tyres and wind
-    const road = context.createBufferSource();
-    road.buffer = noise;
-    road.loop = true;
-    this.roadFilter = context.createBiquadFilter();
-    this.roadFilter.type = 'bandpass';
-    this.roadFilter.frequency.value = 750;
-    this.roadFilter.Q.value = 0.5;
-    this.roadGain = context.createGain();
-    this.roadGain.gain.value = 0;
-    road.connect(this.roadFilter).connect(this.roadGain).connect(output);
-    road.start();
+  private async load(): Promise<void> {
+    const buffers = await Promise.all(LOOPS.map(async ({ url }) => {
+      const response = await fetch(url);
+      return this.context.decodeAudioData(await response.arrayBuffer());
+    }));
+    // Both loops always run; their lengths differ, so the repeat is hard to pick out
+    this.loops = buffers.map((buffer, index) => {
+      const source = this.context.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = this.context.createGain();
+      gain.gain.value = 0;
+      source.connect(gain).connect(this.input);
+      source.start();
+      return { source, gain, hz: LOOPS[index].hz };
+    });
   }
 
   rev(): void {
     this.revs = 1;
-    this.growl = 1;
     this.cruise = 0;
   }
 
   /** Silences the engine at once and forgets the last run. */
   stop(): void {
     const now = this.context.currentTime;
-    for (const { gain } of [this.exhaustGain, this.whineGain, this.roadGain]) {
-      gain.cancelScheduledValues(now);
-      gain.setValueAtTime(0, now);
-    }
+    this.output.gain.cancelScheduledValues(now);
+    this.output.gain.setValueAtTime(0, now);
     this.gear = 0;
-    this.shiftTime = this.revs = this.cruise = this.liftTime = this.growl = 0;
+    this.shiftTime = this.revs = this.cruise = this.liftTime = 0;
   }
 
   update(speed: number, dt: number, vehicle: VehicleType, enabled: boolean): void {
@@ -132,15 +109,11 @@ export class Engine {
     this.shiftTime = Math.max(0, this.shiftTime - step);
     this.liftTime = Math.max(0, this.liftTime - step);
     this.revs *= Math.exp(-step * 3.5);
-    this.growl *= Math.exp(-step * 2.2);
 
     let gear = 0;
     while (gear < GEARS.length - 2 && speed >= GEARS[gear + 1]) gear++;
     if (gear !== this.gear) {
-      if (gear > this.gear && !tank) {
-        this.shiftTime = 0.16;
-        this.growl = 1;
-      }
+      if (gear > this.gear && !tank) this.shiftTime = 0.16;
       this.gear = gear;
       this.cruise = 0;
     }
@@ -152,7 +125,6 @@ export class Engine {
     }
 
     const through = clamp((speed - GEARS[gear]) / (GEARS[gear + 1] - GEARS[gear]), 0, 1);
-    const fast = clamp((speed - 90) / 300, 0, 1);
     const settled = clamp((this.cruise - 1.5) / 3, 0, 1);
     const eased = this.shiftTime > 0 || this.liftTime > 0;
     let rpm = 0.66 + 0.34 * through;
@@ -160,29 +132,21 @@ export class Engine {
     if (this.liftTime > 0) rpm *= 0.84;
     rpm *= 1 + 0.14 * this.revs + 0.012 * Math.sin(this.clock * 5.3) + 0.01 * Math.sin(this.clock * 2.1);
 
-    let exhaust = 0;
-    let whine = 0;
-    let road = 0.012 + 0.028 * fast;
-    let roadTone = 750;
-    if (this.style === 'rumble') {
-      exhaust = 0.055 * (1 - 0.35 * settled) * (eased ? 0.55 : 1) * (1 + 0.35 * this.revs);
-    } else if (this.style === 'electric') {
-      // Follows the speed smoothly: no gears and no lifts, only the lane-change swell
-      whine = (tank ? 0.032 : 0.014) * (1 - 0.4 * settled) * (1 + 0.8 * this.revs);
-    } else {
-      exhaust = 0.07 * this.growl + (tank ? 0.03 : 0);
-      road = 0.033 + 0.05 * fast + 0.008 * Math.sin(this.clock * 0.9);
-      roadTone = 500 + 700 * fast + 200 * Math.sin(this.clock * 0.57);
-    }
-    if (!enabled) exhaust = whine = road = 0;
 
-    this.exhaust.playbackRate.setTargetAtTime(((68 * rpm) / LOOP_FIRING_HZ) * PITCH[vehicle], now, 0.07);
-    this.exhaustFilter.frequency.setTargetAtTime((700 + through * 600 + this.revs * 700) * (eased ? 0.65 : 1), now, 0.08);
-    this.exhaustGain.gain.setTargetAtTime(exhaust, now, 0.05);
-    const root = (170 + 330 * fast) * PITCH[vehicle] * (1 + 0.06 * this.revs);
-    for (const { oscillator, ratio } of this.whine) oscillator.frequency.setTargetAtTime(root * ratio, now, 0.15);
-    this.whineGain.gain.setTargetAtTime(whine, now, 0.1);
-    this.roadFilter.frequency.setTargetAtTime(roadTone, now, 0.2);
-    this.roadGain.gain.setTargetAtTime(road, now, 0.2);
+    const voicing = VOICINGS[this.style];
+    if (this.shaped !== this.style) {
+      this.shaped = this.style;
+      this.shaper.curve = voicing.drive ? driveCurve(voicing.drive) : null;
+    }
+    const pitch = voicing.hz * rpm * PITCH[vehicle];
+    // The low loop carries the bottom of each gear and hands over to the high one as the revs climb
+    const climb = clamp((through - 0.2) / 0.7, 0, 1);
+    this.loops.forEach(({ source, gain, hz }, index) => {
+      source.playbackRate.setTargetAtTime(pitch / hz, now, 0.07);
+      gain.gain.setTargetAtTime(index === 0 ? 1 - 0.6 * climb : 0.25 + 0.55 * climb, now, 0.1);
+    });
+    this.filter.frequency.setTargetAtTime(voicing.cutoff * (0.75 + 0.25 * through + 0.3 * this.revs) * (eased ? 0.65 : 1), now, 0.08);
+    const volume = voicing.volume * (1 - 0.3 * settled) * (eased ? 0.55 : 1) * (1 + 0.3 * this.revs);
+    this.output.gain.setTargetAtTime(enabled ? volume : 0, now, 0.05);
   }
 }
