@@ -359,11 +359,8 @@ button { cursor: pointer; }
 .radio.police { border-image: linear-gradient(#d90429 50%, #2490ff 50%) 1; }
 .radio.police strong { background: linear-gradient(90deg, #d90429 50%, #1668c7 50%); }
 .radio[hidden] { display: none; }
-.radio.center { left: 50%; bottom: 70px; translate: -50% 0; }
-#game-root:has(.radio.center:not([hidden])) .controls-toast { visibility: hidden; }
 .touch:not(.compact) .radio { bottom: 96px; } /* Clear of the steering buttons */
-.touch:not(.compact) .radio.center { bottom: 96px; }
-#game-root:has(.recorder:not([hidden])):not(.compact) .radio:not(.center) { bottom: 90px; } /* Alper's camera labels */
+#game-root:has(.recorder:not([hidden])):not(.compact) .radio { bottom: 90px; } /* Alper's camera labels */
 
 /* Cinematics: slanted bars, a flat colour world and a face cut-in */
 .cinema-bars { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }

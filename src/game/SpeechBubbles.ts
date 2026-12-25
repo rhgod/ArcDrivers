@@ -96,7 +96,6 @@ export class SpeechBubbles {
     this.radioEl.className = 'radio';
     this.radioFaceEl.alt = '';
     this.radioEl.append(this.radioFaceEl, this.radioNameEl, this.radioTextEl);
-    if (import.meta.env.DEV) this.compareRadioSpots();
     this.radioEl.hidden = true;
     this.layer.append(this.radioEl);
     this.w = window.innerWidth;
@@ -104,14 +103,6 @@ export class SpeechBubbles {
     window.addEventListener('resize', () => {
       this.w = window.innerWidth;
       this.h = window.innerHeight;
-    });
-  }
-
-  /** Test builds only: `?radio=center` or the T key moves the box, to compare both spots while driving. */
-  compareRadioSpots(): void {
-    this.radioEl.classList.toggle('center', new URLSearchParams(location.search).get('radio') === 'center');
-    window.addEventListener('keydown', (event) => {
-      if (event.code === 'KeyT' && !event.repeat && !(event.target instanceof HTMLInputElement)) this.radioEl.classList.toggle('center');
     });
   }
 
