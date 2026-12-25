@@ -846,6 +846,7 @@ export class Game {
     this.setStageColor(color);
     this.world.setShot(color);
     this.setCutout(getElement('#cut-in-title'), police ? 'YAKALANDIN!' : profile.shotTitle);
+    getElement('#shot-hint').textContent = police ? '' : profile.shotHint;
     this.cutInDriver = police ? this.selectedCharacterId : profile.id;
     this.cutInTime = 0;
     this.cutInEl.classList.add('active');

@@ -13,6 +13,7 @@ const TALK_PAUSE = 1.25; // From the end of one line to the start of the next
 const TALK_GAP = 0.25; // The old bubble is gone before the other one answers
 const BRIEF_TALK_START = 0.3;
 const BRIEF_TAIL = 0.45;
+const HINT_HOLD = 2.4; // The first shot lasts long enough to read what the power does
 
 type PowerUpEvent = {
   type?: undefined;
@@ -91,11 +92,11 @@ export class Cinematics {
     if (!targetObject || !profile) return false;
     // Even a brief shot lets the character finish the line before anything else happens
     const lineEnd = getLineDuration(profile.line);
-    let returnAt = brief ? lineEnd + 0.15 : CINEMATIC_DURATION - RETURN_DURATION;
+    let returnAt = brief ? lineEnd + 0.15 : Math.max(CINEMATIC_DURATION - RETURN_DURATION, lineEnd + 0.15, HINT_HOLD);
     let transform: PowerUpEvent['transform'];
     if (onTransform) {
       transform = { start: lineEnd + 0.05, end: lineEnd + 0.05 + TRANSFORM_DURATION, update: onTransform };
-      returnAt = transform.end + (brief ? 0 : 0.2);
+      returnAt = brief ? transform.end : Math.max(transform.end + 0.2, HINT_HOLD);
     }
     this.active = {
       profile,

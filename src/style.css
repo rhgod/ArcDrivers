@@ -371,6 +371,13 @@ button { cursor: pointer; }
 .cut-in .cutout-name { margin: 0; }
 .cut-in .cutout-name span { font-size: clamp(38px, 6.4vw, 104px); }
 .cutout-name .gap { min-width: .22em; padding: 0; background: none !important; }
+.shot-hint {
+  position: absolute; left: 50%; bottom: 2vh; z-index: 8; width: max-content; max-width: 92%; margin: 0; padding: .35em 1em; pointer-events: none;
+  background: var(--paper); color: var(--ink); border-bottom: 4px solid var(--stage); font-size: clamp(14px, 2.6vmin, 24px); font-weight: 800; text-align: center;
+  visibility: hidden; transform: translateX(-50%) rotate(-1deg);
+}
+.shot-hint:empty { display: none; }
+#game-root:has(.cinema-bars.active) .shot-hint { visibility: visible; }
 .skip-button { position: absolute; z-index: 8; right: 4vw; top: 12vh; }
 
 /* Combo: sits above the horizon and catches fire as the multiplier climbs (--heat 0..1); flies into the score when banked, falls apart when burned */

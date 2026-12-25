@@ -21,6 +21,7 @@ export type Character = {
   loseLines: string[];
   bustTalks: [officer: string, driver: string, officer: string][]; // Roadside exchange after getting caught
   shotTitle: string; // Shouted across the power-up cut-in
+  shotHint: string; // What the power does, for first-time players
   ambientLines: string[];
   hitLines: string[]; // Right after losing a life
   nearMissLines: string[];
@@ -67,6 +68,7 @@ export const CHARACTERS: Character[] = [
       ['Bu hız ne böyle?', 'İzlenme için memur bey!', 'Tek izleyen bendim.'],
     ],
     shotTitle: 'TEK TEKER!',
+    shotHint: 'Araçların dibinden geç, daha çok puan al!',
     ambientLines: [
       'Tek tekerde şehir bir başka!',
       'Kameram kayıtta, devam!',
@@ -97,7 +99,7 @@ export const CHARACTERS: Character[] = [
     vehicleType: 'compact',
     item: 'IQOS',
     itemKey: 'IQOS',
-    line: 'Tüttürme zamanı!',
+    line: 'Kusura bakmayın, osuruk kokusu Terea’dan geliyor!',
     voice: 'borta',
     accent: '#c48cb3',
     colorHex: 0x8a9299,
@@ -129,6 +131,7 @@ export const CHARACTERS: Character[] = [
       ['Sinyal vermediniz.', 'Nereye gittiğim kimseyi ilgilendirmez.', 'Beni ilgilendiriyor, buyurun.'],
     ],
     shotTitle: 'PANİK!',
+    shotHint: 'Araçların bir kısmı kaçar, engeller sana zarar vermez!',
     ambientLines: [
       'Camı biraz aralayalım.',
       'Bu gece müzik de harika.',
@@ -191,6 +194,7 @@ export const CHARACTERS: Character[] = [
       ['Kaç kilometreydi hızın?', 'Son tekrarı sayma hocam!', 'Hepsini saydım, buyur.'],
     ],
     shotTitle: 'DRİFT!',
+    shotHint: 'Araçlara yandan çarp, uçur! Önden çarpma!',
     ambientLines: [
       'Cam tavan açık, keyif tam!',
       'O şeride öyle girilmez kardeşim!',
@@ -253,6 +257,7 @@ export const CHARACTERS: Character[] = [
       ['Ceza yazıyorum.', 'Peşin ödesem indirim olur mu?', 'Pazarlık yok, imzala.'],
     ],
     shotTitle: 'TANK!',
+    shotHint: 'Araçları ve engelleri ez! Askerlerden kaç!',
     ambientLines: [
       'Hazır ol, tank modu yakın!',
       'Bu akşam bereketli geçecek.',
