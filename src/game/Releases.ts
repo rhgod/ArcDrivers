@@ -1,6 +1,14 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.14.0',
+    title: 'Yenilenen arayüz',
+    notes: [
+      'Yazılar ve menüler artık ekranınla birlikte büyüyor.',
+      'Menüler ve yazı boyları sadeleşti; asıl düğme her ekranda belli.',
+    ],
+  },
+  {
     version: '0.13.0',
     title: 'Telsiz',
     notes: [
