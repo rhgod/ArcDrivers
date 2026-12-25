@@ -85,7 +85,7 @@ export class GarageScreen {
       action.disabled = true;
     } else {
       const short = item.price - progress.data.coins;
-      action.textContent = short > 0 ? `${amount(item.price)} • ${amount(short)} EKSİK` : `AL • ${amount(item.price)}`;
+      action.textContent = short > 0 ? (short < item.price ? `${amount(item.price)} • ${amount(short)} EKSİK` : `${amount(item.price)} ALTIN`) : `AL • ${amount(item.price)}`;
       action.disabled = short > 0;
       action.addEventListener('click', () => {
         if (!progress.buy(item)) return;

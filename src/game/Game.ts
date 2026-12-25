@@ -759,11 +759,13 @@ export class Game {
   /** The same picture on every screen: the interface scales with the window, and narrow windows step the camera back. */
   fitScreen(): void {
     const { innerWidth: width, innerHeight: height } = window;
-    const scale = width >= height ? Math.min(width / 1280, height / 720) : Math.min(width / 600, height / 1000);
     const root = getElement('#game-root');
-    root.style.setProperty('--ui', String(THREE.MathUtils.clamp(scale, 0.72, 1.4)));
-    root.classList.toggle('touch', matchMedia('(pointer: coarse)').matches || width <= 820);
     this.compact = Math.min(width, height) <= COMPACT_MAX_SIDE;
+    // The whole interface is sized in rem, so it grows and shrinks as one with the window. Phones keep the browser's size.
+    const fit = width >= height ? Math.min(width / 1280, height / 720) : Math.min(width / 700, height / 940); // Upright: tablets
+    const scale = this.compact ? 1 : THREE.MathUtils.clamp(fit, 0.9, 2);
+    document.documentElement.style.fontSize = `${scale * 100}%`;
+    root.classList.toggle('touch', matchMedia('(pointer: coarse)').matches || width <= 820);
     root.classList.toggle('compact', this.compact);
     this.world.fitRoad(!this.menu);
   }
