@@ -6,7 +6,7 @@ export const RELEASES = [
     notes: [
       'Sürüşe yeni bir müzik geldi.',
       'Sesler çok daha yüksek.',
-      'Motor artık vites atıyor ve tekdüze uğuldamıyor.',
+      'Motor sesi baştan yapıldı.',
     ],
   },
   {

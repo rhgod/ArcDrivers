@@ -14,10 +14,11 @@ import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
 import { createGhost, RaceGhosts } from './RaceGhosts.ts';
 import { RaceScreen } from './RaceScreen.ts';
 import { ShareCard } from './ShareCard.ts';
-import { ReleaseNotes } from './ReleaseNotes.ts';
+import { ReleaseNotes, TEST_BUILD } from './ReleaseNotes.ts';
 import { MoodStickers, rollMood } from './Moods.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
+import { ENGINE_STYLES } from '../audio/Engine.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
 import type { EnterStatus, RankedEntry, ScoreEntry } from './LeaderboardService.ts';
 import { LeaderboardScreen } from './LeaderboardScreen.ts';
@@ -48,6 +49,7 @@ const SHAKE_STORAGE_KEY = 'arcdrivers.shake.v1';
 const FIRST_RUN = { nearMissGap: 18, pickupWait: 4, hintAt: 6, seconds: 60 };
 const NIGHT_WORDS = /gece|akşam|ışıkları/i; // Lines that make no sense in daylight
 const AUDIO_SETTINGS_KEY = 'arcdrivers.audio.v1';
+const ENGINE_STORAGE_KEY = 'arcdrivers.engine';
 const DEFAULT_AUDIO_VOLUMES = { music: 1, vehicle: 1, voice: 1 };
 type AudioCategory = keyof typeof DEFAULT_AUDIO_VOLUMES;
 type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board' | 'room' | 'garage';
@@ -556,7 +558,30 @@ export class Game {
     } catch { /* ignore unavailable storage */ }
   }
 
+  /** Test builds only, while the engine sound is being chosen. */
+  bindEnginePicker(): void {
+    const picker = getElement('#engine-picker');
+    const buttons = [...picker.querySelectorAll<HTMLButtonElement>('button')];
+    const choose = (name: string | null): void => {
+      const style = ENGINE_STYLES.find((candidate) => candidate === name) ?? ENGINE_STYLES[0];
+      this.audio.setEngineStyle(style);
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.engine === style));
+      try { localStorage.setItem(ENGINE_STORAGE_KEY, style); } catch { /* ignore */ }
+    };
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(ENGINE_STORAGE_KEY); } catch { /* ignore */ }
+    choose(saved);
+    picker.hidden = !TEST_BUILD;
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        choose(button.dataset.engine ?? null);
+        button.blur(); // Keys go back to driving
+      });
+    }
+  }
+
   bindAudioSettings(): void {
+    this.bindEnginePicker();
     const shake = getElement<HTMLInputElement>('#camera-shake');
     try {
       const saved = localStorage.getItem(SHAKE_STORAGE_KEY);

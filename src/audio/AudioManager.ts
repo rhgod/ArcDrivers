@@ -1,3 +1,4 @@
+import { Engine, type EngineStyle } from './Engine.ts';
 import { Music, STEP_SECONDS } from './Music.ts';
 
 type AudioCategory = 'music' | 'vehicle' | 'voice';
@@ -98,11 +99,6 @@ const MUSIC_LOOKAHEAD = 0.12;
 const MUSIC_SCHEDULER_INTERVAL = 25;
 
 const MASTER_GAIN = 0.85;
-/** Road speed at which each simulated gear starts, in km/h. */
-const GEARS = [0, 150, 190, 235, 285, 340, 400, 470, 560];
-/** Engine pitch at the top of a gear, in Hz. */
-const ENGINE_HZ = { car: 96, bike: 158, tank: 46 };
-
 /** Procedural Web Audio engine for vehicle sounds, adaptive music, speech, SFX, and police sirens. */
 export class AudioManager {
   context: AudioContext | null;
@@ -110,27 +106,15 @@ export class AudioManager {
   vehicleGain: GainNode | null;
   musicGain: GainNode | null;
   voiceGain: GainNode | null;
-  engineGain: GainNode | null;
+  engine: Engine | null;
+  engineStyle: EngineStyle;
   enabled: boolean;
-  engineOscillators: OscillatorNode[];
   noiseBuffer: AudioBuffer | null;
   voiceType: 'bike' | 'car' | 'tank';
   musicTimer: ReturnType<typeof setInterval> | null;
   musicStep: number;
   nextMusicTime: number;
   music: Music | null;
-  roadGain: GainNode | null;
-  gear: number;
-  /** Seconds left of the dip after a gear change. */
-  shiftTime: number;
-  /** A short rise in revs, from a lane change; fades from 1 to 0. */
-  rev: number;
-  /** Seconds since the engine note last did something; a long steady run is turned down. */
-  cruise: number;
-  /** Seconds left with the foot off the throttle. */
-  liftTime: number;
-  nextLift: number;
-  engineClock: number;
   musicBaseGain: number;
   vehicleBaseGain: number;
   voiceBaseGain: number;
@@ -143,7 +127,6 @@ export class AudioManager {
   sirenPhase: number;
   sirenOsc: OscillatorNode | null;
   sirenGain: GainNode | null;
-  filter: BiquadFilterNode | null;
 
   constructor() {
     this.context = null;
@@ -151,23 +134,15 @@ export class AudioManager {
     this.vehicleGain = null;
     this.musicGain = null;
     this.voiceGain = null;
-    this.engineGain = null;
+    this.engine = null;
+    this.engineStyle = 'rumble';
     this.enabled = true;
-    this.engineOscillators = [];
     this.noiseBuffer = null;
     this.voiceType = 'car'; // 'bike' | 'car' | 'tank'
     this.musicTimer = null;
     this.musicStep = 0;
     this.nextMusicTime = 0;
     this.music = null;
-    this.roadGain = null;
-    this.gear = 0;
-    this.shiftTime = 0;
-    this.rev = 0;
-    this.cruise = 0;
-    this.liftTime = 0;
-    this.nextLift = 6;
-    this.engineClock = 0;
     this.musicBaseGain = 0.72;
     this.vehicleBaseGain = 3.4;
     this.voiceBaseGain = 3.4;
@@ -180,7 +155,6 @@ export class AudioManager {
     this.sirenPhase = 0;
     this.sirenOsc = null;
     this.sirenGain = null;
-    this.filter = null;
   }
 
   async start() {
@@ -214,45 +188,8 @@ export class AudioManager {
     this.vehicleGain.gain.value = this.vehicleBaseGain * this.categoryVolumes.vehicle ** 2;
     this.vehicleGain.connect(this.master);
 
-    // Engine bus
-    this.engineGain = this.context.createGain();
-    this.engineGain.gain.value = 0.0001;
-    // Two saws slightly out of tune beat against each other, over a square an octave down
-    const engineTones: [OscillatorType, number, number][] = [
-      ['sawtooth', -7, 0.2],
-      ['sawtooth', 8, 0.17],
-      ['square', -1200, 0.1],
-    ];
-    for (const [type, cents, volume] of engineTones) {
-      const oscillator = this.context.createOscillator();
-      const gain = this.context.createGain();
-      oscillator.type = type;
-      oscillator.frequency.value = 60;
-      oscillator.detune.value = cents;
-      gain.gain.value = volume;
-      oscillator.connect(gain).connect(this.engineGain);
-      oscillator.start();
-      this.engineOscillators.push(oscillator);
-    }
-    const filter = this.context.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 400;
-    this.engineGain.connect(filter);
-    filter.connect(this.vehicleGain);
-    this.filter = filter;
-
-    // Tyres and wind: soft noise that rises with speed and covers the steady engine note
-    const road = this.context.createBufferSource();
-    road.buffer = this.noiseBuffer;
-    road.loop = true;
-    const roadFilter = this.context.createBiquadFilter();
-    roadFilter.type = 'bandpass';
-    roadFilter.frequency.value = 750;
-    roadFilter.Q.value = 0.5;
-    this.roadGain = this.context.createGain();
-    this.roadGain.gain.value = 0;
-    road.connect(roadFilter).connect(this.roadGain).connect(this.vehicleGain);
-    road.start();
+    this.engine = new Engine(this.context, this.vehicleGain, this.noiseBuffer);
+    this.engine.style = this.engineStyle;
 
     // Keep music and speech separate so dialogue can sit clearly in the mix.
     this.musicGain = this.context.createGain();
@@ -361,12 +298,7 @@ export class AudioManager {
     this.duckUntil = 0;
     this.musicGain?.gain.cancelScheduledValues(now);
     this.musicGain?.gain.setTargetAtTime(this.musicBaseGain * this.categoryVolumes.music ** 2, now, 0.12);
-    this.engineGain?.gain.cancelScheduledValues(now);
-    this.engineGain?.gain.setValueAtTime(0, now);
-    this.roadGain?.gain.cancelScheduledValues(now);
-    this.roadGain?.gain.setValueAtTime(0, now);
-    this.gear = 0;
-    this.shiftTime = this.rev = this.cruise = this.liftTime = 0;
+    this.engine?.stop();
     this.sirenActive = false;
     this.sirenGain?.gain.setTargetAtTime(0.0001, now, 0.06);
   }
@@ -377,12 +309,7 @@ export class AudioManager {
     const now = this.context.currentTime;
     this.musicGain?.gain.cancelScheduledValues(now);
     this.musicGain?.gain.setTargetAtTime(0, now, 0.08);
-    this.engineGain?.gain.cancelScheduledValues(now);
-    this.engineGain?.gain.setValueAtTime(0, now);
-    this.roadGain?.gain.cancelScheduledValues(now);
-    this.roadGain?.gain.setValueAtTime(0, now);
-    this.gear = 0;
-    this.shiftTime = this.rev = this.cruise = this.liftTime = 0;
+    this.engine?.stop();
     this.sirenActive = false;
     this.sirenGain?.gain.setTargetAtTime(0.0001, now, 0.06);
   }
@@ -401,15 +328,13 @@ export class AudioManager {
   update(speed: number, dt: number): void {
     if (!this.gameplayAudioActive) return;
     const context = this.context;
-    const engineGain = this.engineGain;
-    const filter = this.filter;
-    if (!context || !this.master || !engineGain || !filter) return;
+    if (!context || !this.engine) return;
     const now = context.currentTime;
     const normalized = clamp((speed - 70) / 140, 0, 1);
     const targetIntensity = clamp((normalized - 0.08) / 0.78, 0, 1);
     this.musicIntensity += (targetIntensity - this.musicIntensity) * (1 - Math.exp(-Math.max(0, dt) * 1.8));
 
-    this.updateEngine(speed, dt);
+    this.engine.update(speed, dt, this.voiceType, this.enabled);
 
     // Police two-tone siren wail when chasing
     if (this.sirenActive && this.sirenOsc && this.sirenGain) {
@@ -420,49 +345,9 @@ export class AudioManager {
     }
   }
 
-  private updateEngine(speed: number, dt: number): void {
-    const context = this.context!;
-    const now = context.currentTime;
-    const step = clamp(dt, 0, 0.1);
-    const tank = this.voiceType === 'tank';
-    this.engineClock += step;
-    this.cruise += step;
-    this.shiftTime = Math.max(0, this.shiftTime - step);
-    this.liftTime = Math.max(0, this.liftTime - step);
-    this.rev *= Math.exp(-step * 3.5);
-
-    let gear = 0;
-    while (gear < GEARS.length - 2 && speed >= GEARS[gear + 1]) gear++;
-    if (gear !== this.gear) {
-      if (gear > this.gear && !tank) this.shiftTime = 0.16;
-      this.gear = gear;
-      this.cruise = 0;
-    }
-    // Now and then the driver eases off for a moment, so a long steady stretch does not drone
-    if (this.cruise > this.nextLift && !tank) {
-      this.liftTime = 0.5 + Math.random() * 0.6;
-      this.nextLift = 4 + Math.random() * 5;
-      this.cruise = 0;
-    }
-
-    const through = clamp((speed - GEARS[gear]) / (GEARS[gear + 1] - GEARS[gear]), 0, 1);
-    let rpm = 0.66 + 0.34 * through;
-    if (this.shiftTime > 0) rpm *= 0.8;
-    if (this.liftTime > 0) rpm *= 0.84;
-    rpm *= 1 + 0.14 * this.rev + 0.014 * Math.sin(this.engineClock * 5.3) + 0.011 * Math.sin(this.engineClock * 2.1);
-
-    const frequency = ENGINE_HZ[this.voiceType] * rpm;
-    for (const oscillator of this.engineOscillators) oscillator.frequency.setTargetAtTime(frequency, now, 0.07);
-
-    const settled = clamp((this.cruise - 1.5) / 3, 0, 1);
-    const eased = this.shiftTime > 0 || this.liftTime > 0;
-    const volume = (tank ? 0.085 : 0.05) * (1 - 0.45 * settled) * (eased ? 0.5 : 1) * (1 + 0.5 * this.rev);
-    this.engineGain!.gain.setTargetAtTime(this.enabled ? volume : 0, now, 0.05);
-    const open = (this.voiceType === 'bike' ? 620 : tank ? 260 : 430) + through * 520 + this.rev * 500;
-    this.filter!.frequency.setTargetAtTime(open * (eased ? 0.55 : 1 - 0.25 * settled), now, 0.08);
-
-    const fast = clamp((speed - 90) / 300, 0, 1);
-    this.roadGain?.gain.setTargetAtTime(this.enabled ? 0.012 + 0.028 * fast : 0, now, 0.2);
+  setEngineStyle(style: EngineStyle): void {
+    this.engineStyle = style;
+    if (this.engine) this.engine.style = style;
   }
 
   setEnabled(enabled: boolean): void {
@@ -551,8 +436,7 @@ export class AudioManager {
   }
 
   laneChange(direction: number): void {
-    this.rev = 1;
-    this.cruise = 0;
+    this.engine?.rev();
     this.blip({ frequency: 280, slide: direction * 340, duration: 0.15, type: 'triangle', volume: 0.09 });
   }
 
