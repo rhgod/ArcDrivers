@@ -23,7 +23,7 @@ File names in `src/game/` mostly say what they hold. Not obvious:
 - Before a publish, add short Turkish player-facing lines to `src/game/Releases.ts`, raise its first entry's version and match `package.json`.
 - Strict TypeScript, `.ts` on relative imports; never edit `dist/`. Focused changes, extend existing systems, no new dependencies.
 - Keep keyboard and touch controls working. Optional models keep the procedural fallback.
-- Every screen size plays the same (`Game.fitScreen`, `World.fitRoad`) and nothing sits on the road. `.compact` (short side <= `COMPACT_MAX_SIDE`) keeps the HUD at the edges, menus one column (two sideways), no speech bubbles. Check phone portrait and landscape, tablet and desktop after UI changes.
+- Every screen size plays the same (`Game.fitScreen`, `World.fitRoad`) and nothing sits on the road. `.compact` (short side <= `COMPACT_MAX_SIDE`) keeps the HUD at the edges, menus one column (two sideways), a thin radio line. Talk while driving never floats over the road: it goes to the radio box (`SpeechBubbles.updateRadio`); bubbles are for cinematics and menus. Check phone portrait and landscape, tablet and desktop after UI changes.
 - Traffic drivers never talk; only a near miss may draw a poster-style face (`Moods.ts`) that pays when the combo is banked, rarer pays more. Lines belong to the player's driver, police, soldiers and cinematics.
 - Separate music, vehicle/effect and voice volumes; gameplay audio stops when a run ends.
 - Poster look: the game itself is black and white (`--brand` / `BRAND_COLOR`), the home screen uses all four drivers' colours (`--crew` / `CREW_COLORS`), `--stage` is the selected driver's colour. Keep CSS and TS values in sync.

@@ -96,8 +96,32 @@ export class CharacterPreviews {
     for (const { id } of this.entries) {
       this.lastCutInAt = -1;
       this.renderCutIn(id, 0, canvas);
+      this.face(id);
     }
     this.lastCutInAt = -1;
+  }
+
+  faces = new Map<CharacterId, string>();
+
+  /** A still head shot for the radio box, drawn once per driver. */
+  face(id: CharacterId): string | null {
+    const cached = this.faces.get(id);
+    if (cached) return cached;
+    const entry = this.entries.find((candidate) => candidate.id === id);
+    if (!entry || !this.renderer) return null;
+    entry.driver.rotation.y = 0.3;
+    animateDriver(entry.driver, 0, { mode: 'showcase', wind: 0.25 });
+    this.fit(128, 128);
+    this.camera.aspect = 1;
+    this.camera.position.set(0, entry.headHeight, 1.2);
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(entry.scene, this.camera);
+    const url = this.renderer.domElement.toDataURL();
+    this.faces.set(id, url);
+    this.camera.aspect = this.width / this.height;
+    this.camera.position.z = 1.25;
+    this.camera.updateProjectionMatrix();
+    return url;
   }
 
   /** Eyes-only close-up for the cinematic cut-in. */

@@ -290,6 +290,11 @@ export class Game {
     this.leaderboardRequest = 0;
     this.bubbles = new SpeechBubbles(getElement('#speech-layer'), this.world.camera, {
       speakAnimalese: (text, voice) => this.audio.speakAnimalese(text, voice),
+      portrait: (name) => {
+        const char = CHARACTERS.find((candidate) => candidate.name === name);
+        return char ? this.previews.face(char.id) : null;
+      },
+      onRadioOpen: () => this.audio.radioOpen(),
     });
 
     this.selectedCharacterId = this.loadSavedCharacter();

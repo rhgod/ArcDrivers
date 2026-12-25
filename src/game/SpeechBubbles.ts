@@ -62,6 +62,8 @@ export class SpeechBubbles {
   layer: HTMLElement;
   camera: THREE.Camera;
   speakAnimalese?: (text: string, voice: string) => void;
+  portrait: (name: string) => string | null;
+  onRadioOpen?: () => void;
   entries: Set<BubbleEntry>;
   projected: THREE.Vector3;
   worldPosition: THREE.Vector3;
@@ -70,24 +72,31 @@ export class SpeechBubbles {
   h: number;
 
   inShot = false; // Cinematic bars are covering the top and bottom
-  // On small screens driving chatter is read off a fixed "radio" line between the steering buttons
+  // Driving chatter is read off a fixed radio box, so it never covers the road; a thin line on small screens
   readonly radioEl = document.createElement('div');
+  readonly radioFaceEl = document.createElement('img');
   readonly radioNameEl = document.createElement('strong');
   readonly radioTextEl = document.createElement('span');
   onAir: BubbleEntry | null = null;
 
-  constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese }: {
+  constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese, portrait, onRadioOpen }: {
     speakAnimalese?: (text: string, voice: string) => void;
+    portrait?: (name: string) => string | null;
+    onRadioOpen?: () => void;
   } = {}) {
     this.layer = layer;
     this.camera = camera;
     this.speakAnimalese = speakAnimalese;
+    this.portrait = portrait ?? (() => null);
+    this.onRadioOpen = onRadioOpen;
     this.entries = new Set();
     this.projected = new THREE.Vector3();
     this.worldPosition = new THREE.Vector3();
     this.cameraPosition = new THREE.Vector3();
     this.radioEl.className = 'radio';
-    this.radioEl.append(this.radioNameEl, this.radioTextEl);
+    this.radioFaceEl.alt = '';
+    this.radioEl.append(this.radioFaceEl, this.radioNameEl, this.radioTextEl);
+    if (import.meta.env.DEV) this.compareRadioSpots();
     this.radioEl.hidden = true;
     this.layer.append(this.radioEl);
     this.w = window.innerWidth;
@@ -95,6 +104,14 @@ export class SpeechBubbles {
     window.addEventListener('resize', () => {
       this.w = window.innerWidth;
       this.h = window.innerHeight;
+    });
+  }
+
+  /** Test builds only: `?radio=center` or the T key moves the box, to compare both spots while driving. */
+  compareRadioSpots(): void {
+    this.radioEl.classList.toggle('center', new URLSearchParams(location.search).get('radio') === 'center');
+    window.addEventListener('keydown', (event) => {
+      if (event.code === 'KeyT' && !event.repeat && !(event.target instanceof HTMLInputElement)) this.radioEl.classList.toggle('center');
     });
   }
 
@@ -179,9 +196,9 @@ export class SpeechBubbles {
     }
   }
 
-  /** Cinematic and menu lines stay in bubbles; everything said while driving goes to the radio when space is short. */
+  /** Cinematic and menu lines stay in bubbles; everything said while driving goes to the radio. */
   usesRadio(entry: BubbleEntry): boolean {
-    return !this.inShot && !entry.nearby && Math.min(this.w, this.h) <= COMPACT_MAX_SIDE;
+    return !this.inShot && !entry.nearby;
   }
 
   update(now = performance.now()): void {
@@ -281,12 +298,21 @@ export class SpeechBubbles {
       if (!next || rank(entry) > rank(next)) next = entry;
     }
     if (next && !this.usesRadio(next)) next = null;
+    const opened = next !== null && next !== this.onAir;
     this.onAir = next;
     this.radioEl.hidden = !next;
     if (!next) return;
     this.radioEl.classList.toggle('reaction', next.variant === 'reaction');
     this.radioEl.style.setProperty('--bubble-accent', next.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
-    this.radioNameEl.textContent = next.element.querySelector('strong')!.textContent;
+    if (opened) {
+      const name = next.element.querySelector('strong')!.textContent!;
+      const face = this.portrait(name);
+      this.radioNameEl.textContent = name;
+      this.radioFaceEl.hidden = !face;
+      if (face) this.radioFaceEl.src = face;
+      this.radioEl.classList.toggle('police', name === 'POLİS');
+      this.onRadioOpen?.();
+    }
     this.radioTextEl.textContent = next.chars.slice(0, next.visibleChars).join('');
   }
 

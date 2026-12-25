@@ -349,6 +349,22 @@ button { cursor: pointer; }
   to { opacity: .5; transform: scale(.74); }
 }
 
+/* The radio: driving talk sits in a corner, off the road */
+.radio { position: absolute; left: 14px; bottom: 16px; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: 10px; align-items: start; width: min(330px, calc(100vw - 28px)); padding: 8px 12px 8px 8px; color: var(--paper); background: var(--ink); border-left: 5px solid var(--bubble-accent); font: 800 17px/1.15 var(--display); overflow-wrap: anywhere; zoom: var(--ui, 1); }
+.radio img { grid-row: 1 / span 2; width: 58px; height: 58px; background: var(--bubble-accent); }
+.radio strong { grid-column: 2; justify-self: start; padding: 1px 7px 2px; background: var(--bubble-accent); font: 900 13px/1.1 var(--display); letter-spacing: .04em; }
+.radio span { grid-column: 2; min-height: 2.3em; margin-top: 3px; }
+.radio img[hidden] + strong, .radio img[hidden] ~ span { grid-column: 1 / -1; }
+.radio.reaction { --bubble-accent: #d90429 !important; }
+.radio.police { border-image: linear-gradient(#d90429 50%, #2490ff 50%) 1; }
+.radio.police strong { background: linear-gradient(90deg, #d90429 50%, #1668c7 50%); }
+.radio[hidden] { display: none; }
+.radio.center { left: 50%; bottom: 70px; translate: -50% 0; }
+#game-root:has(.radio.center:not([hidden])) .controls-toast { visibility: hidden; }
+.touch:not(.compact) .radio { bottom: 96px; } /* Clear of the steering buttons */
+.touch:not(.compact) .radio.center { bottom: 96px; }
+#game-root:has(.recorder:not([hidden])):not(.compact) .radio:not(.center) { bottom: 90px; } /* Alper's camera labels */
+
 /* Cinematics: slanted bars, a flat colour world and a face cut-in */
 .cinema-bars { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
 .cinema-bars div { position: relative; height: 12vh; background: var(--paper); transition: transform .28s cubic-bezier(.2, 1.2, .4, 1); }
@@ -589,10 +605,8 @@ button { cursor: pointer; }
 .compact:has(.recorder:not([hidden])) .hud-score { top: 52px; }
 .compact:has(.recorder:not([hidden])) .race-hud { top: 94px; }
 
-.radio { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; width: max-content; max-width: calc(100% - 170px); padding: 4px 10px 5px; color: var(--paper); background: var(--ink); border-left: 4px solid var(--bubble-accent); font: 800 14px/1.15 var(--display); text-align: center; overflow-wrap: anywhere; }
-.radio strong { display: none; } /* The colour of the edge says who */
-.radio.reaction { border-left-color: #d90429; }
-.radio[hidden] { display: none; }
+.compact .radio { left: 50%; bottom: 20px; translate: -50% 0; display: block; width: max-content; max-width: calc(100% - 170px); padding: 4px 10px 5px; font-size: 14px; text-align: center; border-left-width: 4px; }
+.compact .radio :is(img, strong) { display: none; } /* The colour of the edge says who */
 
 /* Compact menus (phones): each screen is one column under the top bar, or two when held sideways. The drivers stand
    in the .stage-space gap, which the camera follows. Speech bubbles have no room to stand here. */

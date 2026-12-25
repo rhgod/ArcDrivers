@@ -409,17 +409,17 @@ export class AudioManager {
     oscillator.stop(now + duration + 0.02);
   }
 
-  noiseBurst({ duration = 0.4, filterType = 'bandpass', frequency = 900, q = 2.5, volume = 0.12, endFreq = null }: {
+  noiseBurst({ duration = 0.4, filterType = 'bandpass', frequency = 900, q = 2.5, volume = 0.12, endFreq = null, output = this.vehicleGain }: {
     duration?: number;
     filterType?: BiquadFilterType;
     frequency?: number;
     q?: number;
     volume?: number;
     endFreq?: number | null;
+    output?: GainNode | null;
   } = {}): void {
     const context = this.context;
-    const vehicleGain = this.vehicleGain;
-    if (!context || !this.enabled || !this.noiseBuffer || !vehicleGain) return;
+    if (!context || !this.enabled || !this.noiseBuffer || !output) return;
     const now = context.currentTime;
     const src = context.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -432,9 +432,14 @@ export class AudioManager {
     gain.gain.setValueAtTime(0.001, now);
     gain.gain.linearRampToValueAtTime(volume, now + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    src.connect(filter).connect(gain).connect(vehicleGain);
+    src.connect(filter).connect(gain).connect(output);
     src.start(now);
     src.stop(now + duration + 0.03);
+  }
+
+  /** A short, soft squelch as the radio opens; follows the voice volume. */
+  radioOpen(): void {
+    this.noiseBurst({ duration: 0.09, frequency: 2100, q: 1.4, volume: 0.035, output: this.voiceGain });
   }
 
   laneChange(direction: number): void {
