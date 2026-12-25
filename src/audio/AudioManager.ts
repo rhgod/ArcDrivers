@@ -107,6 +107,8 @@ export class AudioManager {
   musicGain: GainNode | null;
   voiceGain: GainNode | null;
   engine: Engine | null;
+  /** The engine and siren never stop playing, so they pass through here: shut except while a run is on. */
+  runGain: GainNode | null;
   enabled: boolean;
   noiseBuffer: AudioBuffer | null;
   voiceType: 'bike' | 'car' | 'tank';
@@ -134,6 +136,7 @@ export class AudioManager {
     this.musicGain = null;
     this.voiceGain = null;
     this.engine = null;
+    this.runGain = null;
     this.enabled = true;
     this.noiseBuffer = null;
     this.voiceType = 'car'; // 'bike' | 'car' | 'tank'
@@ -186,7 +189,10 @@ export class AudioManager {
     this.vehicleGain.gain.value = this.vehicleBaseGain * this.categoryVolumes.vehicle ** 2;
     this.vehicleGain.connect(this.master);
 
-    this.engine = new Engine(this.context, this.vehicleGain);
+    this.runGain = this.context.createGain();
+    this.runGain.gain.value = 0;
+    this.runGain.connect(this.vehicleGain);
+    this.engine = new Engine(this.context, this.runGain);
 
     // Keep music and speech separate so dialogue can sit clearly in the mix.
     this.musicGain = this.context.createGain();
@@ -205,14 +211,14 @@ export class AudioManager {
 
     // Police siren oscillators (muted until 2nd crash)
     this.sirenGain = this.context.createGain();
-    this.sirenGain.gain.value = 0.0001;
+    this.sirenGain.gain.value = 0;
     this.sirenOsc = this.context.createOscillator();
     this.sirenOsc.type = 'triangle';
     this.sirenOsc.frequency.value = 660;
     const sirenFilter = this.context.createBiquadFilter();
     sirenFilter.type = 'lowpass';
     sirenFilter.frequency.value = 1400;
-    this.sirenOsc.connect(sirenFilter).connect(this.sirenGain).connect(this.vehicleGain);
+    this.sirenOsc.connect(sirenFilter).connect(this.sirenGain).connect(this.runGain);
     this.sirenOsc.start();
 
     this.startMusicLoop();
@@ -296,8 +302,10 @@ export class AudioManager {
     this.musicGain?.gain.cancelScheduledValues(now);
     this.musicGain?.gain.setTargetAtTime(this.musicBaseGain * this.categoryVolumes.music ** 2, now, 0.12);
     this.engine?.stop();
+    this.runGain?.gain.cancelScheduledValues(now);
+    this.runGain?.gain.setValueAtTime(1, now);
     this.sirenActive = false;
-    this.sirenGain?.gain.setTargetAtTime(0.0001, now, 0.06);
+    this.sirenGain?.gain.setTargetAtTime(0, now, 0.06);
   }
 
   stopGameplayAudio(): void {
@@ -307,8 +315,10 @@ export class AudioManager {
     this.musicGain?.gain.cancelScheduledValues(now);
     this.musicGain?.gain.setTargetAtTime(0, now, 0.08);
     this.engine?.stop();
+    this.runGain?.gain.cancelScheduledValues(now);
+    this.runGain?.gain.setTargetAtTime(0, now, 0.03);
     this.sirenActive = false;
-    this.sirenGain?.gain.setTargetAtTime(0.0001, now, 0.06);
+    this.sirenGain?.gain.setTargetAtTime(0, now, 0.06);
   }
 
   setVehicleType(type: 'bike' | 'car' | 'tank' = 'car'): void {
@@ -318,7 +328,7 @@ export class AudioManager {
   setPoliceSiren(active: boolean): void {
     this.sirenActive = active;
     if (!active && this.sirenGain && this.context) {
-      this.sirenGain.gain.setTargetAtTime(0.0001, this.context.currentTime, 0.08);
+      this.sirenGain.gain.setTargetAtTime(0, this.context.currentTime, 0.08);
     }
   }
 
@@ -338,7 +348,7 @@ export class AudioManager {
       this.sirenPhase += dt * 2.8;
       const hi = Math.sin(this.sirenPhase * Math.PI) > 0;
       this.sirenOsc.frequency.setTargetAtTime(hi ? 820 : 620, now, 0.055);
-      this.sirenGain.gain.setTargetAtTime(this.enabled ? 0.018 : 0.0001, now, 0.08);
+      this.sirenGain.gain.setTargetAtTime(this.enabled ? 0.018 : 0, now, 0.08);
     }
   }
 
