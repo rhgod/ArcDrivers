@@ -1,4 +1,4 @@
-import { Engine, type EngineStyle } from './Engine.ts';
+import { Engine } from './Engine.ts';
 import { Music, STEP_SECONDS } from './Music.ts';
 
 type AudioCategory = 'music' | 'vehicle' | 'voice';
@@ -107,7 +107,6 @@ export class AudioManager {
   musicGain: GainNode | null;
   voiceGain: GainNode | null;
   engine: Engine | null;
-  engineStyle: EngineStyle;
   enabled: boolean;
   noiseBuffer: AudioBuffer | null;
   voiceType: 'bike' | 'car' | 'tank';
@@ -135,7 +134,6 @@ export class AudioManager {
     this.musicGain = null;
     this.voiceGain = null;
     this.engine = null;
-    this.engineStyle = 'natural';
     this.enabled = true;
     this.noiseBuffer = null;
     this.voiceType = 'car'; // 'bike' | 'car' | 'tank'
@@ -189,7 +187,6 @@ export class AudioManager {
     this.vehicleGain.connect(this.master);
 
     this.engine = new Engine(this.context, this.vehicleGain);
-    this.engine.style = this.engineStyle;
 
     // Keep music and speech separate so dialogue can sit clearly in the mix.
     this.musicGain = this.context.createGain();
@@ -341,13 +338,8 @@ export class AudioManager {
       this.sirenPhase += dt * 2.8;
       const hi = Math.sin(this.sirenPhase * Math.PI) > 0;
       this.sirenOsc.frequency.setTargetAtTime(hi ? 820 : 620, now, 0.055);
-      this.sirenGain.gain.setTargetAtTime(this.enabled ? 0.065 : 0.0001, now, 0.08);
+      this.sirenGain.gain.setTargetAtTime(this.enabled ? 0.018 : 0.0001, now, 0.08);
     }
-  }
-
-  setEngineStyle(style: EngineStyle): void {
-    this.engineStyle = style;
-    if (this.engine) this.engine.style = style;
   }
 
   setEnabled(enabled: boolean): void {

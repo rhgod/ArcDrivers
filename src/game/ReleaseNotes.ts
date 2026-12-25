@@ -2,8 +2,6 @@ import { branch, commit } from 'virtual:build';
 import { RELEASES } from './Releases.ts';
 
 const LIVE_HOST = 'rhgod.github.io';
-/** Anything but the published page. */
-export const TEST_BUILD = import.meta.env.DEV || location.hostname !== LIVE_HOST;
 
 /** The version tag on the home screen and the dialog it opens. */
 export class ReleaseNotes {
@@ -12,8 +10,8 @@ export class ReleaseNotes {
   constructor() {
     const tag = document.querySelector<HTMLButtonElement>('#version-tag')!;
     const { version } = RELEASES[0];
-    // A test build says which code it runs
-    const test = TEST_BUILD;
+    // Anything but the published page is a test build, and says which code it runs
+    const test = import.meta.env.DEV || location.hostname !== LIVE_HOST;
     tag.textContent = test ? `TEST ${version} • ${commit}\n${branch}` : `SÜRÜM ${version}`;
     tag.classList.toggle('test', test);
     tag.addEventListener('click', () => this.dialog.showModal());

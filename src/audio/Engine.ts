@@ -1,29 +1,69 @@
 /**
- * The driver's engine: two loops cut from a recording of a real car, pitched by simulated gears.
+ * The driver's engine: two loops cut from a recording of a real car, revved through a gearbox of its own.
  * Recording: "racing car engine sound loops" by domasx2, CC0 (public domain), https://opengameart.org/content/racing-car-engine-sound-loops
- * There are three voicings of it to choose between while the sound is being tested.
  */
 
 import highUrl from './engine-high.wav';
 import lowUrl from './engine-low.wav';
 
-export const ENGINE_STYLES = ['natural', 'deep', 'sport'] as const;
-export type EngineStyle = (typeof ENGINE_STYLES)[number];
 export type VehicleType = 'bike' | 'car' | 'tank';
 
-/** Road speed at which each simulated gear starts, in km/h. */
-const GEARS = [0, 150, 190, 235, 285, 340, 400, 470, 560];
-/** Strongest tone of each loop as recorded, in Hz; playback is pitched from these. */
-const LOOPS = [{ url: lowUrl, hz: 43.5 }, { url: highUrl, hz: 70 }];
-/** `hz` is the pitch at the top of a gear, `cutoff` how bright, `drive` how much the peaks are squashed for bite. */
-const VOICINGS: Record<EngineStyle, { hz: number; cutoff: number; drive: number; volume: number }> = {
-  natural: { hz: 82, cutoff: 1700, drive: 0, volume: 0.024 },
-  deep: { hz: 58, cutoff: 800, drive: 0, volume: 0.026 },
-  sport: { hz: 116, cutoff: 2600, drive: 2.5, volume: 0.014 },
-};
-const PITCH = { car: 1, bike: 1.6, tank: 0.65 };
+/** Strongest tone of each loop as recorded, in Hz; playback is pitched from these. `seconds` is how long it is stretched to. */
+const LOOPS = [{ url: lowUrl, hz: 43.5, seconds: 11 }, { url: highUrl, hz: 70, seconds: 13 }];
+/** Engine tone at full revs, in Hz. */
+const TOP_HZ = 108;
+const VOLUME = 0.008;
+const PITCH = { car: 1, bike: 1.6, tank: 0.6 };
+/**
+ * Seconds spent pulling in each gear, shortest first. The revs climb on the clock and not on road speed, which barely
+ * moves after the first minute and would leave the engine stuck on one note.
+ */
+const PULLS = [1.7, 2.4, 3.2, 4.2];
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+
+/**
+ * The recordings are well under a second long, and played round and round they are heard repeating. This lays short
+ * pieces from random places end to end, each shifted to line up with the one before, into a long loop with no rhythm.
+ */
+function stretch(context: BaseAudioContext, recording: AudioBuffer, seconds: number): AudioBuffer {
+  const rate = recording.sampleRate;
+  const from = recording.getChannelData(0);
+  const fade = Math.floor(rate * 0.045);
+  const length = Math.floor(rate * seconds);
+  const out = new Float32Array(length + fade);
+  const at = (index: number): number => from[index % from.length];
+  let written = 0;
+  let next = 0;
+  while (written < out.length) {
+    const grain = Math.floor(rate * (0.16 + Math.random() * 0.22));
+    let start = next;
+    if (written > 0) {
+      const guess = Math.floor(Math.random() * from.length);
+      let best = -Infinity;
+      for (let offset = 0; offset < rate / 40; offset += 3) {
+        let match = 0;
+        for (let i = 0; i < fade; i += 6) match += at(guess + offset + i) * at(next + i);
+        if (match > best) {
+          best = match;
+          start = guess + offset;
+        }
+      }
+    }
+    const level = 0.88 + Math.random() * 0.24;
+    for (let i = 0; i < grain + fade && written + i < out.length; i++) {
+      const edge = written > 0 && i < fade ? i / fade : i >= grain ? 1 - (i - grain) / fade : 1;
+      out[written + i] += at(start + i) * level * edge;
+    }
+    written += grain;
+    next = start + grain;
+  }
+  // The tail fades into the head, so the long loop has no seam either
+  for (let i = 0; i < fade; i++) out[i] = out[i] * (i / fade) + out[length + i] * (1 - i / fade);
+  const buffer = context.createBuffer(1, length, rate);
+  buffer.getChannelData(0).set(out.subarray(0, length));
+  return buffer;
+}
 
 const driveCurve = (amount: number): Float32Array<ArrayBuffer> => {
   const curve = new Float32Array(257);
@@ -32,48 +72,47 @@ const driveCurve = (amount: number): Float32Array<ArrayBuffer> => {
 };
 
 export class Engine {
-  style: EngineStyle = 'natural';
   /** Settles when the recording has been loaded; until then, and if that fails, the engine is silent. */
   readonly ready: Promise<void>;
   private context: BaseAudioContext;
   private loops: { source: AudioBufferSourceNode; gain: GainNode; hz: number }[] = [];
   private input: GainNode;
-  private shaper: WaveShaperNode;
   private filter: BiquadFilterNode;
   private output: GainNode;
-  private shaped: EngineStyle | null = null;
 
   private gear = 0;
+  /** Seconds of pulling in this gear. */
+  private pull = 0;
+  private pullLength = PULLS[0];
   /** Seconds left of the dip after a gear change. */
   private shiftTime = 0;
-  /** A short rise in revs, from a lane change; fades from 1 to 0. */
-  private revs = 0;
-  /** Seconds since the engine note last did something; a long steady run is turned down. */
-  private cruise = 0;
   /** Seconds left with the foot off the throttle. */
   private liftTime = 0;
-  private nextLift = 6;
+  /** A short blip of the throttle, from a lane change or a change down; fades from 1 to 0. */
+  private revs = 0;
+  /** The revs as they sound, which take a moment to follow the throttle. */
+  private rpm = 0.55;
   private clock = 0;
 
   constructor(context: BaseAudioContext, destination: AudioNode) {
     this.context = context;
     this.input = context.createGain();
-    this.shaper = context.createWaveShaper();
+    const shaper = context.createWaveShaper();
+    shaper.curve = driveCurve(2.5);
     this.filter = context.createBiquadFilter();
     this.filter.type = 'lowpass';
-    this.filter.frequency.value = 1200;
+    this.filter.frequency.value = 1800;
     this.output = context.createGain();
     this.output.gain.value = 0;
-    this.input.connect(this.shaper).connect(this.filter).connect(this.output).connect(destination);
+    this.input.connect(shaper).connect(this.filter).connect(this.output).connect(destination);
     this.ready = this.load().catch((error: unknown) => console.warn('Engine sound could not be loaded', error));
   }
 
   private async load(): Promise<void> {
-    const buffers = await Promise.all(LOOPS.map(async ({ url }) => {
+    const buffers = await Promise.all(LOOPS.map(async ({ url, seconds }) => {
       const response = await fetch(url);
-      return this.context.decodeAudioData(await response.arrayBuffer());
+      return stretch(this.context, await this.context.decodeAudioData(await response.arrayBuffer()), seconds);
     }));
-    // Both loops always run; their lengths differ, so the repeat is hard to pick out
     this.loops = buffers.map((buffer, index) => {
       const source = this.context.createBufferSource();
       source.buffer = buffer;
@@ -88,7 +127,6 @@ export class Engine {
 
   rev(): void {
     this.revs = 1;
-    this.cruise = 0;
   }
 
   /** Silences the engine at once and forgets the last run. */
@@ -97,7 +135,9 @@ export class Engine {
     this.output.gain.cancelScheduledValues(now);
     this.output.gain.setValueAtTime(0, now);
     this.gear = 0;
-    this.shiftTime = this.revs = this.cruise = this.liftTime = 0;
+    this.pull = this.shiftTime = this.liftTime = this.revs = 0;
+    this.pullLength = PULLS[0];
+    this.rpm = 0.55;
   }
 
   update(speed: number, dt: number, vehicle: VehicleType, enabled: boolean): void {
@@ -105,48 +145,51 @@ export class Engine {
     const step = clamp(dt, 0, 0.1);
     const tank = vehicle === 'tank';
     this.clock += step;
-    this.cruise += step;
-    this.shiftTime = Math.max(0, this.shiftTime - step);
-    this.liftTime = Math.max(0, this.liftTime - step);
     this.revs *= Math.exp(-step * 3.5);
+    this.shiftTime = Math.max(0, this.shiftTime - step);
 
-    let gear = 0;
-    while (gear < GEARS.length - 2 && speed >= GEARS[gear + 1]) gear++;
-    if (gear !== this.gear) {
-      if (gear > this.gear && !tank) this.shiftTime = 0.16;
-      this.gear = gear;
-      this.cruise = 0;
+    if (this.liftTime > 0) {
+      this.liftTime -= step;
+      // Off the throttle long enough: drop two gears and pull again
+      if (this.liftTime <= 0) {
+        this.gear = 1;
+        this.pull = 0;
+        this.revs = 0.8;
+      }
+    } else if (!tank) {
+      this.pull += step;
+      if (this.pull >= this.pullLength) {
+        if (this.gear < PULLS.length - 1) {
+          this.gear++;
+          this.pull = 0;
+          this.shiftTime = 0.2;
+        } else {
+          this.liftTime = 0.7 + Math.random() * 0.8;
+        }
+        this.pullLength = PULLS[this.gear] * (0.8 + Math.random() * 0.4);
+      }
     }
-    // Now and then the driver eases off for a moment, so a long steady stretch does not drone
-    if (this.cruise > this.nextLift && !tank) {
-      this.liftTime = 0.5 + Math.random() * 0.6;
-      this.nextLift = 4 + Math.random() * 5;
-      this.cruise = 0;
-    }
 
-    const through = clamp((speed - GEARS[gear]) / (GEARS[gear + 1] - GEARS[gear]), 0, 1);
-    const settled = clamp((this.cruise - 1.5) / 3, 0, 1);
-    const eased = this.shiftTime > 0 || this.liftTime > 0;
-    let rpm = 0.66 + 0.34 * through;
-    if (this.shiftTime > 0) rpm *= 0.8;
-    if (this.liftTime > 0) rpm *= 0.84;
-    rpm *= 1 + 0.14 * this.revs + 0.012 * Math.sin(this.clock * 5.3) + 0.01 * Math.sin(this.clock * 2.1);
+    const through = clamp(this.pull / this.pullLength, 0, 1);
+    const off = this.shiftTime > 0 || this.liftTime > 0;
+    let target = tank ? 0.7 : 0.56 + 0.05 * this.gear + (0.42 - 0.05 * this.gear) * (1 - (1 - through) ** 1.7);
+    if (off) target *= this.shiftTime > 0 ? 0.72 : 0.66;
+    target *= 1 + 0.16 * this.revs;
+    // Falls faster than it climbs, as a change of gear does
+    this.rpm += (target - this.rpm) * (1 - Math.exp(-step * (target < this.rpm ? 14 : 9)));
+    const flutter = 1 + 0.012 * Math.sin(this.clock * 7.1) + 0.009 * Math.sin(this.clock * 2.3) + (Math.random() - 0.5) * 0.012;
 
-
-    const voicing = VOICINGS[this.style];
-    if (this.shaped !== this.style) {
-      this.shaped = this.style;
-      this.shaper.curve = voicing.drive ? driveCurve(voicing.drive) : null;
-    }
-    const pitch = voicing.hz * rpm * PITCH[vehicle];
-    // The low loop carries the bottom of each gear and hands over to the high one as the revs climb
-    const climb = clamp((through - 0.2) / 0.7, 0, 1);
+    const fast = clamp((speed - 110) / 350, 0, 1);
+    const pitch = TOP_HZ * this.rpm * flutter * (1 + 0.12 * fast) * PITCH[vehicle];
+    // The low loop carries the bottom of the revs and hands over to the high one as they climb
+    const climb = clamp((this.rpm - 0.6) / 0.35, 0, 1);
     this.loops.forEach(({ source, gain, hz }, index) => {
-      source.playbackRate.setTargetAtTime(pitch / hz, now, 0.07);
-      gain.gain.setTargetAtTime(index === 0 ? 1 - 0.6 * climb : 0.25 + 0.55 * climb, now, 0.1);
+      source.playbackRate.setTargetAtTime(pitch / hz, now, 0.025);
+      gain.gain.setTargetAtTime(index === 0 ? 1 - 0.65 * climb : 0.15 + 0.7 * climb, now, 0.06);
     });
-    this.filter.frequency.setTargetAtTime(voicing.cutoff * (0.75 + 0.25 * through + 0.3 * this.revs) * (eased ? 0.65 : 1), now, 0.08);
-    const volume = voicing.volume * (1 - 0.3 * settled) * (eased ? 0.55 : 1) * (1 + 0.3 * this.revs);
-    this.output.gain.setTargetAtTime(enabled ? volume : 0, now, 0.05);
+    // Brighter and louder under load, muffled off the throttle: the difference is most of what sounds like a car
+    this.filter.frequency.setTargetAtTime(off ? 900 : 1500 + 1500 * through + 600 * this.revs, now, 0.05);
+    const volume = VOLUME * (off ? 0.5 : 0.8 + 0.3 * through + 0.3 * this.revs);
+    this.output.gain.setTargetAtTime(enabled ? volume : 0, now, 0.04);
   }
 }
