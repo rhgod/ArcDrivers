@@ -91,7 +91,8 @@ export class Cinematics {
   } = {}): boolean {
     if (!targetObject || !profile) return false;
     // Even a brief shot lets the character finish the line before anything else happens
-    const lineEnd = getLineDuration(profile.line);
+    const line = profile.powerLines[Math.floor(Math.random() * profile.powerLines.length)];
+    const lineEnd = getLineDuration(line);
     let returnAt = brief ? lineEnd + 0.15 : Math.max(CINEMATIC_DURATION - RETURN_DURATION, lineEnd + 0.15, HINT_HOLD);
     let transform: PowerUpEvent['transform'];
     if (onTransform) {
@@ -109,7 +110,7 @@ export class Cinematics {
 
     this.beginShot(profile);
 
-    this.onSpeech?.(targetObject, profile.name, profile.line, 3200, {
+    this.onSpeech?.(targetObject, profile.name, line, 3200, {
       role: 'character',
       variant: 'normal',
       accent: profile.stageColor,

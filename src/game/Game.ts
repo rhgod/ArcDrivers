@@ -876,7 +876,7 @@ export class Game {
     let char = getCharacter(this.selectedCharacterId);
     if (this.menu === 'board') return; // A bubble would cover the table
     let speaker: THREE.Object3D | null = this.showroomDriver;
-    let line = [char.line, ...char.selectLines][turn % (char.selectLines.length + 1)];
+    let line = [char.powerLines[0], ...char.selectLines][turn % (char.selectLines.length + 1)];
     if (this.menu === 'welcome') {
       const index = (turn * 3) % CHARACTERS.length; // Hops around the line-up
       char = CHARACTERS[index];
