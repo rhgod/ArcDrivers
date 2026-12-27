@@ -56,9 +56,8 @@ export class TimeHunt {
     this.remaining = Math.max(0, Math.min(MAX_SECONDS, this.remaining + seconds));
     const note = this.root.querySelector('small')!;
     note.textContent = `${seconds > 0 ? '+' : '−'}${Math.abs(seconds).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} SN`;
-    note.className = '';
-    void note.offsetWidth; // Restart the pop
-    note.className = seconds > 0 ? 'gain' : 'loss';
+    // `again` swaps in a twin animation: restarting the pop by forcing a layout cost a frame on every trick
+    note.className = `${seconds > 0 ? 'gain' : 'loss'}${note.classList.contains('again') ? '' : ' again'}`;
     this.draw();
   }
 

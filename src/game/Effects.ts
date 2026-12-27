@@ -57,6 +57,11 @@ export class Effects {
     return m;
   }
 
+  /** One piece of everything with its own shader, for the warm-up: the first confetti must not stall the drive. */
+  warmUpModels(): THREE.Object3D[] {
+    return [new THREE.Mesh(CONFETTI_GEOM, this.getBasicMat(CONFETTI_COLORS[0], true))];
+  }
+
   enforceCap() {
     while (this.items.length >= MAX_ITEMS) {
       const oldest = this.items.shift();

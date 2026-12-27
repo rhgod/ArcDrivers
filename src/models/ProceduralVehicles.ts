@@ -26,6 +26,7 @@ const MAT_GLASS = new THREE.MeshLambertMaterial({
   opacity: 0.4,
   depthWrite: false,
   side: THREE.DoubleSide,
+  forceSinglePass: true, // Drawn once, not backs then fronts: one draw call less for every car on the road
 });
 const MAT_HERO_GLASS = new THREE.MeshLambertMaterial({
   color: 0x3f6f8f,
@@ -940,6 +941,24 @@ export function createCharacterVehicle(characterId: CharacterId, { withDriver = 
  * 5 unmistakably distinct low-poly traffic types so cars NEVER look like clones!
  * Types: 'taxi', 'van', 'suv', 'sedan', 'coupe'
  */
+/** The two wheels of an axle turn as one, so they cost one draw call and look the same. */
+function joinAxles(root: THREE.Group): THREE.Group[] {
+  const axles = new Map<string, THREE.Group>();
+  for (const wheel of root.children.filter((c) => c.type === 'Group' && c.children.length === 2)) {
+    const { x, y, z } = wheel.position;
+    let axle = axles.get(`${y},${z}`);
+    if (!axle) {
+      axle = new THREE.Group();
+      axle.position.set(0, y, z);
+      axles.set(`${y},${z}`, axle);
+    }
+    wheel.position.set(x, 0, 0);
+    axle.add(wheel);
+  }
+  if (axles.size) root.add(...axles.values());
+  return [...axles.values()];
+}
+
 export function createTrafficVehicle(kind = 'sedan', gender: 'male' | 'female' = 'male'): THREE.Group {
   const root = new THREE.Group();
   const colors = [0x8b95a0, 0x3b5870, 0x8f564a, 0xc2b299, 0x2b4257, 0x5c6970, 0x6f434a, 0x456b5b, 0xb8b8ba];
@@ -1155,10 +1174,10 @@ export function createTrafficVehicle(kind = 'sedan', gender: 'male' | 'female' =
     box(root, 0.46, 0.1, 0.02, MAT_PLATE, 0, 0.45, l / 2 + 0.02);
   }
 
-  const wheels = root.children.filter((c) => c.type === 'Group' && c.children.length === 2);
-  root.userData.wheels = wheels;
+  const axles = joinAxles(root);
+  root.userData.wheels = axles;
   root.userData.kind = kind;
-  mergeStatic(root, `traffic:${kind}:${gender}`, wheels, PAINT);
+  mergeStatic(root, `traffic:${kind}:${gender}`, axles, PAINT);
   const paintMat = lambert(paint);
   root.traverse((part) => {
     if (part instanceof THREE.Mesh && part.material === PAINT) part.material = paintMat;

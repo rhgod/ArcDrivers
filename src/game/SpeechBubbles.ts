@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const MAX_TRAFFIC_BUBBLES = 3;
 const TYPEWRITER_DELAY = 280;
+const MEASURE_EVERY_CHARS = 6;
 const TYPEWRITER_INTERVAL = 28;
 const FADE_DURATION = 200;
 const CINEMA_BAR_RATIO = 0.1; // Matches .cinema-bars in style.css
@@ -42,6 +43,7 @@ type BubbleEntry = {
   pinned: boolean;
   lingerUntil: number;
   removing: boolean;
+  size: { width: number; height: number } | null; // Measured again only after the text or the window changes
 };
 
 /** Seconds until a line has been fully typed out. */
@@ -78,6 +80,7 @@ export class SpeechBubbles {
   readonly radioNameEl = document.createElement('strong');
   readonly radioTextEl = document.createElement('span');
   onAir: BubbleEntry | null = null;
+  radioText = ''; // What the radio box last showed
 
   constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese, portrait, onRadioOpen }: {
     speakAnimalese?: (text: string, voice: string) => void;
@@ -103,6 +106,7 @@ export class SpeechBubbles {
     window.addEventListener('resize', () => {
       this.w = window.innerWidth;
       this.h = window.innerHeight;
+      for (const entry of this.entries) entry.size = null;
     });
   }
 
@@ -159,6 +163,7 @@ export class SpeechBubbles {
       pinned: false,
       lingerUntil: 0,
       removing: false,
+      size: null,
     };
     this.entries.add(entry);
     return entry;
@@ -235,8 +240,8 @@ export class SpeechBubbles {
       const distance = this.cameraPosition.distanceTo(this.worldPosition);
       const depth = THREE.MathUtils.clamp(1 - (distance - 14) / 88 * 0.45, 0.55, 1);
       y -= TAIL_LENGTH * depth;
-      const halfWidth = entry.element.offsetWidth / 2;
-      const height = entry.element.offsetHeight;
+      const { width, height } = this.measure(entry);
+      const halfWidth = width / 2;
       const outsideDepth = !Number.isFinite(x)
         || !Number.isFinite(y)
         || this.projected.z > 1
@@ -291,11 +296,12 @@ export class SpeechBubbles {
     if (next && !this.usesRadio(next)) next = null;
     const opened = next !== null && next !== this.onAir;
     this.onAir = next;
-    this.radioEl.hidden = !next;
+    // This runs every frame: the page is only written to when something changes, or it is restyled each time
+    if (this.radioEl.hidden === Boolean(next)) this.radioEl.hidden = !next;
     if (!next) return;
-    this.radioEl.classList.toggle('reaction', next.variant === 'reaction');
-    this.radioEl.style.setProperty('--bubble-accent', next.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
     if (opened) {
+      this.radioEl.classList.toggle('reaction', next.variant === 'reaction');
+      this.radioEl.style.setProperty('--bubble-accent', next.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
       const name = next.element.querySelector('strong')!.textContent!;
       const face = this.portrait(name);
       this.radioNameEl.textContent = name;
@@ -304,7 +310,8 @@ export class SpeechBubbles {
       this.radioEl.classList.toggle('police', name === 'POLİS');
       this.onRadioOpen?.();
     }
-    this.radioTextEl.textContent = next.chars.slice(0, next.visibleChars).join('');
+    const text = next.chars.slice(0, next.visibleChars).join('');
+    if (text !== this.radioText) this.radioTextEl.textContent = this.radioText = text;
   }
 
   pinAtEdge(entry: BubbleEntry, now: number, x = Number.NaN, y = Number.NaN): void {
@@ -317,9 +324,10 @@ export class SpeechBubbles {
       entry.lastOpacity = 1;
     }
     if (this.projected.z <= 1 && this.projected.z >= -1 && Number.isFinite(x) && Number.isFinite(y)) {
-      const minX = entry.element.offsetWidth * entry.lastScale / 2 + 4;
+      const { width, height } = this.measure(entry);
+      const minX = width * entry.lastScale / 2 + 4;
       const maxX = Math.max(minX, this.w - minX);
-      const minY = entry.element.offsetHeight * entry.lastScale + 4;
+      const minY = height * entry.lastScale + 4;
       const maxY = Math.max(minY, this.h - 4);
       entry.lastPosition = {
         x: THREE.MathUtils.clamp(x, minX, maxX),
@@ -333,14 +341,23 @@ export class SpeechBubbles {
     this.setHidden(entry, false);
     const fade = entry.removing ? THREE.MathUtils.clamp((entry.removeAt - now) / FADE_DURATION, 0, 1) : 1;
     const scale = entry.lastScale * (entry.removing ? 0.76 + fade * 0.24 : 1);
-    const minX = entry.element.offsetWidth * scale / 2 + 4;
+    const { width, height } = this.measure(entry);
+    const minX = width * scale / 2 + 4;
     const maxX = Math.max(minX, this.w - minX);
-    const minY = entry.element.offsetHeight * scale + 4;
+    const minY = height * scale + 4;
     const maxY = Math.max(minY, this.h - 4);
     entry.lastPosition.x = THREE.MathUtils.clamp(entry.lastPosition.x, minX, maxX);
     entry.lastPosition.y = THREE.MathUtils.clamp(entry.lastPosition.y, minY, maxY);
     entry.element.style.opacity = (entry.lastOpacity * fade).toFixed(2);
     entry.element.style.transform = `translate3d(${entry.lastPosition.x.toFixed(1)}px, ${entry.lastPosition.y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
+  }
+
+  /** The bubble's box. Asking the page for it every frame lays the whole page out each time. */
+  measure(entry: BubbleEntry): { width: number; height: number } {
+    if (entry.size) return entry.size;
+    const size = { width: entry.element.offsetWidth, height: entry.element.offsetHeight };
+    if (size.width) entry.size = size; // Zero means it is not on screen yet
+    return size;
   }
 
   updateTypewriter(entry: BubbleEntry, now: number): void {
@@ -350,6 +367,10 @@ export class SpeechBubbles {
     entry.visibleChars += steps;
     entry.nextCharAt += steps * TYPEWRITER_INTERVAL;
     entry.line.textContent = entry.chars.slice(0, entry.visibleChars).join('');
+    // The box only steers edge clamping, so it is measured every few letters and once the line is complete
+    const measureAgain = entry.visibleChars === entry.chars.length
+      || Math.floor(entry.visibleChars / MEASURE_EVERY_CHARS) !== Math.floor(previousLength / MEASURE_EVERY_CHARS);
+    if (measureAgain) entry.size = null;
 
     if (entry.voice && (!this.usesRadio(entry) || entry === this.onAir)) {
       const newText = entry.chars.slice(previousLength, entry.visibleChars).join('');

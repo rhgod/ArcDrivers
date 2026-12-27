@@ -1,4 +1,5 @@
 import { SCORING } from './Scoring.ts';
+import { viewport } from './Viewport.ts';
 
 /** What a traffic driver feels when the player squeezes past. */
 export type Mood = 'angry' | 'scared' | 'surprised';
@@ -37,6 +38,19 @@ export function drawMood(mood: Mood): string {
   </svg>`;
 }
 
+const parsed = new Map<Mood, Element>();
+
+/** A copy of the drawing, parsed once: reading the markup again on every near miss costs part of a frame. */
+function moodFace(mood: Mood): Node {
+  let face = parsed.get(mood);
+  if (!face) {
+    const holder = document.createElement('div');
+    holder.innerHTML = drawMood(mood); // Our own markup, nothing from players
+    parsed.set(mood, face = holder.firstElementChild!);
+  }
+  return face.cloneNode(true);
+}
+
 // Chance of each on a near miss; the rest of the time the driver keeps a straight face
 const CHANCES: [Mood, number][] = [['surprised', 0.3], ['scared', 0.2], ['angry', 0.1]];
 const LEAVE_MS = 240;
@@ -54,11 +68,15 @@ export function rollMood(roll = Math.random()): Mood | null {
 
 type Point = { x: number; y: number };
 
+/** Sizes and places the flight needs from the page, read once per window size: each read lays the whole page out. */
+type Measured = { size: string; unit: number; face: number; slot: Point };
+
 /** Faces stuck onto the combo counter, one sticker per mood with how many the running combo has collected. */
 export class MoodStickers {
   readonly layerEl = document.querySelector<HTMLElement>('#near-miss')!;
   readonly listEl = document.querySelector<HTMLElement>('#combo-moods')!;
   readonly counts = new Map<Mood, number>();
+  private measured: Measured | null = null;
 
   /** The face pops up over the car just passed, on its outer side, and flies to its sticker by way of `target`, the points. */
   add(mood: Mood, car: Point, side: number, target: Element): void {
@@ -68,7 +86,7 @@ export class MoodStickers {
     if (!sticker) {
       sticker = document.createElement('div'); // Not a span: the combo styles those
       sticker.className = `mood-sticker ${mood}`;
-      sticker.innerHTML = `${drawMood(mood)}<b></b>`; // Our own markup, nothing from players
+      sticker.append(moodFace(mood), document.createElement('b'));
       this.listEl.append(sticker);
     }
     const landed = sticker;
@@ -80,14 +98,11 @@ export class MoodStickers {
 
     const face = document.createElement('div');
     face.className = 'near-face';
-    face.innerHTML = drawMood(mood);
+    face.append(moodFace(mood));
     this.layerEl.append(face);
-    const width = window.innerWidth;
-    const unit = parseFloat(getComputedStyle(this.layerEl).fontSize) / 16; // Its size follows the screen in style.css
-    const half = face.offsetWidth / 2 + 26 * unit;
+    const { width, unit, face: faceWidth, slot: end } = this.measure(face, target);
+    const half = faceWidth / 2 + 26 * unit;
     const rest = { x: Math.min(width - half, Math.max(half, car.x + side * 28 * unit)), y: car.y };
-    const slot = target.getBoundingClientRect();
-    const end = { x: slot.x + slot.width / 2, y: slot.y + slot.height / 2 };
     const at = ({ x, y }: Point, scale: number): string => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${10 - side * 5}deg) scale(${scale})`;
     // Flies up along the edge of the picture, not across the road
     const curve = (t: number): Point => ({
@@ -107,6 +122,20 @@ export class MoodStickers {
       land();
       landed.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' });
     };
+  }
+
+  private measure(face: HTMLElement, target: Element): Measured & { width: number } {
+    const size = `${viewport.width}x${viewport.height}`;
+    if (this.measured?.size !== size) {
+      const slot = target.getBoundingClientRect();
+      this.measured = {
+        size,
+        unit: parseFloat(getComputedStyle(this.layerEl).fontSize) / 16, // Its size follows the screen in style.css
+        face: face.offsetWidth,
+        slot: { x: slot.x + slot.width / 2, y: slot.y + slot.height / 2 },
+      };
+    }
+    return { ...this.measured, width: viewport.width };
   }
 
   /** Puts any face still in the air straight onto its sticker. */

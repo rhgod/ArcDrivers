@@ -1,6 +1,7 @@
 /** Coins lying on the road in short rows. They only fill the wallet: no score, and nothing is blocked by them. */
 import * as THREE from 'three';
 import { sharedCylinder, sharedLambert, sharedTorus } from '../models/SharedGeometry.ts';
+import { mergeStatic } from '../models/MergeStatic.ts';
 import { isClear } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 
@@ -21,6 +22,7 @@ function createCoin(): THREE.Group {
   stamp.rotation.x = Math.PI / 2;
   gold.emissive.set(0x6b4a00); // Reads on the night road
   coin.add(face, rim, stamp);
+  mergeStatic(coin, 'coin');
   return coin;
 }
 

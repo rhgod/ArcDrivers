@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { viewport } from './Viewport.ts';
 import { allPanicFaces } from '../models/PanicFace.ts';
 import { animatePickup, createPickup } from '../models/PickupModels.ts';
 import { isClear } from './RoadPath.ts';
@@ -67,6 +68,7 @@ const MAX_COMBO_SECONDS = 2.5;
 // clear road at any speed; with a fixed time a fast run would never find a gap long enough
 const COMBO_FULL_TIME_SPEED = 300 / KMH_PER_SPEED;
 const LEADERBOARD_ROWS = 5;
+const SCORE_WRITE_SECONDS = 0.03;
 const RIVAL_ROWS = 100; // The most the table gives at once
 const MILESTONE_TOAST_MS = 1800;
 const ENDING_TAP_DELAY_MS = 600;
@@ -262,6 +264,7 @@ export class Game {
   controlsToastTimeout: ReturnType<typeof setTimeout> | null;
   toastTimeout: ReturnType<typeof setTimeout> | null;
   lastScoreText: string;
+  scoreWrittenAt = 0;
   lastSpeedText: string;
   previews: CharacterPreviews;
 
@@ -509,13 +512,16 @@ export class Game {
       models.add(createPickup(char));
       world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
     }
-    models.add(...allPanicFaces());
+    models.add(...allPanicFaces(), ...this.effects.warmUpModels(), createPoliceOfficer());
     models.add(this.coins.model(), createTank(), createPoliceCar(), createSoldier(), createGhost(CHARACTERS[0], CHARACTERS[0].name).group);
     world.renderer.initTexture(world.getBackdrop([POLICE_COLOR], true));
     models.traverse((part) => { part.frustumCulled = false; });
     this.effects.smoke(new THREE.Vector3(0, 0, -20), { count: 1, life: 0.01 });
     world.scene.add(models);
+    const hidden = !world.environment.visible;
+    world.environment.visible = true; // The road's own shaders too, not on the first frame of the first drive
     world.render();
+    world.environment.visible = !hidden;
     world.scene.remove(models);
     this.previews.warmUp(this.cutInFaceEl);
   }
@@ -772,6 +778,7 @@ export class Game {
   setMenu(menu: MenuScreen | null): void {
     this.menu = menu;
     getElement('#game-root').classList.toggle('in-menu', menu !== null);
+    getElement('#game-root').classList.toggle('on-welcome', menu === 'welcome');
     for (const [name, screen] of Object.entries(this.menuScreens)) screen.classList.toggle('hidden', name !== menu);
     this.previews.setActive(menu === 'select');
     this.crew.visible = menu === 'welcome';
@@ -1171,6 +1178,7 @@ export class Game {
     if (this.paused === paused || (paused && this.state !== 'playing')) return;
     this.paused = paused;
     this.pauseScreenEl.classList.toggle('hidden', !paused);
+    getElement('#game-root').classList.toggle('is-paused', paused);
     this.pauseButtonEl.hidden = paused || this.state !== 'playing';
     this.reportRace(); // The race goes on without a paused player
     if (paused) {
@@ -1505,6 +1513,7 @@ export class Game {
     this.powerUpFxTimer = 0;
 
     this.recorderEl.hidden = char.id !== 'alper';
+    getElement('#game-root').classList.toggle('recording', char.id === 'alper');
     if (char.id === 'alper') {
       this.audio.wheelie();
       this.setViewers(800 + Math.random() * 700);
@@ -1547,7 +1556,8 @@ export class Game {
   }
 
   updateRecorder(): void {
-    this.recorderTimeEl.textContent = `00:${(this.powerSeconds - this.powerUpRemaining).toFixed(1).padStart(4, '0')}`;
+    const time = `00:${(this.powerSeconds - this.powerUpRemaining).toFixed(1).padStart(4, '0')}`;
+    if (this.recorderTimeEl.textContent !== time) this.recorderTimeEl.textContent = time;
     this.recorderChargeEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / this.powerSeconds)})`;
     this.recorderBatteryEl.classList.toggle('low', this.powerUpRemaining < POWERUP_WARNING);
   }
@@ -1576,6 +1586,7 @@ export class Game {
     this.powerGrace = 0;
     this.graceRing.visible = false;
     this.recorderEl.hidden = true;
+    getElement('#game-root').classList.remove('recording');
     this.powerFrameEl.classList.remove('active', 'expiring');
     if (!this.powerUp) {
       this.powerHudEl?.classList.add('hidden');
@@ -1797,9 +1808,9 @@ export class Game {
     this.comboMultEl.textContent = `x${this.combo}`;
     this.comboPoolEl.textContent = `+${this.comboPool.toLocaleString('tr-TR')}`;
     this.comboEl.style.setProperty('--heat', String(heat));
-    this.comboEl.className = 'combo';
-    void this.comboEl.offsetWidth; // Restart the pop for every trick
-    this.comboEl.className = `combo active${this.combo === MAX_COMBO ? ' maxed' : ''}`;
+    // The pop restarts with every trick: `again` swaps in twin animations. Forcing a layout to restart it cost a frame.
+    const again = this.comboEl.classList.contains('active') && !this.comboEl.classList.contains('again');
+    this.comboEl.className = `combo active${again ? ' again' : ''}${this.combo === MAX_COMBO ? ' maxed' : ''}`;
   }
 
   updateCombo(dt: number): void {
@@ -1841,8 +1852,8 @@ export class Game {
   screenPoint(position: THREE.Vector3): { x: number; y: number } {
     const point = new THREE.Vector3(position.x, 0.9, position.z).project(this.world.camera);
     return {
-      x: (THREE.MathUtils.clamp(point.x, -0.85, 0.85) * 0.5 + 0.5) * window.innerWidth,
-      y: (-THREE.MathUtils.clamp(point.y, -0.7, 0.85) * 0.5 + 0.5) * window.innerHeight,
+      x: (THREE.MathUtils.clamp(point.x, -0.85, 0.85) * 0.5 + 0.5) * viewport.width,
+      y: (-THREE.MathUtils.clamp(point.y, -0.7, 0.85) * 0.5 + 0.5) * viewport.height,
     };
   }
 
@@ -2221,7 +2232,8 @@ export class Game {
     // Speech runs on wall-clock time, so carry it across pauses and hidden tabs
     if (gap > 250) this.bubbles.delay(gap);
     this.lastFrame = timestamp;
-    if (this.state === 'playing' && gap <= 250) this.world.adaptResolution(gap);
+    // Cinematics draw a second picture on top, which says nothing about how the drive itself runs
+    if (this.state === 'playing' && !this.cinematics.active && gap <= 250) this.world.adaptResolution(gap);
     if (this.state === 'playing') this.fpsMeter?.addFrame(gap, this.world.getPixelRatio());
     this.frameDt = rawDt;
     this.totalTime += rawDt;
@@ -2514,7 +2526,9 @@ export class Game {
       this.shownScore += (this.score - this.shownScore) * (1 - Math.exp(-rawDt * 7));
       if (this.score - this.shownScore < 1) this.shownScore = this.score;
       const scoreText = this.compact ? String(Math.floor(this.shownScore)) : formatScore(this.shownScore);
-      if (scoreText !== this.lastScoreText) {
+      // The count runs up fast enough to read as moving at 30 writes a second, at half the layout work of every frame
+      if (scoreText !== this.lastScoreText && this.totalTime - this.scoreWrittenAt >= SCORE_WRITE_SECONDS) {
+        this.scoreWrittenAt = this.totalTime;
         this.lastScoreText = scoreText;
         this.scoreEl.textContent = scoreText;
       }

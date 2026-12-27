@@ -154,6 +154,7 @@ export class Cinematics {
   beginShot(profile: Character | 'police'): void {
     this.inShot = true;
     this.bars.classList.add('active');
+    this.bars.closest('#game-root')!.classList.add('in-shot');
     this.onShotStart?.(profile);
   }
 
@@ -161,6 +162,7 @@ export class Cinematics {
     if (!this.inShot) return;
     this.inShot = false;
     this.bars.classList.remove('active');
+    this.bars.closest('#game-root')!.classList.remove('in-shot');
     this.onShotEnd?.();
   }
 
