@@ -1,6 +1,14 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.15.0',
+    title: 'Pembe panik',
+    notes: [
+      'Börta gücünü kullanınca kaçacak araçların üstünde pembe, korkmuş bir yüz çıkıyor.',
+      'Yüzü olmayan araçlar yolunda kalıyor; kombonu ona göre kur.',
+    ],
+  },
+  {
     version: '0.14.0',
     title: 'Yenilenen arayüz',
     notes: [
