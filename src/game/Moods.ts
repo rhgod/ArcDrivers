@@ -37,6 +37,19 @@ export function drawMood(mood: Mood): string {
   </svg>`;
 }
 
+const parsed = new Map<Mood, Element>();
+
+/** A copy of the drawing, parsed once: reading the markup again on every near miss costs part of a frame. */
+function moodFace(mood: Mood): Node {
+  let face = parsed.get(mood);
+  if (!face) {
+    const holder = document.createElement('div');
+    holder.innerHTML = drawMood(mood); // Our own markup, nothing from players
+    parsed.set(mood, face = holder.firstElementChild!);
+  }
+  return face.cloneNode(true);
+}
+
 // Chance of each on a near miss; the rest of the time the driver keeps a straight face
 const CHANCES: [Mood, number][] = [['surprised', 0.3], ['scared', 0.2], ['angry', 0.1]];
 const LEAVE_MS = 240;
@@ -73,7 +86,7 @@ export class MoodStickers {
     if (!sticker) {
       sticker = document.createElement('div'); // Not a span: the combo styles those
       sticker.className = `mood-sticker ${mood}`;
-      sticker.innerHTML = `${drawMood(mood)}<b></b>`; // Our own markup, nothing from players
+      sticker.append(moodFace(mood), document.createElement('b'));
       this.listEl.append(sticker);
     }
     const landed = sticker;
@@ -85,7 +98,7 @@ export class MoodStickers {
 
     const face = document.createElement('div');
     face.className = 'near-face';
-    face.innerHTML = drawMood(mood);
+    face.append(moodFace(mood));
     this.layerEl.append(face);
     const { width, unit, face: faceWidth, slot: end } = this.measure(face, target);
     const half = faceWidth / 2 + 26 * unit;
