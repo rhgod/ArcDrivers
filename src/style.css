@@ -556,15 +556,20 @@ button { cursor: pointer; }
 }
 
 
-/* A traffic driver's feelings: a cut-paper face jumps from the car onto the combo counter and stays as a sticker */
-.mood-flight { position: absolute; left: 0; top: 0; z-index: 5; width: 4rem; pointer-events: none; }
-.mood-flight svg, .mood-sticker svg { display: block; width: 100%; overflow: visible; }
+/* A near miss: strokes of wind along the passed car (NearMissWind.ts) and now and then its driver's cut-paper face, which
+   flies to the combo counter and stays there as a sticker. Sizes are in em, so the layer's font size scales them */
+.near-miss { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; font-size: 1.65rem; }
+.near-wind { position: absolute; width: 100%; height: 100%; }
+.near-wind path { fill: var(--paper); stroke: var(--ink); stroke-linejoin: round; paint-order: stroke fill; }
+.near-wind .stage { fill: var(--stage); }
+.near-face { position: absolute; left: 0; top: 0; width: 2.75em; will-change: transform; }
+.near-face svg, .mood-sticker svg { display: block; width: 100%; overflow: visible; }
 .combo-moods { position: absolute; top: 100%; left: 0; right: 0; z-index: 2; display: flex; justify-content: center; gap: .625rem; margin-top: .5rem; } /* Outside the flow, so the flames keep their size */
 .mood-sticker { position: relative; width: 3.875rem; rotate: -7deg; visibility: hidden; }
 .mood-sticker:nth-child(2n) { rotate: 6deg; }
 .mood-sticker.stuck { visibility: visible; }
 .mood-sticker b { position: absolute; right: -.5625rem; bottom: -.375rem; padding: 1px .375rem 2px; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); font: 900 var(--fs-l)/1 var(--display); rotate: 5deg; }
-#game-root:has(.cinema-bars.active) .mood-flight, #game-root.in-menu .mood-flight { display: none; }
+#game-root:has(.cinema-bars.active) .near-miss, #game-root.in-menu .near-miss { display: none; }
 @media (prefers-reduced-motion: reduce) { .mood-sticker { rotate: none; } }
 
 /* Compact HUD (phones): only the edges of the picture are used. Score top left, pause top right, the combo as a ring
@@ -594,15 +599,24 @@ button { cursor: pointer; }
 .compact .lb-me .race-rank { border-color: var(--paper); }
 .compact .race-short { display: block; font-size: var(--fs-xs); white-space: nowrap; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
 
-.compact .combo { right: .5rem; top: 3.25rem; width: 3.625rem; zoom: 1; transform: none; }
-.compact .combo :is(.combo-flames, small, .combo-bar) { display: none; }
-.compact .combo strong { display: grid; place-items: center; width: 3.25rem; height: 3.25rem; padding: 0; border-radius: 50%; font-size: var(--fs-l); -webkit-text-stroke: 0; background: radial-gradient(circle, var(--ink) 0 1.25rem, transparent 1.3125rem), conic-gradient(var(--paper) calc(var(--left, 1) * 1turn), var(--ink) 0); }
-.compact .combo.burned strong { font-size: var(--fs-xs); }
-.compact .combo span { margin-top: .3125rem; padding: 1px .3125rem 2px; color: var(--paper); background: var(--ink); font-size: var(--fs-s); }
-.compact .combo-moods { position: static; flex-direction: column; align-items: center; gap: .375rem; }
-.compact .mood-sticker { width: 1.875rem; }
-.compact .mood-sticker b { right: -.625rem; bottom: -.25rem; padding: 0 3px 1px; border-width: 1.5px; font-size: var(--fs-xs); }
-.compact .mood-flight { width: 2.5rem; }
+.compact .near-miss { font-size: 1rem; }
+.compact .combo { right: .5rem; top: 4.625rem; width: 7rem; zoom: 1; transform: none; }
+.compact .combo small:not(.near) { display: none; }
+.compact .combo small.near { position: absolute; right: calc(100% + .25rem); top: 3.5rem; margin: 0; padding: 2px .5rem; font-size: var(--fs-s); } /* Beside the counter: below it are the stickers and the messages */
+.compact .combo strong { padding: 0; font-size: 3.5rem; letter-spacing: .045em; -webkit-text-stroke-width: .5625rem; rotate: -5deg; scale: calc(.9 + var(--heat) * .22); }
+.compact .combo.burned strong { font-size: 1.75rem; line-height: 1.72; letter-spacing: 0; -webkit-text-stroke-width: .3125rem; }
+.compact .combo span { margin-top: .25rem; padding: .125rem .625rem .1875rem; font-size: var(--fs-l); box-shadow: 0 0 0 2px var(--ink); rotate: -3deg; }
+.compact .combo-bar { width: 5.625rem; height: .75rem; margin-top: .375rem; rotate: -3deg; }
+.compact .combo-bar div { background: var(--stage); }
+.compact .combo.low .combo-bar div { animation: combo-low .22s steps(1) infinite; }
+.compact .combo.low strong { animation: combo-shake .12s linear infinite alternate; }
+@keyframes combo-low { 50% { background: var(--paper); } }
+.compact .combo-flames { top: calc(-.1rem - var(--heat) * 2.25rem); bottom: auto; width: calc(6rem + var(--heat) * 2.4rem); height: calc(4.4rem + var(--heat) * 2.25rem); margin-left: calc(-3rem - var(--heat) * 1.2rem); }
+.compact .combo-flames i:nth-child(1) { inset: -.5rem -.4375rem -.25rem; }
+.compact .combo.maxed::after { content: 'MAKS'; position: absolute; right: -.125rem; top: -.875rem; z-index: 3; padding: 1px .3125rem; color: var(--ink); background: var(--paper); font: 900 var(--fs-xs)/1.1 var(--display); box-shadow: 0 0 0 2px var(--ink); rotate: 8deg; }
+.compact .combo-moods { position: static; gap: .25rem; margin: .5rem .375rem 0 0; }
+.compact .mood-sticker { width: 2rem; }
+.compact .mood-sticker b { right: -.4375rem; bottom: -.25rem; padding: 0 3px 1px; border-width: 1.5px; font-size: var(--fs-xs); }
 
 /* Alper's camera owns the top left corner */
 .compact:has(.recorder:not([hidden])) .hud-score { top: 3.25rem; }

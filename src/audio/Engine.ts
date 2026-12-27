@@ -13,6 +13,7 @@ const LOOPS = [{ url: lowUrl, hz: 43.5, seconds: 11 }, { url: highUrl, hz: 70, s
 /** Engine tone at full revs, in Hz. */
 const TOP_HZ = 108;
 const VOLUME = 0.008;
+const PASS_VOLUME = 0.1;
 const PITCH = { car: 1, bike: 1.6, tank: 0.6 };
 /**
  * Seconds spent pulling in each gear, shortest first. The revs climb on the clock and not on road speed, which barely
@@ -127,6 +128,34 @@ export class Engine {
 
   rev(): void {
     this.revs = 1;
+  }
+
+  /** Another car going by: the same recording, its tone dropping as it falls behind. `side` is -1 for left, 1 for right. */
+  passBy(closeness: number, side: number, output: AudioNode): void {
+    const buffer = this.loops[1]?.source.buffer;
+    if (!buffer) return;
+    const now = this.context.currentTime;
+    const peak = now + 0.07;
+    const end = now + 0.42;
+    const source = this.context.createBufferSource();
+    source.buffer = buffer;
+    const pitch = 1.9 + Math.random() * 0.4;
+    source.playbackRate.setValueAtTime(pitch, now);
+    source.playbackRate.setValueAtTime(pitch, peak - 0.03);
+    source.playbackRate.exponentialRampToValueAtTime(pitch * 0.62, peak + 0.13);
+    const filter = this.context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(5200, peak);
+    filter.frequency.exponentialRampToValueAtTime(700, end);
+    const gain = this.context.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(PASS_VOLUME * (0.55 + 0.45 * closeness), peak);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    const pan = this.context.createStereoPanner();
+    pan.pan.value = side * 0.55;
+    source.connect(filter).connect(gain).connect(pan).connect(output);
+    source.start(now, Math.random() * (buffer.duration - 1.5));
+    source.stop(end + 0.02);
   }
 
   /** Silences the engine at once and forgets the last run. */

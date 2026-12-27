@@ -37,7 +37,8 @@ export function drawMood(mood: Mood): string {
 
 // Chance of each on a near miss; the rest of the time the driver keeps a straight face
 const CHANCES: [Mood, number][] = [['surprised', 0.3], ['scared', 0.2], ['angry', 0.1]];
-const FLIGHT_MS = 650;
+const LEAVE_MS = 240;
+const FLY_MS = 280;
 // What a sticker is worth when its combo is banked: the rarer the face, the more (100, 150, 300)
 const RARITY_POINTS = 30;
 const points = (mood: Mood): number => Math.round(RARITY_POINTS / CHANCES.find(([name]) => name === mood)![1]);
@@ -50,14 +51,16 @@ export function rollMood(roll = Math.random()): Mood | null {
   return null;
 }
 
+type Point = { x: number; y: number };
+
 /** Faces stuck onto the combo counter, one sticker per mood with how many the running combo has collected. */
 export class MoodStickers {
-  readonly rootEl = document.querySelector<HTMLElement>('#game-root')!;
+  readonly layerEl = document.querySelector<HTMLElement>('#near-miss')!;
   readonly listEl = document.querySelector<HTMLElement>('#combo-moods')!;
   readonly counts = new Map<Mood, number>();
 
-  /** The face pops where the car is and flies to its sticker. */
-  add(mood: Mood, from: { x: number; y: number }): void {
+  /** The face pops up over the car just passed, on its outer side, and flies to its sticker by way of `target`, the points. */
+  add(mood: Mood, car: Point, side: number, target: Element): void {
     const count = (this.counts.get(mood) ?? 0) + 1;
     this.counts.set(mood, count);
     let sticker = this.listEl.querySelector<HTMLElement>(`.${mood}`);
@@ -67,35 +70,47 @@ export class MoodStickers {
       sticker.innerHTML = `${drawMood(mood)}<b></b>`; // Our own markup, nothing from players
       this.listEl.append(sticker);
     }
-    const badge = sticker.querySelector('b')!;
+    const landed = sticker;
     const land = (): void => {
-      badge.textContent = `×${this.counts.get(mood) ?? count}`;
-      sticker.classList.add('stuck');
-      sticker.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' });
+      landed.querySelector('b')!.textContent = `×${this.counts.get(mood) ?? count}`;
+      landed.classList.add('stuck');
     };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return land();
 
     const face = document.createElement('div');
-    face.className = 'mood-flight';
+    face.className = 'near-face';
     face.innerHTML = drawMood(mood);
-    this.rootEl.append(face);
-    const slot = sticker.getBoundingClientRect();
-    const at = (x: number, y: number, scale: number): string => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(-8deg) scale(${scale})`;
-    const flight = face.animate([
-      { transform: at(from.x, from.y, 0.4) },
-      { transform: at(from.x, from.y, 1.2), offset: 0.3 },
-      { transform: at(from.x, from.y, 1), offset: 0.45, easing: 'cubic-bezier(.5, 0, .8, .6)' },
-      { transform: at(slot.x + slot.width / 2, slot.y + slot.height / 2, 0.7) },
-    ], { duration: FLIGHT_MS, fill: 'forwards' });
-    flight.onfinish = () => {
+    this.layerEl.append(face);
+    const width = window.innerWidth;
+    const unit = parseFloat(getComputedStyle(this.layerEl).fontSize) / 16; // Its size follows the screen in style.css
+    const half = face.offsetWidth / 2 + 26 * unit;
+    const rest = { x: Math.min(width - half, Math.max(half, car.x + side * 28 * unit)), y: car.y };
+    const slot = target.getBoundingClientRect();
+    const end = { x: slot.x + slot.width / 2, y: slot.y + slot.height / 2 };
+    const at = ({ x, y }: Point, scale: number): string => `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${10 - side * 5}deg) scale(${scale})`;
+    // Flies up along the edge of the picture, not across the road
+    const curve = (t: number): Point => ({
+      x: (1 - t) ** 2 * rest.x + 2 * t * (1 - t) * (width + 95 * unit) + t * t * end.x,
+      y: (1 - t) ** 2 * rest.y + 2 * t * (1 - t) * (rest.y - 20) + t * t * end.y,
+    });
+    const total = LEAVE_MS + FLY_MS;
+    face.animate([
+      { transform: at(car, 0), offset: 0 },
+      { transform: at(car, 0.05), offset: 40 / total, easing: 'ease-out' },
+      { transform: at(rest, 1.14), offset: 170 / total },
+      { transform: at(rest, 1), offset: LEAVE_MS / total, easing: 'ease-in' },
+      ...[0.25, 0.5, 0.75].map((t) => ({ transform: at(curve(t), 1 - 0.65 * t), offset: (LEAVE_MS + FLY_MS * Math.sqrt(t)) / total })),
+      { transform: at(end, 0.35), offset: 1 },
+    ], { duration: total, fill: 'forwards' }).onfinish = () => {
       face.remove();
       land();
+      landed.animate([{ scale: 1.5 }, { scale: 1 }], { duration: 220, easing: 'ease-out' });
     };
   }
 
   /** Puts any face still in the air straight onto its sticker. */
   land(): void {
-    for (const face of this.rootEl.querySelectorAll('.mood-flight')) for (const flight of face.getAnimations()) flight.finish();
+    for (const face of this.layerEl.querySelectorAll('.near-face')) for (const flight of face.getAnimations()) flight.finish();
   }
 
   /** For a combo that ends well: every sticker turns into its points, and the total is returned. */
@@ -113,7 +128,7 @@ export class MoodStickers {
 
   /** Drops the faces still in the air; they must not land after this. */
   ground(): void {
-    for (const face of this.rootEl.querySelectorAll('.mood-flight')) {
+    for (const face of this.layerEl.querySelectorAll('.near-face')) {
       for (const flight of face.getAnimations()) flight.cancel();
       face.remove();
     }

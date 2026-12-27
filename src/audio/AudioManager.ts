@@ -448,8 +448,9 @@ export class AudioManager {
   }
 
   /** The rush of a car going by: louder and higher the closer it was, from 0 to 1. */
-  whoosh(closeness: number): void {
-    this.noiseBurst({ duration: 0.34, filterType: 'bandpass', frequency: 420, endFreq: 1100 + 1500 * closeness, q: 1.1, volume: 0.04 + 0.14 * closeness });
+  whoosh(closeness: number, side: number): void {
+    this.noiseBurst({ duration: 0.3, filterType: 'bandpass', frequency: 1500 + 900 * closeness, endFreq: 420, q: 0.8, volume: 0.03 + 0.05 * closeness });
+    if (this.enabled && this.runGain) this.engine?.passBy(closeness, side, this.runGain);
   }
 
   drift() {

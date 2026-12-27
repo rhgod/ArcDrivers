@@ -17,6 +17,7 @@ import { RaceScreen } from './RaceScreen.ts';
 import { ShareCard } from './ShareCard.ts';
 import { ReleaseNotes } from './ReleaseNotes.ts';
 import { MoodStickers, rollMood } from './Moods.ts';
+import { NearMissWind } from './NearMissWind.ts';
 import { CharacterPreviews } from './CharacterPreviews.ts';
 import { AudioManager } from '../audio/AudioManager.ts';
 import { LeaderboardService } from './LeaderboardService.ts';
@@ -229,6 +230,7 @@ export class Game {
   shareCard: ShareCard;
   releaseNotes: ReleaseNotes;
   moodStickers: MoodStickers;
+  nearMissWind: NearMissWind;
   compact = false; // Small screens keep only the edges of the picture for the HUD
   traffic: Traffic;
   obstacles: Obstacles;
@@ -395,7 +397,7 @@ export class Game {
     this.traffic = new Traffic(this.world.scene, {
       getRoadBlocks,
       onCollision: (hitVehicle) => this.handleCrash(hitVehicle),
-      onNearMiss: (position) => this.nearMiss(position),
+      onNearMiss: (vehicle) => this.nearMiss(vehicle),
       onSmash: (pos) => {
         this.audio.drift();
         this.landTrick('smash');
@@ -486,6 +488,7 @@ export class Game {
     this.shareCard = new ShareCard();
     this.releaseNotes = new ReleaseNotes();
     this.moodStickers = new MoodStickers();
+    this.nearMissWind = new NearMissWind();
     this.bindUI();
     this.fitScreen();
     window.addEventListener('resize', () => this.fitScreen());
@@ -1794,6 +1797,7 @@ export class Game {
     this.hunt?.trick(kind, this.combo, this.elapsed);
     this.audio.comboStep(this.combo);
     this.shakeAmount = Math.max(this.shakeAmount, heat * 0.13);
+    this.comboTrickEl.classList.toggle('near', kind === 'nearMiss' || kind === 'nearMissLive');
     this.comboTrickEl.textContent = `${label}  +${gained}`;
 
     this.comboMultEl.textContent = `x${this.combo}`;
@@ -1809,7 +1813,7 @@ export class Game {
     this.comboTimer -= dt;
     const left = Math.max(0, this.comboTimer / this.comboWindow);
     this.comboFillEl.style.transform = `scaleX(${left})`;
-    this.comboEl.style.setProperty('--left', left.toFixed(3)); // The compact HUD draws the time as a ring
+    this.comboEl.classList.toggle('low', left < 0.3);
     if (this.comboTimer > 0) return;
     const bonus = this.moodStickers.cashIn();
     this.score += this.comboPool + bonus;
@@ -1839,33 +1843,34 @@ export class Game {
     this.comboEl.className = `combo ${outcome}`;
   }
 
-  /** Where a spot above a car shows on screen, held inside the window: a car just passed may be off its edge. */
+  /** Where a car shows on screen, held inside the window: one just passed may be off its edge. */
   screenPoint(position: THREE.Vector3): { x: number; y: number } {
-    const point = new THREE.Vector3(position.x, 2.2, position.z).project(this.world.camera);
+    const point = new THREE.Vector3(position.x, 0.9, position.z).project(this.world.camera);
     return {
       x: (THREE.MathUtils.clamp(point.x, -0.85, 0.85) * 0.5 + 0.5) * window.innerWidth,
       y: (-THREE.MathUtils.clamp(point.y, -0.7, 0.85) * 0.5 + 0.5) * window.innerHeight,
     };
   }
 
-  nearMiss(position: THREE.Vector3): void {
+  nearMiss({ position, userData }: THREE.Group): void {
     if (this.invulnTimer > 0 || this.powerGrace > 0 || this.powerUp === 'umut') return; // No risk, no reward
     this.nearMisses++;
     // 1 for a brush, 0 for a full lane's width between them
     const beside = this.player ? Math.abs(position.x - this.player.position.x) : LANE_X[2];
-    this.audio.whoosh(THREE.MathUtils.clamp((LANE_X[2] - beside) / (LANE_X[2] - 1.6), 0, 1));
+    const closeness = THREE.MathUtils.clamp((LANE_X[2] - beside) / (LANE_X[2] - 1.6), 0, 1);
     if (this.powerUp === 'alper') {
       this.landTrick('nearMissLive');
       this.cheerLiveStream();
     } else {
       this.landTrick('nearMiss');
     }
+    const side = Math.sign(position.x - (this.player?.position.x ?? 0)) || 1;
+    this.audio.whoosh(closeness, side);
+    this.nearMissWind.blow(position, userData.halfLength ?? 2.35, side, (this.combo - 1) / (MAX_COMBO - 1));
     const mood = rollMood();
-    if (mood) this.moodStickers.add(mood, this.screenPoint(position));
+    if (mood) this.moodStickers.add(mood, this.screenPoint(position), side, this.comboPoolEl);
     // Only now and then, so the praise stays special
     if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
-    const point = new THREE.Vector3(position.x, 1.05, position.z + 1.5);
-    this.effects.burst({ position: point, count: 8, color: 0x74dfff, speed: 2.8, size: 0.08, life: 0.4, gravity: 0.7 });
   }
 
   showToast(message: string, duration = 1100): void {
@@ -2227,6 +2232,7 @@ export class Game {
     this.frameDt = rawDt;
     this.totalTime += rawDt;
     this.effects.update(rawDt);
+    this.nearMissWind.update(rawDt, this.world.camera);
 
     if (this.state === 'playing' && this.player) {
       // Near-freeze bullet-time slow-motion during cinematics so player never crashes or loses track!

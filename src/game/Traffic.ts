@@ -29,11 +29,13 @@ export const LONGEST_HALF_LENGTH = 3.45; // The bus
 type TrafficOptions = {
   getRoadBlocks?: () => RoadBlock[]; // Everything on the road, obstacles included
   onCollision?: (vehicle: THREE.Group) => void;
-  onNearMiss?: (position: THREE.Vector3) => void;
+  onNearMiss?: (vehicle: THREE.Group) => void;
   onSmash?: (position: THREE.Vector3) => void;
   onCrush?: (position: THREE.Vector3) => void;
   onScare?: (position: THREE.Vector3) => void;
 };
+
+const ROCK_SECONDS = 0.6;
 
 type TrafficEntry = {
   vehicle: THREE.Group;
@@ -47,6 +49,7 @@ type TrafficEntry = {
   face: THREE.Sprite | null; // Tells the player this car will flee
   faceAge: number;
   alongside: boolean;
+  rock: number; // Seconds left of swaying in the wind of a near miss
   fleeDir: number;
   knocked: boolean;
   knockVx: number;
@@ -107,6 +110,7 @@ export class Traffic {
       face: null,
       faceAge: 0,
       alongside: false,
+      rock: 0,
       fleeDir: 1,
       knocked: false,
       knockVx: 0,
@@ -208,6 +212,13 @@ export class Traffic {
         vehicle.rotation.z *= 0.95;
       }
 
+      if (item.rock > 0 && !item.fleeing) {
+        item.rock = Math.max(0, item.rock - dt);
+        // Looks only: it leans away and settles, but keeps its place on the road
+        const age = ROCK_SECONDS - item.rock;
+        vehicle.rotation.z = Math.sign(playerX - vehicle.position.x) * 0.13 * Math.sin(age * 19) * (item.rock / ROCK_SECONDS) ** 2;
+      }
+
       const dz = Math.abs(vehicle.position.z - playerZ);
       const dx = Math.abs(vehicle.position.x - playerX);
       const hitZ = vehicle.userData.halfLength ?? DEFAULT_HALF_LENGTH;
@@ -255,7 +266,8 @@ export class Traffic {
       if (dx < 2.9 && gap < Math.max(this.nearMissGap, worldSpeed * item.speed * NEAR_MISS_SECONDS) && vehicle.position.z < playerZ + hitZ) item.close = true;
       if (item.close && !item.near && !item.fleeing && gap <= 0 && dx >= HIT_WIDTH) {
         item.near = true;
-        this.onNearMiss?.(vehicle.position);
+        item.rock = ROCK_SECONDS;
+        this.onNearMiss?.(vehicle);
       }
       if (!item.passed && vehicle.position.z > playerZ + 4) {
         item.passed = true;
