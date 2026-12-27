@@ -79,6 +79,7 @@ const TRICKS = {
   crushObstacle: { label: 'ENGEL EZİLDİ', points: 180, steps: 1 },
 };
 const LEADERBOARD_ROWS = 5;
+const SCORE_WRITE_SECONDS = 0.03;
 const RIVAL_ROWS = 100; // The most the table gives at once
 const MILESTONE_TOAST_MS = 1800;
 const ENDING_TAP_DELAY_MS = 600;
@@ -273,6 +274,7 @@ export class Game {
   controlsToastTimeout: ReturnType<typeof setTimeout> | null;
   toastTimeout: ReturnType<typeof setTimeout> | null;
   lastScoreText: string;
+  scoreWrittenAt = 0;
   lastSpeedText: string;
   previews: CharacterPreviews;
 
@@ -1560,7 +1562,8 @@ export class Game {
   }
 
   updateRecorder(): void {
-    this.recorderTimeEl.textContent = `00:${(POWERUP_DURATION - this.powerUpRemaining).toFixed(1).padStart(4, '0')}`;
+    const time = `00:${(POWERUP_DURATION - this.powerUpRemaining).toFixed(1).padStart(4, '0')}`;
+    if (this.recorderTimeEl.textContent !== time) this.recorderTimeEl.textContent = time;
     this.recorderChargeEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / POWERUP_DURATION)})`;
     this.recorderBatteryEl.classList.toggle('low', this.powerUpRemaining < POWERUP_WARNING);
   }
@@ -2529,7 +2532,9 @@ export class Game {
       this.shownScore += (this.score - this.shownScore) * (1 - Math.exp(-rawDt * 7));
       if (this.score - this.shownScore < 1) this.shownScore = this.score;
       const scoreText = this.compact ? String(Math.floor(this.shownScore)) : formatScore(this.shownScore);
-      if (scoreText !== this.lastScoreText) {
+      // The count runs up fast enough to read as moving at 30 writes a second, at half the layout work of every frame
+      if (scoreText !== this.lastScoreText && this.totalTime - this.scoreWrittenAt >= SCORE_WRITE_SECONDS) {
+        this.scoreWrittenAt = this.totalTime;
         this.lastScoreText = scoreText;
         this.scoreEl.textContent = scoreText;
       }

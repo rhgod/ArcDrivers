@@ -856,9 +856,11 @@ button { cursor: pointer; }
 .time-hunt.low strong { color: var(--paper); background: #e0242c; }
 .time-hunt small { min-height: 1.625rem; margin-top: .25rem; font: 900 var(--fs-l)/1.2 var(--display); -webkit-text-stroke: .25rem var(--ink); paint-order: stroke fill; opacity: 0; }
 .time-hunt small:is(.gain, .loss) { animation: time-pop .9s ease-out; }
+.time-hunt small:is(.gain, .loss).again { animation-name: time-pop-again; }
 .time-hunt small.gain { color: #6dff8b; }
 .time-hunt small.loss { color: #ff6b5e; }
 @keyframes time-pop { 0% { opacity: 1; transform: scale(1.5); } 25% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-.375rem); } }
+@keyframes time-pop-again { 0% { opacity: 1; transform: scale(1.5); } 25% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-.375rem); } }
 #game-root.compact .time-hunt { top: .5rem; }
 #game-root.compact .time-hunt strong { min-width: 3.875rem; padding: 2px .625rem .25rem; font-size: var(--fs-xl); }
 #game-root.compact .time-hunt small { font-size: var(--fs-m); }
