@@ -2235,7 +2235,8 @@ export class Game {
     // Speech runs on wall-clock time, so carry it across pauses and hidden tabs
     if (gap > 250) this.bubbles.delay(gap);
     this.lastFrame = timestamp;
-    if (this.state === 'playing' && gap <= 250) this.world.adaptResolution(gap);
+    // Cinematics draw a second picture on top, which says nothing about how the drive itself runs
+    if (this.state === 'playing' && !this.cinematics.active && gap <= 250) this.world.adaptResolution(gap);
     if (this.state === 'playing') this.fpsMeter?.addFrame(gap, this.world.getPixelRatio());
     this.frameDt = rawDt;
     this.totalTime += rawDt;

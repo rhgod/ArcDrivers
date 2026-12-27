@@ -4,6 +4,8 @@ import { mergeStatic } from '../models/MergeStatic.ts';
 
 const SLOW_FRAME_MS = 20; // Under 50 FPS
 const RESOLUTION_SAMPLE_MS = 2000;
+const LATE_FRAME_MS = 25; // A 60 Hz screen that missed a beat takes 33
+const LATE_SHARE = 0.15; // Stutter shows long before the average gets slow
 const ROAD_HALF_VIEW = 5.3; // Three lanes and a kerb, in road units from the middle
 
 export type MapId = 'night' | 'day';
@@ -283,6 +285,7 @@ export class World {
   maxPixelRatio = 1.5; // High-DPI screens gain little beyond this
   sampledFrames = 0;
   sampledMs = 0;
+  lateFrames = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
@@ -595,16 +598,19 @@ export class World {
     return Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
   }
 
-  /** Trades sharpness for speed when frames keep coming late. Never goes back up, so the picture does not flicker. */
+  /** Trades sharpness for speed when frames keep coming late, even only some of them. Never goes back up, so the picture does not flicker. */
   adaptResolution(frameMs: number): void {
     if (this.getPixelRatio() <= 1) return;
     this.sampledFrames++;
     this.sampledMs += frameMs;
+    if (frameMs > LATE_FRAME_MS) this.lateFrames++;
     if (this.sampledMs < RESOLUTION_SAMPLE_MS) return;
     const average = this.sampledMs / this.sampledFrames;
+    const late = this.lateFrames / this.sampledFrames;
     this.sampledFrames = 0;
     this.sampledMs = 0;
-    if (average < SLOW_FRAME_MS) return;
+    this.lateFrames = 0;
+    if (average < SLOW_FRAME_MS && late < LATE_SHARE) return;
     this.maxPixelRatio = Math.max(1, this.getPixelRatio() - 0.25);
     this.renderer.setPixelRatio(this.maxPixelRatio);
   }
