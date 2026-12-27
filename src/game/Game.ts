@@ -64,6 +64,9 @@ const MAX_COMBO = 8;
 // Time to land the next trick; it tightens with the multiplier so that big pools do get banked
 const COMBO_SECONDS = 5;
 const MAX_COMBO_SECONDS = 2.5;
+// Above this speed the time shrinks in step with it. Cars are spaced by distance, so banking takes the same stretch of
+// clear road at any speed; with a fixed time a fast run would never find a gap long enough
+const COMBO_FULL_TIME_SPEED = 300 / KMH_PER_SPEED;
 // Every power is worth about the same over a run; measure all four drivers again before changing one of these.
 // The tank pays no near misses, so its crushes pay more than a brush does.
 const TRICKS = {
@@ -1783,7 +1786,7 @@ export class Game {
     this.combo = THREE.MathUtils.clamp(this.combo + steps, 1, MAX_COMBO);
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const heat = (this.combo - 1) / (MAX_COMBO - 1);
-    this.comboWindow = THREE.MathUtils.lerp(COMBO_SECONDS, MAX_COMBO_SECONDS, heat);
+    this.comboWindow = THREE.MathUtils.lerp(COMBO_SECONDS, MAX_COMBO_SECONDS, heat) * Math.min(1, COMBO_FULL_TIME_SPEED / this.speed);
     this.comboTimer = this.comboWindow;
     if (kind === 'nearMiss' || kind === 'nearMissLive') this.countProgress('nearMiss');
     if (kind === 'nearMissLive') this.countProgress('live');

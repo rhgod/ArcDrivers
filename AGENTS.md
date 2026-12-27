@@ -36,7 +36,7 @@ File names in `src/game/` mostly say what they hold. Not obvious:
 - First crash starts a police chase, a second during it ends the run.
 - Speed has no cap but growth slows. Normal mode only: banked combo points add up to 110 km/h (`momentumAt`), not extra power pay. Spawning goes by distance, not time.
 - Every spawn passes `canPlace` (`RoadPath.ts`) so a route stays open; long two-lane driving triggers roadwork.
-- Combo points are banked when the combo ends cleanly, lost on a crash.
+- Combo points are banked when the combo ends cleanly, lost on a crash. The time to the next trick shrinks with speed above 300 km/h, so a gap to bank in exists at any speed.
 - Power-up order: cinematic, line finishes in the bubble, effects and HUD, short invulnerability; the timer starts after it and near misses do not pay during it.
 - Balance: equal skill, about equal score (`TRICKS`); measure all four before changing a power. No trick raises the multiplier by more than one.
 - Alper: near misses pay more, never faster. Börta: only part of the traffic flees, fleers count for the combo, immune to obstacles. Burak: side hits free while drifting, not head-on or obstacles. Umut: tank crushes traffic and obstacles, its only pay; soldiers still hurt.

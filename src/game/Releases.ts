@@ -1,6 +1,14 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.17.0',
+    title: 'Hızlı kombo',
+    notes: [
+      '300 km/s üstünde kombo süresi hızla birlikte kısalıyor; puanını saydıracak boşluğu artık yüksek hızda da bulabilirsin.',
+      'Komboyu sürdürmek için hızlandıkça daha seri numara yapman gerekiyor.',
+    ],
+  },
+  {
     version: '0.16.0',
     title: 'Rüzgâr',
     notes: [
