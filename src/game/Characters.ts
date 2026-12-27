@@ -46,7 +46,7 @@ export const CHARACTERS: Character[] = [
     colorHex: 0xff641f,
     bodyLabel: 'Normal • Kısa siyah saç',
     stageColor: '#ff4a12',
-    power: 'Canlı yayın: tek teker, yakın geçişe fazla puan',
+    power: 'Canlı yayın: yakın geçiş ve yol fazla puan',
     selectLines: [
       'Tek teker mi? Hep tek teker!',
       'Beni seç, videoda sen de çıkarsın.',
@@ -77,7 +77,7 @@ export const CHARACTERS: Character[] = [
       ['Plaka nerede?', 'Kadraja yakışmıyordu.', 'Tutanağa çok yakışacak.'],
     ],
     shotTitle: 'TEK TEKER!',
-    shotHint: 'Araçların dibinden geç, daha çok puan al!',
+    shotHint: 'Yayındayken yol da, dibinden geçiş de fazla puan!',
     ambientLines: [
       'Tek tekerde şehir bir başka!',
       'Kameram kayıtta, devam!',
@@ -213,7 +213,7 @@ export const CHARACTERS: Character[] = [
     colorHex: 0x0f2d52,
     bodyLabel: 'Kaslı • Dalgalı siyah saç',
     stageColor: '#1f66ff',
-    power: 'Driftte yandan vurduğunu uçurur',
+    power: 'Driftte yol fazla puan, yandan vurduğunu uçurur',
     selectLines: [
       'Önce ısınma, sonra drift.',
       'Polo küçük, kaslar büyük.',

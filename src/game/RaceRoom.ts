@@ -1,7 +1,8 @@
 import { CHARACTERS } from './Characters.ts';
 import type { CharacterId } from './Characters.ts';
 import type { MapId } from './World.ts';
-import { METERS_PER_UNIT, POINTS_PER_METER, travelAt } from './Speed.ts';
+import { METERS_PER_UNIT, travelAt } from './Speed.ts';
+import { SCORING } from './Scoring.ts';
 
 // The same project as the leaderboard; without it the game offers no rooms
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
@@ -44,7 +45,7 @@ type Message = { topic: string; event: string; payload: Record<string, unknown>;
 type Presences = Record<string, { metas?: Record<string, unknown>[] }>;
 
 /** Points earned just by driving between two moments of a run. */
-const driven = (from: number, to: number): number => (travelAt(to) - travelAt(from)) * METERS_PER_UNIT * POINTS_PER_METER;
+const driven = (from: number, to: number): number => (travelAt(to) - travelAt(from)) * METERS_PER_UNIT * SCORING.perMeter;
 
 const randomBytes = (count: number): number[] => Array.from(crypto.getRandomValues(new Uint8Array(count)));
 

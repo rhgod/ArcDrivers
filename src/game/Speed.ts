@@ -1,3 +1,5 @@
+import { SCORING } from './Scoring.ts';
+
 /**
  * How fast a run goes: a curve over driving time, plus what a solo driver's banked combos add on top (`momentumAt`).
  * A race and Süre Avı use the time curve alone, so everyone who has driven equally long is equally far.
@@ -9,14 +11,12 @@ const SPEED_RAMP_SECONDS = 6;
 export const KMH_PER_SPEED = 5.6;
 /** Everything on the road moves in road units; the score and the HUD count metres. */
 export const METERS_PER_UNIT = KMH_PER_SPEED / 3.6;
-export const POINTS_PER_METER = 0.5;
 
-// Good driving brings the hard part sooner: up to 110 km/h on top, about two thirds of it after 20 000 combo points
+// Good driving brings the hard part sooner: up to 110 km/h on top, about two thirds of it after `SCORING.momentumPoints`
 const MOMENTUM_MAX_KMH = 110;
-const MOMENTUM_POINTS = 30000;
 
 /** Extra speed for the combo points banked in this run. */
-export const momentumAt = (points: number): number => (MOMENTUM_MAX_KMH / KMH_PER_SPEED) * -Math.expm1(-points / MOMENTUM_POINTS);
+export const momentumAt = (points: number): number => (MOMENTUM_MAX_KMH / KMH_PER_SPEED) * -Math.expm1(-points / SCORING.momentumPoints);
 
 export const speedAt = (elapsed: number): number => START_SPEED + SPEED_GAIN * Math.log1p(elapsed / SPEED_RAMP_SECONDS);
 

@@ -1,6 +1,15 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.18.0',
+    title: 'Yeni puan dengesi',
+    notes: [
+      'Kombo artık skoru uçurmuyor: yol da puanın yarısı kadar ediyor (metre başına 1 puan) ve numaralar daha ölçülü ödüyor.',
+      'Canlı yayında ve driftte metreler daha çok puan; drift uzadı, tank kısaldı.',
+      'Harf notları, kombo puanı görevi ve Süre Avı rekoru yeni puana göre güncellendi.',
+    ],
+  },
+  {
     version: '0.17.0',
     title: 'Hızlı kombo',
     notes: [

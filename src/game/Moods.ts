@@ -1,3 +1,5 @@
+import { SCORING } from './Scoring.ts';
+
 /** What a traffic driver feels when the player squeezes past. */
 export type Mood = 'angry' | 'scared' | 'surprised';
 
@@ -40,8 +42,7 @@ const CHANCES: [Mood, number][] = [['surprised', 0.3], ['scared', 0.2], ['angry'
 const LEAVE_MS = 240;
 const FLY_MS = 280;
 // What a sticker is worth when its combo is banked: the rarer the face, the more (100, 150, 300)
-const RARITY_POINTS = 30;
-const points = (mood: Mood): number => Math.round(RARITY_POINTS / CHANCES.find(([name]) => name === mood)![1]);
+const points = (mood: Mood): number => Math.round(SCORING.moodRarity / CHANCES.find(([name]) => name === mood)![1]);
 
 export function rollMood(roll = Math.random()): Mood | null {
   for (const [mood, chance] of CHANCES) {

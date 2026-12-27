@@ -33,7 +33,7 @@ const MISSIONS: Record<CharacterId, [Template, Template, Template]> = {
   ],
   burak: [
     { counter: 'smash', targets: [3, 6, 9], short: 'DRIFT VURUŞU', text: (n) => `Drift atarken ${n} aracı yoldan çıkar` },
-    { counter: 'bank', targets: [1500, 3000, 5000], run: true, short: 'KOMBO PUANI', text: (n) => `Tek komboda ${n} puan topla` },
+    { counter: 'bank', targets: [250, 450, 750], run: true, short: 'KOMBO PUANI', text: (n) => `Tek komboda ${n} puan topla` },
     { counter: 'escape', targets: [1, 2, 3], short: 'POLİSTEN KAÇ', text: (n) => `Polisten ${n} kez kurtul` },
   ],
   umut: [

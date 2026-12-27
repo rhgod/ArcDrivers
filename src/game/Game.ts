@@ -10,7 +10,8 @@ import { Effects } from './Effects.ts';
 import { Cinematics } from './Cinematics.ts';
 import { COMPACT_MAX_SIDE, getLineDuration, SpeechBubbles } from './SpeechBubbles.ts';
 import { PICKUP_HALF_LENGTH, PICKUP_SPAWN_Z, PICKUP_SPEED, RoadPlan } from './RoadPlan.ts';
-import { KMH_PER_SPEED, METERS_PER_UNIT, momentumAt, POINTS_PER_METER, speedAt, START_SPEED } from './Speed.ts';
+import { KMH_PER_SPEED, METERS_PER_UNIT, momentumAt, speedAt, START_SPEED } from './Speed.ts';
+import { POWER_METER, POWER_SECONDS, SCORING, TRICKS } from './Scoring.ts';
 import { createRoomCode, RaceRoom, readRoomCode } from './RaceRoom.ts';
 import { createGhost, RaceGhosts } from './RaceGhosts.ts';
 import { RaceScreen } from './RaceScreen.ts';
@@ -56,8 +57,6 @@ type MenuScreen = 'welcome' | 'select' | 'map' | 'over' | 'board' | 'room' | 'ga
 type GameState = 'ready' | 'playing' | 'ending' | 'over';
 type PowerUpId = CharacterId;
 type GameMode = 'normal' | 'timed';
-const POWERUP_DURATION = 6.2;
-const PICKUP_POINTS = 100;
 // Seconds of clear road before the next item; the wait starts only once the last item and its power are gone
 const PICKUP_WAIT = { min: 6, max: 20 };
 const MAX_COMBO = 8;
@@ -67,16 +66,6 @@ const MAX_COMBO_SECONDS = 2.5;
 // Above this speed the time shrinks in step with it. Cars are spaced by distance, so banking takes the same stretch of
 // clear road at any speed; with a fixed time a fast run would never find a gap long enough
 const COMBO_FULL_TIME_SPEED = 300 / KMH_PER_SPEED;
-// Every power is worth about the same over a run; measure all four drivers again before changing one of these.
-// The tank pays no near misses, so its crushes pay more than a brush does.
-const TRICKS = {
-  nearMiss: { label: 'YAKIN GEÇİŞ', points: 100, steps: 1 },
-  nearMissLive: { label: 'CANLI YAYINDA!', points: 140, steps: 1 }, // Alper's power protects him from nothing, so it pays more, without racing up the multiplier
-  scare: { label: 'PANİKLE KAÇTI', points: 60, steps: 1 }, // Börta's fleeing cars can't be brushed, so they count by themselves
-  smash: { label: 'YOLDAN ÇIKTI', points: 80, steps: 1 },
-  crush: { label: 'EZİLDİ', points: 220, steps: 1 },
-  crushObstacle: { label: 'ENGEL EZİLDİ', points: 180, steps: 1 },
-};
 const LEADERBOARD_ROWS = 5;
 const RIVAL_ROWS = 100; // The most the table gives at once
 const MILESTONE_TOAST_MS = 1800;
@@ -88,7 +77,7 @@ const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
   bad_name: 'Bu isim kullanılamıyor. Başka bir isim yaz.',
   bad_pin: 'PIN 4 rakam olmalı.',
 };
-const GRADES: [string, number][] = [['S', 25000], ['A', 12000], ['B', 5000], ['C', 0]];
+const GRADES: [string, number][] = [['S', 50000], ['A', 25000], ['B', 10000], ['C', 0]];
 // A crash brings the police; another one before they give up ends the run
 const POLICE_CHASE_DURATION = 12;
 const CRASH_GRACE_SECONDS = 1.65;
@@ -213,6 +202,7 @@ export class Game {
   powerUp: PowerUpId | null;
   pendingPowerUp: Character | null;
   powerUpRemaining: number;
+  powerSeconds = POWER_SECONDS.alper; // Length of the running power
   powerUpFxTimer: number;
   trailTimer: number;
   trails: { mesh: THREE.Mesh; life: number }[];
@@ -1510,7 +1500,8 @@ export class Game {
   beginPowerUp(char: Character): void {
     if (!this.player) return;
     this.powerUp = char.id;
-    this.powerUpRemaining = POWERUP_DURATION;
+    this.powerSeconds = POWER_SECONDS[char.id];
+    this.powerUpRemaining = this.powerSeconds;
     this.powerUpFxTimer = 0;
 
     this.recorderEl.hidden = char.id !== 'alper';
@@ -1556,8 +1547,8 @@ export class Game {
   }
 
   updateRecorder(): void {
-    this.recorderTimeEl.textContent = `00:${(POWERUP_DURATION - this.powerUpRemaining).toFixed(1).padStart(4, '0')}`;
-    this.recorderChargeEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / POWERUP_DURATION)})`;
+    this.recorderTimeEl.textContent = `00:${(this.powerSeconds - this.powerUpRemaining).toFixed(1).padStart(4, '0')}`;
+    this.recorderChargeEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / this.powerSeconds)})`;
     this.recorderBatteryEl.classList.toggle('low', this.powerUpRemaining < POWERUP_WARNING);
   }
 
@@ -1705,7 +1696,7 @@ export class Game {
       const dx = Math.abs(p.mesh.position.x - player.position.x);
       if (dz < 2.25 && dx < 1.9) {
         this.audio.pickup();
-        this.score += PICKUP_POINTS;
+        this.score += SCORING.pickup;
         this.hunt?.pickup(this.elapsed);
         this.effects.burst({
           position: p.mesh.position.clone().add(new THREE.Vector3(0, 1.4, 0)),
@@ -2260,7 +2251,7 @@ export class Game {
         this.powerUpRemaining -= rawDt;
         this.powerFrameEl.classList.toggle('expiring', this.powerUpRemaining < POWERUP_WARNING);
         if (this.powerFillEl) {
-          this.powerFillEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / POWERUP_DURATION)})`;
+          this.powerFillEl.style.transform = `scaleX(${Math.max(0, this.powerUpRemaining / this.powerSeconds)})`;
         }
         if (this.powerUp === 'alper') this.updateRecorder();
         if (this.powerUpRemaining <= 0) this.endPowerUp();
@@ -2274,7 +2265,7 @@ export class Game {
       this.speed = speed;
       const meters = simDt * speed * METERS_PER_UNIT;
       this.distance += meters;
-      this.score += meters * POINTS_PER_METER;
+      this.score += meters * SCORING.perMeter * (this.powerUp ? POWER_METER[this.powerUp] : 1);
       this.countProgress('distance', meters);
       this.updateCombo(simDt);
       this.checkMilestones();
@@ -2320,7 +2311,7 @@ export class Game {
         const baseY = this.player.userData.sideWinBaseY;
         const wins = this.player.userData.windows;
         if (wins && baseY !== undefined) {
-          const drop = Math.min(0.42, (POWERUP_DURATION - this.powerUpRemaining) * 0.9);
+          const drop = Math.min(0.42, (this.powerSeconds - this.powerUpRemaining) * 0.9);
           if (wins[0]) wins[0].position.y = baseY - drop;
           if (wins[2]) wins[2].position.y = baseY - drop;
         }
