@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { setHeadlightBeams } from '../models/ProceduralVehicles.ts';
-import { mergeStatic } from '../models/MergeStatic.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SLOW_FRAME_MS = 20; // Under 50 FPS
 const RESOLUTION_SAMPLE_MS = 2000;
@@ -9,6 +9,8 @@ const LATE_SHARE = 0.15; // Stutter shows long before the average gets slow
 const ROAD_HALF_VIEW = 5.3; // Three lanes and a kerb, in road units from the middle
 
 export type MapId = 'night' | 'day';
+
+type Building = { x: number; z: number; w: number; h: number; d: number; facade: number };
 
 type MapLook = {
   sky: THREE.CanvasTexture;
@@ -279,8 +281,13 @@ export class World {
   dayProps: THREE.Object3D[] = [];
   stageTextures: Map<string, THREE.CanvasTexture>;
   cityGroup!: THREE.Group;
-  city!: THREE.Mesh[];
-  lamps!: THREE.Group[];
+  city!: Building[];
+  facades!: THREE.InstancedMesh[];
+  roofs!: THREE.InstancedMesh;
+  lamps!: { side: number; z: number; tone: number }[];
+  posts!: THREE.InstancedMesh[]; // Poles, bulbs and light pools share their places
+  trunks!: THREE.InstancedMesh;
+  crowns!: THREE.InstancedMesh[];
   pullback = 1; // How much further back the driving camera sits on tall windows
   maxPixelRatio = 1.5; // High-DPI screens gain little beyond this
   sampledFrames = 0;
@@ -396,9 +403,14 @@ export class World {
   }
 
   addCity() {
-    this.city = [];
     this.cityGroup = new THREE.Group();
     this.environment.add(this.cityGroup);
+    this.addBuildings();
+    this.addStreet();
+  }
+
+  /** One instanced mesh per facade and one for the roofs: 24 buildings for four draw calls. */
+  addBuildings(): void {
     // Only 3 shared procedural building textures!
     this.facadeMats = this.looks.night.facades.map((map) => new THREE.MeshLambertMaterial({ map }));
     const { facadeMats } = this;
@@ -407,87 +419,106 @@ export class World {
     roofGeom.rotateY(Math.PI / 4);
     const roofMat = new THREE.MeshLambertMaterial({ color: 0xc4553a, flatShading: true });
 
+    this.city = [];
     for (let i = 0; i < 12; i++) {
-      const z = 34 - i * 16;
       for (const side of [-1, 1]) {
-        const w = 7 + ((i * 5) % 5);
-        const d = 10 + ((i * 3) % 4);
-        const h = 13 + ((i * 11 + (side > 0 ? 7 : 0)) % 24);
-        const building = new THREE.Mesh(unitBox, facadeMats[(i + (side > 0 ? 1 : 0)) % facadeMats.length]);
-        building.scale.set(w, h, d);
-        building.position.set(side * (13.8 + (i % 3) * 2.5), h / 2 - 0.15, z);
-        const roof = new THREE.Mesh(roofGeom, roofMat);
-        roof.scale.y = 3 / h; // The parent is stretched to the building's height
-        roof.position.y = 0.5 + 1.5 / h;
-        building.add(roof);
-        this.dayProps.push(roof);
-        this.cityGroup.add(building);
-        this.city.push(building);
+        this.city.push({
+          x: side * (13.8 + (i % 3) * 2.5),
+          z: 34 - i * 16,
+          w: 7 + ((i * 5) % 5),
+          h: 13 + ((i * 11 + (side > 0 ? 7 : 0)) % 24),
+          d: 10 + ((i * 3) % 4),
+          facade: (i + (side > 0 ? 1 : 0)) % facadeMats.length,
+        });
       }
     }
+    const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count: number): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false; // Its bounds would be those of where the buildings first stood
+      this.cityGroup.add(mesh);
+      return mesh;
+    };
+    this.facades = facadeMats.map((material, facade) => instanced(unitBox, material, this.city.filter((b) => b.facade === facade).length));
+    this.roofs = instanced(roofGeom, roofMat, this.city.length);
+    this.dayProps.push(this.roofs);
+    this.placeBuildings();
+  }
 
-    // Streetlamps with fake additive ground light pools (ZERO PointLights!)
-    this.lamps = [];
+  /** Nearest first, so the graphics chip can skip the pixels of the buildings behind. */
+  placeBuildings(): void {
+    this.city.sort((a, b) => b.z - a.z);
+    const matrix = new THREE.Matrix4();
+    const used = this.facades.map(() => 0);
+    this.city.forEach(({ x, z, w, h, d, facade }, i) => {
+      matrix.makeScale(w, h, d).setPosition(x, h / 2 - 0.15, z);
+      this.facades[facade].setMatrixAt(used[facade]++, matrix);
+      matrix.makeScale(w, 3, d).setPosition(x, h + 1.35, z);
+      this.roofs.setMatrixAt(i, matrix);
+    });
+    for (const mesh of [...this.facades, this.roofs]) mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * Streetlamps with fake additive ground light pools (ZERO PointLights!) and, by day, a tree beside each.
+   * Each part is one instanced mesh, so the whole street costs a handful of draw calls.
+   */
+  addStreet(): void {
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x3b444f });
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd292 });
-    const poolTex = makeLightPoolTexture();
     const poolMat = new THREE.MeshBasicMaterial({
-      map: poolTex,
+      map: makeLightPoolTexture(),
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const poleGeom = new THREE.BoxGeometry(0.14, 5.4, 0.14);
-    const armGeom = new THREE.BoxGeometry(1.15, 0.08, 0.1);
-    const bulbGeom = new THREE.BoxGeometry(0.45, 0.12, 0.28);
-    const poolGeom = new THREE.PlaneGeometry(5.6, 5.6);
-    const leafGeom = new THREE.IcosahedronGeometry(1, 0);
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0x7a5236 });
     const leafMats = [0x5f9c3f, 0x7fb04a].map((color) => new THREE.MeshLambertMaterial({ color, flatShading: true }));
 
+    // Shaped for a lamp on the left of the road; the ones on the right are turned about
+    const post = mergeGeometries([
+      new THREE.BoxGeometry(0.14, 5.4, 0.14).translate(0, 2.7, 0),
+      new THREE.BoxGeometry(1.15, 0.08, 0.1).translate(0.55, 5.32, 0),
+    ]);
+    const bulb = new THREE.BoxGeometry(0.45, 0.12, 0.28).translate(1.0, 5.22, 0);
+    const pool = new THREE.PlaneGeometry(5.6, 5.6).rotateX(-Math.PI / 2).translate(2.4, 0.015, 0);
+    const trunk = new THREE.BoxGeometry(0.14, 5.4, 0.14).scale(2.2, 0.4, 2.2).translate(0, 1.08, 0);
+    const crown = mergeGeometries([[2.7, 1.35], [3.9, 0.95]].map(([y, size]) => (
+      new THREE.IcosahedronGeometry(1, 0).scale(size, size, size).translate(0, y, 0)
+    )));
+
+    this.lamps = [];
     for (let i = 0; i < 7; i++) {
-      for (const side of [-1, 1]) {
-        const lamp = new THREE.Group();
-        const pole = new THREE.Mesh(poleGeom, poleMat);
-        pole.position.y = 2.7;
-        lamp.add(pole);
-
-        const arm = new THREE.Mesh(armGeom, poleMat);
-        arm.position.set(-side * 0.55, 5.32, 0);
-        lamp.add(arm);
-
-        const bulb = new THREE.Mesh(bulbGeom, bulbMat);
-        bulb.position.set(-side * 1.0, 5.22, 0);
-        lamp.add(bulb);
-
-        const pool = new THREE.Mesh(poolGeom, poolMat);
-        pool.rotation.x = -Math.PI / 2;
-        pool.position.set(-side * 2.4, 0.015, 0);
-        lamp.add(pool);
-        this.nightProps.push(pool);
-
-        // Daytime greenery beside each lamp
-        const tree = new THREE.Group();
-        const trunk = new THREE.Mesh(poleGeom, trunkMat);
-        trunk.scale.set(2.2, 0.4, 2.2);
-        trunk.position.y = 1.08;
-        tree.add(trunk);
-        for (const [y, size] of [[2.7, 1.35], [3.9, 0.95]]) {
-          const leaves = new THREE.Mesh(leafGeom, leafMats[(i + (side > 0 ? 1 : 0)) % 2]);
-          leaves.scale.setScalar(size);
-          leaves.position.y = y;
-          tree.add(leaves);
-        }
-        tree.position.set(side * 0.9, 0, 9);
-        lamp.add(tree);
-        this.dayProps.push(tree);
-
-        mergeStatic(lamp, `lamp:${side}`, [pool, tree]);
-        lamp.position.set(side * 8.1, 0, 26 - i * 26);
-        this.cityGroup.add(lamp);
-        this.lamps.push(lamp);
-      }
+      for (const side of [-1, 1]) this.lamps.push({ side, z: 26 - i * 26, tone: (i + (side > 0 ? 1 : 0)) % 2 });
     }
+    const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, count = this.lamps.length): THREE.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      this.cityGroup.add(mesh);
+      return mesh;
+    };
+    this.posts = [instanced(post, poleMat), instanced(bulb, bulbMat)];
+    const pools = instanced(pool, poolMat);
+    this.posts.push(pools);
+    this.trunks = instanced(trunk, trunkMat);
+    this.crowns = leafMats.map((material, tone) => instanced(crown, material, this.lamps.filter((lamp) => lamp.tone === tone).length));
+    this.nightProps.push(pools);
+    this.dayProps.push(this.trunks, ...this.crowns);
+    this.placeLamps();
+  }
+
+  placeLamps(): void {
+    const matrix = new THREE.Matrix4();
+    const used = [0, 0];
+    this.lamps.forEach(({ side, z, tone }, i) => {
+      matrix.makeRotationY(side < 0 ? 0 : Math.PI).setPosition(side * 8.1, 0, z);
+      for (const mesh of this.posts) mesh.setMatrixAt(i, matrix);
+      matrix.makeTranslation(side * 9, 0, z + 9); // The tree stands just outside its lamp
+      this.trunks.setMatrixAt(i, matrix);
+      this.crowns[tone].setMatrixAt(used[tone]++, matrix);
+    });
+    for (const mesh of [...this.posts, this.trunks, ...this.crowns]) mesh.instanceMatrix.needsUpdate = true;
   }
 
   setMap(map: MapId): void {
@@ -573,13 +604,15 @@ export class World {
     this.roadMat.map!.offset.y += movement / 20;
 
     for (const building of this.city) {
-      building.position.z += movement * 0.7;
-      if (building.position.z > 48) building.position.z -= 192;
+      building.z += movement * 0.7;
+      if (building.z > 48) building.z -= 192;
     }
+    this.placeBuildings();
     for (const lamp of this.lamps) {
-      lamp.position.z += movement;
-      if (lamp.position.z > 30) lamp.position.z -= 182;
+      lamp.z += movement;
+      if (lamp.z > 30) lamp.z -= 182;
     }
+    this.placeLamps();
   }
 
   /**

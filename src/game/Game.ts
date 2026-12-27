@@ -528,7 +528,10 @@ export class Game {
     models.traverse((part) => { part.frustumCulled = false; });
     this.effects.smoke(new THREE.Vector3(0, 0, -20), { count: 1, life: 0.01 });
     world.scene.add(models);
+    const hidden = !world.environment.visible;
+    world.environment.visible = true; // The road's own shaders too, not on the first frame of the first drive
     world.render();
+    world.environment.visible = !hidden;
     world.scene.remove(models);
     this.previews.warmUp(this.cutInFaceEl);
   }
