@@ -25,7 +25,7 @@ File names in `src/game/` mostly say what they hold. Not obvious:
 - Keep keyboard and touch controls working. Optional models keep the procedural fallback.
 - UI lengths are in `rem`; `Game.fitScreen` sets the root size from the window (phones: 16px). Text uses the `--fs-*` steps, sentences `--text`, everything else `--display`. One solid button per screen, the rest dark.
 - Every screen size plays the same (`Game.fitScreen`, `World.fitRoad`) and nothing sits on the road. `.compact` (short side <= `COMPACT_MAX_SIDE`) keeps the HUD at the edges, menus one column (two sideways), a thin radio line. Talk while driving never floats over the road: it goes to the radio box (`SpeechBubbles.updateRadio`); bubbles are for cinematics and menus. Check phone portrait and landscape, tablet and desktop after UI changes.
-- Traffic drivers never talk; only a near miss may draw a poster-style face (`Moods.ts`) that pays when the combo is banked, rarer pays more. Lines belong to the player's driver, police, soldiers and cinematics.
+- Traffic drivers never talk; only a near miss may draw a poster-style face (`Moods.ts`) that pays when the combo is banked, rarer pays more. The pink face over a car (`PanicFace.ts`) is not one of them: it marks who will flee from Börta. Lines belong to the player's driver, police, soldiers and cinematics.
 - Separate music, vehicle/effect and voice volumes; gameplay audio stops when a run ends.
 - Poster look: the game itself is black and white (`--brand` / `BRAND_COLOR`), the home screen uses all four drivers' colours (`--crew` / `CREW_COLORS`), `--stage` is the selected driver's colour. Keep CSS and TS values in sync.
 

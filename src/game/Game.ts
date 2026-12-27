@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { allPanicFaces } from '../models/PanicFace.ts';
 import { animatePickup, createPickup } from '../models/PickupModels.ts';
 import { isClear } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
@@ -512,6 +513,7 @@ export class Game {
       models.add(createPickup(char));
       world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
     }
+    models.add(...allPanicFaces());
     models.add(this.coins.model(), createTank(), createPoliceCar(), createSoldier(), createGhost(CHARACTERS[0], CHARACTERS[0].name).group);
     world.renderer.initTexture(world.getBackdrop([POLICE_COLOR], true));
     models.traverse((part) => { part.frustumCulled = false; });

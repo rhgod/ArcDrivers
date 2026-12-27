@@ -1,4 +1,5 @@
 import { createTrafficVehicle } from '../models/ProceduralVehicles.ts';
+import { createPanicFace, updatePanicFace } from '../models/PanicFace.ts';
 import * as THREE from 'three';
 import { canPlace } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
@@ -43,6 +44,8 @@ type TrafficEntry = {
   passed: boolean;
   fleeing: boolean;
   panics: boolean | null; // Decided once, when Börta's power-up first reaches this car
+  face: THREE.Sprite | null; // Tells the player this car will flee
+  faceAge: number;
   alongside: boolean;
   fleeDir: number;
   knocked: boolean;
@@ -101,6 +104,8 @@ export class Traffic {
       passed: false,
       fleeing: false,
       panics: null,
+      face: null,
+      faceAge: 0,
       alongside: false,
       fleeDir: 1,
       knocked: false,
@@ -183,6 +188,7 @@ export class Traffic {
       const distanceAhead = playerZ - vehicle.position.z;
       // BÖRTA POWER-UP: part of the traffic panics, takes fright and flees away from her!
       if (powerUp === 'borta') item.panics ??= this.rollPanic();
+      this.updateFace(item, dt, distanceAhead, powerUp === 'borta');
       if (powerUp === 'borta' && item.panics && distanceAhead < PANIC_DISTANCE && distanceAhead > -4) {
         if (!item.fleeing) {
           item.fleeing = true;
@@ -259,6 +265,23 @@ export class Traffic {
         this.vehicles.splice(i, 1);
       }
     }
+  }
+
+  /** Shows which cars will flee from the moment the power-up starts, well before they do. */
+  updateFace(item: TrafficEntry, dt: number, distanceAhead: number, active: boolean): void {
+    // Once the power-up is over, a car that has not fled yet stays in its lane and can be hit
+    if (!item.panics || distanceAhead <= 0 || (!active && !item.fleeing)) {
+      item.face?.removeFromParent();
+      item.face = null;
+      return;
+    }
+    if (!item.face) {
+      if (!active) return;
+      item.face = createPanicFace(item.vehicle);
+      item.faceAge = 0;
+    }
+    item.faceAge += dt;
+    updatePanicFace(item.face, item.faceAge, distanceAhead);
   }
 
   /** Is the player inside a car that could still hit them? */
