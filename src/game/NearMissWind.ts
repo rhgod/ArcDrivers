@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { viewport } from './Viewport.ts';
 
 const LIFE = 0.3; // Seconds from the first stroke to the last trace
 const SAMPLES = 34;
@@ -101,7 +102,7 @@ export class NearMissWind {
 
   /** The visible stretch of a stroke as a shape on the screen, pointed at both ends; `peak` below 1 puts its weight early, above 1 late. */
   draw({ path, line, peak }: Gust, width: number, from: number, to: number, drift: number, hold: number, camera: THREE.PerspectiveCamera): void {
-    const { innerWidth, innerHeight } = window;
+    const { width: innerWidth, height: innerHeight } = viewport;
     const metre = (innerHeight / 2) * camera.projectionMatrix.elements[5]; // Pixels a metre takes one metre away
     const xs: number[] = [];
     const ys: number[] = [];

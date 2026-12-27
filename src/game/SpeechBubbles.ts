@@ -78,6 +78,7 @@ export class SpeechBubbles {
   readonly radioNameEl = document.createElement('strong');
   readonly radioTextEl = document.createElement('span');
   onAir: BubbleEntry | null = null;
+  radioText = ''; // What the radio box last showed
 
   constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese, portrait, onRadioOpen }: {
     speakAnimalese?: (text: string, voice: string) => void;
@@ -291,11 +292,12 @@ export class SpeechBubbles {
     if (next && !this.usesRadio(next)) next = null;
     const opened = next !== null && next !== this.onAir;
     this.onAir = next;
-    this.radioEl.hidden = !next;
+    // This runs every frame: the page is only written to when something changes, or it is restyled each time
+    if (this.radioEl.hidden === Boolean(next)) this.radioEl.hidden = !next;
     if (!next) return;
-    this.radioEl.classList.toggle('reaction', next.variant === 'reaction');
-    this.radioEl.style.setProperty('--bubble-accent', next.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
     if (opened) {
+      this.radioEl.classList.toggle('reaction', next.variant === 'reaction');
+      this.radioEl.style.setProperty('--bubble-accent', next.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
       const name = next.element.querySelector('strong')!.textContent!;
       const face = this.portrait(name);
       this.radioNameEl.textContent = name;
@@ -304,7 +306,8 @@ export class SpeechBubbles {
       this.radioEl.classList.toggle('police', name === 'POLİS');
       this.onRadioOpen?.();
     }
-    this.radioTextEl.textContent = next.chars.slice(0, next.visibleChars).join('');
+    const text = next.chars.slice(0, next.visibleChars).join('');
+    if (text !== this.radioText) this.radioTextEl.textContent = this.radioText = text;
   }
 
   pinAtEdge(entry: BubbleEntry, now: number, x = Number.NaN, y = Number.NaN): void {
