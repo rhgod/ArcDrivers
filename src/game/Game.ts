@@ -520,7 +520,7 @@ export class Game {
       models.add(createPickup(char));
       world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
     }
-    models.add(...allPanicFaces());
+    models.add(...allPanicFaces(), ...this.effects.warmUpModels(), createPoliceOfficer());
     models.add(this.coins.model(), createTank(), createPoliceCar(), createSoldier(), createGhost(CHARACTERS[0], CHARACTERS[0].name).group);
     world.renderer.initTexture(world.getBackdrop([POLICE_COLOR], true));
     models.traverse((part) => { part.frustumCulled = false; });
