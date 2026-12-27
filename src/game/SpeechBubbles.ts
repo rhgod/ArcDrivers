@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const MAX_TRAFFIC_BUBBLES = 3;
 const TYPEWRITER_DELAY = 280;
+const MEASURE_EVERY_CHARS = 6;
 const TYPEWRITER_INTERVAL = 28;
 const FADE_DURATION = 200;
 const CINEMA_BAR_RATIO = 0.1; // Matches .cinema-bars in style.css
@@ -366,7 +367,10 @@ export class SpeechBubbles {
     entry.visibleChars += steps;
     entry.nextCharAt += steps * TYPEWRITER_INTERVAL;
     entry.line.textContent = entry.chars.slice(0, entry.visibleChars).join('');
-    entry.size = null;
+    // The box only steers edge clamping, so it is measured every few letters and once the line is complete
+    const measureAgain = entry.visibleChars === entry.chars.length
+      || Math.floor(entry.visibleChars / MEASURE_EVERY_CHARS) !== Math.floor(previousLength / MEASURE_EVERY_CHARS);
+    if (measureAgain) entry.size = null;
 
     if (entry.voice && (!this.usesRadio(entry) || entry === this.onAir)) {
       const newText = entry.chars.slice(previousLength, entry.visibleChars).join('');
