@@ -44,7 +44,7 @@ File names in `src/game/` mostly say what they hold. Not obvious:
 ## Performance rules
 
 - Mid-run geometry uses the `shared*` caches; anything first appearing mid-run goes in `Game.warmUp`.
-- Models go through `mergeStatic`; list parts that move, hide or recolour as `moving`. Reference: ~144 draw calls driving.
+- Models go through `mergeStatic`; list parts that move, hide or recolour as `moving`. Reference: ~85 draw calls driving; repeated scenery is instanced (`World`).
 - While driving, never read layout (`offsetWidth`, `getBoundingClientRect`, `window.innerWidth`: use `Viewport.ts`) or rewrite unchanged DOM. Near misses grow with speed, so their cost does too. State selectors are root classes, not `:has()`.
 
 ## Leaderboard
