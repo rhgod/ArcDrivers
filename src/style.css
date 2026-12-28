@@ -360,15 +360,17 @@ button { cursor: pointer; }
   to { opacity: .5; transform: scale(.74); }
 }
 
-/* Driving talk reads like a game chat above the speed counter, newest at the bottom */
-.chat { position: absolute; left: 50%; bottom: 3.75rem; translate: -50% 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: min(26rem, calc(100vw - 1.75rem)); }
+/* Driving talk reads like a game chat above the speed counter, newest at the bottom. It lies over the road and the
+   patrol car behind, so it is mostly see-through and the letters carry their own dark edge. */
+.chat { position: absolute; left: 50%; bottom: 3.875rem; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: .1875rem; width: min(40rem, calc(100vw - 1.75rem)); }
 .chat[hidden], .chat-line img[hidden] { display: none; }
-.chat-line { max-width: 100%; padding: .1875rem .625rem .1875rem .3125rem; color: var(--paper); background: rgba(10, 10, 12, .82); border-left: .25rem solid var(--bubble-accent); font: 800 var(--fs-m)/1.25 var(--display); overflow-wrap: anywhere; animation: chat-in .18s ease-out; }
-.chat-line:not(:last-child) { opacity: .7; }
-.chat-line img { width: 1.25rem; height: 1.25rem; margin-right: .375rem; vertical-align: -.3125rem; background: var(--bubble-accent); }
-.chat-line strong { margin-right: .375rem; padding: 1px .3125rem 2px; background: var(--bubble-accent); font: 900 var(--fs-xs)/1.1 var(--display); letter-spacing: .04em; }
+.chat-line { max-width: 100%; padding: .125rem .5rem .1875rem .25rem; color: var(--paper); background: rgba(10, 10, 12, .42); border-radius: .25rem; font: 800 var(--fs-m)/1.3 var(--display); text-align: center; text-shadow: 0 0 2px var(--ink), 0 0 3px var(--ink), 0 1px 3px var(--ink); overflow-wrap: anywhere; transition: opacity .3s; animation: chat-in .18s ease-out; }
+.chat-line:not(:last-child) { opacity: .8; }
+.chat-line.is-leaving { opacity: 0; }
+.chat-line img { width: 1.25rem; height: 1.25rem; margin-right: .3125rem; vertical-align: -.3125rem; background: var(--bubble-accent); border-radius: .1875rem; }
+.chat-line strong { margin-right: .375rem; padding: 1px .3125rem 2px; border-radius: .1875rem; background: var(--bubble-accent); font: 900 var(--fs-s)/1.1 var(--display); letter-spacing: .04em; }
+.chat-rest { visibility: hidden; }
 .chat-line.reaction { --bubble-accent: #d90429 !important; }
-.chat-line.police { border-image: linear-gradient(#d90429 50%, #2490ff 50%) 1; }
 .chat-line.police strong { background: linear-gradient(90deg, #d90429 50%, #1668c7 50%); }
 @keyframes chat-in { from { opacity: 0; transform: translateY(.5rem); } }
 
@@ -635,8 +637,8 @@ button { cursor: pointer; }
 .compact.recording.recording .race-hud { top: 5.875rem; }
 
 /* Phones have no room for a history: one thin line with the newest words, the colour of the edge says who */
-.compact .chat { bottom: 1.25rem; align-items: center; width: max-content; max-width: calc(100% - 10.625rem); }
-.compact .chat-line { padding: .25rem .625rem .3125rem; font-size: var(--fs-s); line-height: 1.15; text-align: center; animation: none; }
+.compact .chat { bottom: 1.25rem; width: max-content; max-width: calc(100% - 10.625rem); }
+.compact .chat-line { padding: .1875rem .5rem .25rem; border-left: .25rem solid var(--bubble-accent); font-size: var(--fs-s); line-height: 1.2; animation: none; }
 .compact .chat-line:not(:last-child), .compact .chat-line :is(img, strong) { display: none; }
 
 /* Compact menus (phones): each screen is one column under the top bar, or two when held sideways. The drivers stand
@@ -874,7 +876,8 @@ button { cursor: pointer; }
 
 /* Sentences are set in the text face: the condensed one is hard to read small. */
 .hero-copy, .pin-hint, .select-facts dd, .mode-note, .garage-missions li, .lb-empty, .board-empty, .release-dialog ul, .chat-line span, .shot-hint { font-family: var(--text); font-weight: 600; letter-spacing: 0; }
-.hero-copy, .pin-hint, .select-facts dd, .garage-missions li, .lb-empty, .board-empty, .chat-line span { font-size: var(--fs-s); }
+.hero-copy, .pin-hint, .select-facts dd, .garage-missions li, .lb-empty, .board-empty { font-size: var(--fs-s); }
+.chat-line > span { font-weight: 700; }
 .lb-empty, .release-dialog ul { line-height: 1.4; }
 .compact .mission-hud { font-size: .75rem; }
 .compact .mission-hud .coin-line { font-size: var(--fs-s); }

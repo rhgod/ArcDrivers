@@ -11,8 +11,9 @@ const TAIL_LENGTH = 27; // The bubble's pointer hangs below its box
 const CROWN_HEIGHT = 0.38; // From the neck to the top of the hair
 const TRAFFIC_EDGE_LINGER = 3500;
 const VOWELS = /[aeıioöuü]/i;
-const CHAT_LINES = 3;
+const CHAT_LINES = 2; // Any taller and the chat reaches the player's vehicle
 const CHAT_LINGER = 3000; // A message stays in the chat this long after its line is over
+const CHAT_FADE = 300; // Matches .chat-line's transition
 /** Windows with a shorter side than this get the compact HUD, and chatter leaves the road. */
 export const COMPACT_MAX_SIDE = 600;
 
@@ -24,7 +25,15 @@ type BubbleOptions = {
   nearby?: boolean;
 };
 
-type ChatRow = { entry: BubbleEntry; element: HTMLDivElement; line: HTMLSpanElement; text: string; until: number };
+type ChatRow = {
+  entry: BubbleEntry;
+  name: string;
+  element: HTMLDivElement;
+  typed: HTMLSpanElement;
+  rest: HTMLSpanElement; // Still to be typed: unseen, but it holds the width so a centred line does not slide
+  shown: number;
+  until: number;
+};
 
 type BubbleEntry = {
   object: THREE.Object3D;
@@ -306,14 +315,19 @@ export class SpeechBubbles {
     // This runs every frame: the page is only written to when something changes, or it is restyled each time
     for (let i = this.rows.length - 1; i >= 0; i--) {
       const row = this.rows[i];
+      const leaving = now >= row.until - CHAT_FADE;
+      if (leaving !== row.element.classList.contains('is-leaving')) row.element.classList.toggle('is-leaving', leaving);
       if (now >= row.until) {
         row.element.remove();
         this.rows.splice(i, 1);
         continue;
       }
       // A speaker cut short by their next line still leaves a whole message behind
-      const text = row.entry.chars.slice(0, row.entry.removing ? row.entry.chars.length : row.entry.visibleChars).join('');
-      if (text !== row.text) row.line.textContent = row.text = text;
+      const shown = row.entry.removing ? row.entry.chars.length : row.entry.visibleChars;
+      if (shown === row.shown) continue;
+      row.shown = shown;
+      row.typed.textContent = row.entry.chars.slice(0, shown).join('');
+      row.rest.textContent = row.entry.chars.slice(shown).join('');
     }
     if (this.chatEl.hidden === Boolean(this.rows.length)) this.chatEl.hidden = !this.rows.length;
   }
@@ -326,6 +340,14 @@ export class SpeechBubbles {
     element.style.setProperty('--bubble-accent', entry.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
     const name = entry.element.querySelector('strong')!.textContent!;
     element.classList.toggle('police', name === 'POLİS');
+    // Police, soldiers and fans keep shouting: only their latest shout stays, so it does not push the driver out
+    if (entry.variant === 'reaction') {
+      for (let i = this.rows.length - 1; i >= 0; i--) {
+        if (this.rows[i].name !== name) continue;
+        this.rows[i].element.remove();
+        this.rows.splice(i, 1);
+      }
+    }
     const face = this.portrait(name);
     if (face) {
       const img = document.createElement('img');
@@ -336,9 +358,13 @@ export class SpeechBubbles {
     const title = document.createElement('strong');
     title.textContent = name;
     const line = document.createElement('span');
+    const typed = document.createElement('span');
+    const rest = document.createElement('span');
+    rest.className = 'chat-rest';
+    line.append(typed, rest);
     element.append(title, line);
     this.chatEl.append(element);
-    this.rows.push({ entry, element, line, text: '', until: entry.expires + CHAT_LINGER });
+    this.rows.push({ entry, name, element, typed, rest, shown: -1, until: entry.expires + CHAT_LINGER });
     if (this.rows.length > CHAT_LINES) this.rows.shift()!.element.remove();
   }
 
