@@ -892,13 +892,23 @@ button { cursor: pointer; }
 /* What a worn skin adds while driving: the edges and the cars it happens to, never a box over the lanes */
 .costume-fx { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
 .costume-fx .fx { position: absolute; white-space: nowrap; font: 900 var(--fs-xl)/1 var(--display); }
-.costume-fx .credit { right: var(--edge); bottom: 7rem; padding: .5rem .875rem; color: #fff; background: #b3121d; border: .1875rem solid #ffd21f; animation: fx-slide 1.8s ease-out both; }
-.costume-fx .credit.lost { background: var(--ink); border-color: #b3121d; }
-.costume-fx .punch, .costume-fx .ko { color: #ffd21f; -webkit-text-stroke: .3125rem var(--ink); paint-order: stroke fill; translate: -50% -50%; animation: fx-pop .6s ease-out both; }
-.costume-fx .ko { font-size: var(--fs-3xl); }
-.costume-fx .round { left: 50%; top: 24%; translate: -50% 0; color: #ffd21f; -webkit-text-stroke: .3125rem var(--ink); paint-order: stroke fill; animation: fx-pop .9s ease-out both; }
-.compact .costume-fx .credit { bottom: 9.5rem; font-size: var(--fs-m); }
+.costume-fx svg { flex: none; width: 1.9em; height: 1.9em; overflow: visible; }
+/* Börta's social credit: a tilted flag-red poster with cut corners, at the right edge and clear of the lanes */
+.costume-fx .credit { right: var(--edge); bottom: 6.5rem; display: flex; align-items: center; gap: .5rem; padding: .625rem .875rem; color: #fff; background: linear-gradient(135deg, #e0242c 62%, #b3121d 62%); clip-path: polygon(.875rem 0, 100% 0, 100% calc(100% - .875rem), calc(100% - .875rem) 100%, 0 100%, 0 .875rem); animation: fx-slide 2s ease-out both; }
+.costume-fx .credit span { display: grid; justify-items: center; }
+.costume-fx .credit em { font-size: var(--fs-m); font-style: normal; }
+.costume-fx .credit strong { font-size: var(--fs-2xl); color: #ffd21f; -webkit-text-stroke: .25rem var(--ink); paint-order: stroke fill; }
+.costume-fx .credit small { font-size: var(--fs-s); letter-spacing: .06em; }
+.costume-fx .credit .arrow { width: 2rem; height: 4.5rem; background: #5ce05a; clip-path: polygon(50% 0, 100% 42%, 68% 42%, 68% 100%, 32% 100%, 32% 42%, 0 42%); filter: drop-shadow(.1875rem .1875rem 0 var(--ink)); }
+.costume-fx .credit.bad .arrow { background: #ff8a1f; rotate: 180deg; filter: drop-shadow(-.1875rem -.1875rem 0 var(--ink)); }
+.costume-fx .credit.bad { animation: fx-slide 2s ease-out both, fx-shake .12s linear .35s 5 alternate; }
+/* Burak's knock-out, where the car was hit */
+.costume-fx .ko { display: flex; align-items: center; gap: .25rem; font-size: var(--fs-3xl); translate: -50% -50%; animation: fx-pop .8s ease-out both; }
+.costume-fx .ko b, .costume-fx .round { color: #ffd21f; -webkit-text-stroke: .3125rem var(--ink); paint-order: stroke fill; }
+.costume-fx .round { left: 50%; top: 24%; translate: -50% 0; animation: fx-pop .9s ease-out both; }
+.compact .costume-fx .credit { top: 30%; bottom: auto; zoom: .7; }
 @keyframes fx-pop { 0% { transform: scale(.4) rotate(-10deg); opacity: 0; } 25% { transform: scale(1.2) rotate(-6deg); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(1) rotate(-6deg); opacity: 0; } }
+@keyframes fx-shake { from { translate: -.25rem 0; } to { translate: .25rem 0; } }
 @keyframes fx-slide { 0% { transform: translateX(120%); } 15%, 80% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
 
 /* The skin's card in ÖZELLEŞTİR: earned, so it shows how far along it is instead of a price */

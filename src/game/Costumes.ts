@@ -5,7 +5,7 @@
 import type { Character, CharacterId } from './Characters.ts';
 
 export type Goal = { counter: 'score' | 'scare' | 'smash' | 'crush'; target: number; text: string; unit: string };
-type Lines = Pick<Character, 'item' | 'powerLines' | 'selectLines' | 'mapLines' | 'startLines' | 'loseLines' | 'bustTalks' | 'ambientLines' | 'hitLines' | 'nearMissLines'>;
+type Lines = Pick<Character, 'item' | 'powerLines' | 'selectLines' | 'mapLines' | 'startLines' | 'loseLines' | 'bustTalks' | 'ambientLines' | 'hitLines' | 'nearMissLines'> & Partial<Pick<Character, 'shotTitle' | 'shotHint' | 'power'>>;
 export type Costume = { name: string; goal: Goal; lines: Lines };
 
 export const COSTUMES: Record<CharacterId, Costume> = {
@@ -201,7 +201,10 @@ export const COSTUMES: Record<CharacterId, Costume> = {
     goal: { counter: 'crush', target: 1200, text: 'Umut ile tankla toplam 1.200 kez ezip geç', unit: 'EZİŞ' },
     lines: {
       item: 'Kupa',
-      powerLines: ['Bu sene bizim sene!', 'Sarı lacivert tank geliyor!'],
+      power: 'Maç otobüsüne dönüşür, araçları ezer',
+      shotTitle: 'OTOBÜS!',
+      shotHint: 'Araçları ve engelleri ez! Rakip taraftarlardan kaç!',
+      powerLines: ['Bu sene bizim sene!', 'Maç otobüsü geliyor, açılın!'],
       selectLines: [
         'Kupa gelmeden tıraş olmam.',
         'Bu sene o sene!',

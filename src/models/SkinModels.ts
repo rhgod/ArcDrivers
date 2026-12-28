@@ -180,7 +180,7 @@ export function dressDriver(id: CharacterId, parts: SkinParts): void {
 
 // ---------------------------------------------------------------- what the vehicle carries
 
-/** Alper's delivery box and Umut's scarves. Nothing here changes what the vehicle hits. */
+/** Alper's delivery box. Nothing here changes what the vehicle hits. */
 export function dressVehicle(id: CharacterId, vehicle: THREE.Group): void {
   const g = new THREE.Group();
   if (id === 'alper') {
@@ -192,14 +192,6 @@ export function dressVehicle(id: CharacterId, vehicle: THREE.Group): void {
     put(g, pizza, [0, 0.02, -0.225], [-Math.PI / 2, 0, 0]);
     put(vehicle, g, [0, 1.32, -0.82]);
     mergeStatic(g, 'dress:alper');
-  } else if (id === 'umut') {
-    // A scarf streaming out of each window
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 6; i++) box(g, [0.15, 0.32, 0.05], i % 2 ? NAVY : YELLOW, [side * (0.82 + i * 0.13), -0.27 + Math.sin(i * 1.3) * 0.05, 0.25 - i * 0.05], [0, side * 0.35, side * 0.08]);
-    }
-    put(vehicle, g, [0, new THREE.Box3().setFromObject(vehicle).max.y, -0.35]);
-    mergeStatic(g, 'dress:umut');
-    vehicle.userData.scarves = g;
   }
 }
 
