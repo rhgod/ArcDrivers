@@ -11,7 +11,7 @@ export type Costume = { name: string; goal: Goal; lines: Lines };
 export const COSTUMES: Record<CharacterId, Costume> = {
   alper: {
     name: 'LET HIM COOK ALPER',
-    goal: { counter: 'score', target: 400_000, text: 'Alper ile toplam 400.000 puan', unit: 'PUAN' },
+    goal: { counter: 'score', target: 250_000, text: 'Alper ile toplam 250.000 puan', unit: 'PUAN' },
     lines: {
       item: 'Lezzet',
       powerLines: ['Let him cook!', 'Mutfak yayında, tutun beni!', 'Şef geliyor, açılın!'],
@@ -74,7 +74,7 @@ export const COSTUMES: Record<CharacterId, Costume> = {
   },
   borta: {
     name: 'BÖRTA CHINA',
-    goal: { counter: 'scare', target: 500, text: 'Börta ile toplam 500 aracı panikle kaçır', unit: 'ARAÇ' },
+    goal: { counter: 'scare', target: 300, text: 'Börta ile toplam 300 aracı panikle kaçır', unit: 'ARAÇ' },
     lines: {
       item: 'Şans Kedisi',
       powerLines: ['Disiplin zamanı!', 'Herkes sıraya geçsin!'],

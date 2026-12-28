@@ -1,6 +1,13 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.19.2',
+    title: 'Alper ve Börta',
+    notes: [
+      'Alper’in kostümü artık toplam 250.000 puanda, Börta’nınki 300 araçta açılıyor.',
+    ],
+  },
+  {
     version: '0.19.1',
     title: 'Kostümler daha yakın',
     notes: [
