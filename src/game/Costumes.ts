@@ -11,7 +11,7 @@ export type Costume = { name: string; goal: Goal; lines: Lines };
 export const COSTUMES: Record<CharacterId, Costume> = {
   alper: {
     name: 'LET HIM COOK ALPER',
-    goal: { counter: 'score', target: 1_000_000, text: 'Alper ile toplam 1.000.000 puan', unit: 'PUAN' },
+    goal: { counter: 'score', target: 400_000, text: 'Alper ile toplam 400.000 puan', unit: 'PUAN' },
     lines: {
       item: 'Lezzet',
       powerLines: ['Let him cook!', 'Mutfak yayında, tutun beni!', 'Şef geliyor, açılın!'],
@@ -74,7 +74,7 @@ export const COSTUMES: Record<CharacterId, Costume> = {
   },
   borta: {
     name: 'BÖRTA CHINA',
-    goal: { counter: 'scare', target: 1250, text: 'Börta ile toplam 1.250 aracı panikle kaçır', unit: 'ARAÇ' },
+    goal: { counter: 'scare', target: 500, text: 'Börta ile toplam 500 aracı panikle kaçır', unit: 'ARAÇ' },
     lines: {
       item: 'Şans Kedisi',
       powerLines: ['Disiplin zamanı!', 'Herkes sıraya geçsin!'],
@@ -136,7 +136,7 @@ export const COSTUMES: Record<CharacterId, Costume> = {
   },
   burak: {
     name: 'BURAK ŞAHİNOV',
-    goal: { counter: 'smash', target: 175, text: 'Burak ile drift atarken toplam 175 aracı yoldan çıkar', unit: 'ARAÇ' },
+    goal: { counter: 'smash', target: 70, text: 'Burak ile drift atarken toplam 70 aracı yoldan çıkar', unit: 'ARAÇ' },
     lines: {
       item: 'Altın Kemer',
       powerLines: ['Round bir! Yol benim kafesim!', 'Kafese hoş geldiniz!'],
@@ -198,7 +198,7 @@ export const COSTUMES: Record<CharacterId, Costume> = {
   },
   umut: {
     name: 'LAST HOPE UMUT',
-    goal: { counter: 'crush', target: 1200, text: 'Umut ile tankla toplam 1.200 kez ezip geç', unit: 'EZİŞ' },
+    goal: { counter: 'crush', target: 480, text: 'Umut ile tankla toplam 480 kez ezip geç', unit: 'EZİŞ' },
     lines: {
       item: 'Kupa',
       power: 'Maç otobüsüne dönüşür, araçları ezer',

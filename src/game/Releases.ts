@@ -1,6 +1,13 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.19.1',
+    title: 'Kostümler daha yakın',
+    notes: [
+      'Kostüm hedefleri %60 kolaylaştı; topladığın ilerleme aynen duruyor.',
+    ],
+  },
+  {
     version: '0.19.0',
     title: 'Kostümler',
     notes: [
