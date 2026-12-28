@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Character } from '../game/Characters.ts';
 import { mergeStatic } from './MergeStatic.ts';
 import { sharedBox, sharedCylinder, sharedPlane, sharedTorus } from './SharedGeometry.ts';
+import { createBelt, createCup, createFood, createLuckyCat } from './SkinModels.ts';
+import type { Food } from './SkinModels.ts';
 
 const BEAM_HEIGHT = 9;
 const BEAM_SETBACK = 1.2; // Keeps the light column behind the contours, so it never tints them
@@ -360,12 +362,48 @@ const ITEMS = {
   umut: { create: createMoney, size: 1.12, sway: 0.4 },
 };
 
-/** A big outlined item over a glowing ring, with a light column for spotting it from afar. */
-export function createPickup(char: Character): THREE.Group {
+/** A skin's object, repainted and outlined like the other pickups and blown up to their size. */
+function skinItem(source: THREE.Group, span: number, tilt: number): THREE.Group {
+  source.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(source);
+  const middle = bounds.getCenter(new THREE.Vector3());
+  const extent = bounds.getSize(new THREE.Vector3());
+  const scale = span / Math.max(extent.x, extent.y, extent.z);
   const g = new THREE.Group();
-  const { create, size, sway } = ITEMS[char.id];
-  const model = create();
-  mergeStatic(model, `pickup-${char.id}`);
+  source.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const colour = (part.material as THREE.MeshLambertMaterial).color.getHex();
+    const geometry = part.geometry.clone().applyMatrix4(part.matrixWorld);
+    geometry.translate(-middle.x, -middle.y, -middle.z).scale(scale, scale, scale);
+    geometry.computeBoundingBox();
+    const own = geometry.boundingBox!.getCenter(new THREE.Vector3());
+    const size = geometry.boundingBox!.getSize(new THREE.Vector3());
+    geometry.translate(-own.x, -own.y, -own.z);
+    const at = { x: own.x, y: own.y, z: own.z };
+    // Only the big parts are outlined; lines round sprinkles and rivets would be all there is to see
+    if (Math.max(size.x, size.y, size.z) > 0.6) addPart(g, geometry, colour, at);
+    else addDetail(g, geometry, colour, at);
+  });
+  g.rotation.x = tilt; // Flat things lean towards the player
+  return g;
+}
+
+const SKIN_ITEMS = {
+  alper: { create: (food: Food) => skinItem(createFood(food), 2.0, food === 'burger' ? 0.25 : 0.8), size: 1.1, sway: 0.5 },
+  borta: { create: () => skinItem(createLuckyCat(), 2.0, 0), size: 1.15, sway: 0.45 },
+  burak: { create: () => skinItem(createBelt(), 2.8, 0.1), size: 1.1, sway: 0.3 },
+  umut: { create: () => skinItem(createCup(), 2.0, 0.1), size: 1.15, sway: 0.4 },
+};
+
+/**
+ * A big outlined item over a glowing ring, with a light column for spotting it from afar. With `outfit` it is the
+ * skin's object instead of the driver's own; `food` picks which one the cook collects.
+ */
+export function createPickup(char: Character, { outfit = false, food = 'pizza' }: { outfit?: boolean; food?: Food } = {}): THREE.Group {
+  const g = new THREE.Group();
+  const { create, size, sway } = outfit ? SKIN_ITEMS[char.id] : ITEMS[char.id];
+  const model = create(food);
+  mergeStatic(model, outfit ? `pickup-skin-${char.id}${char.id === 'alper' ? `-${food}` : ''}` : `pickup-${char.id}`);
   const core = new THREE.Group(); // Sways, while the model keeps its own tilt
   core.add(model);
   g.add(core);
