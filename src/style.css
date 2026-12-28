@@ -905,22 +905,46 @@ button { cursor: pointer; }
 .costume-fx .fx { position: absolute; white-space: nowrap; font: 900 var(--fs-xl)/1 var(--display); }
 .costume-fx svg { flex: none; width: 1.9em; height: 1.9em; overflow: visible; }
 /* Börta's social credit: a tilted flag-red poster with cut corners, at the right edge and clear of the lanes */
-.costume-fx .credit { right: var(--edge); bottom: 6.5rem; display: flex; align-items: center; gap: .5rem; padding: .625rem .875rem; color: #fff; background: linear-gradient(135deg, #e0242c 62%, #b3121d 62%); clip-path: polygon(.875rem 0, 100% 0, 100% calc(100% - .875rem), calc(100% - .875rem) 100%, 0 100%, 0 .875rem); animation: fx-slide 2s ease-out both; }
-.costume-fx .credit span { display: grid; justify-items: center; }
-.costume-fx .credit em { font-size: var(--fs-m); font-style: normal; }
-.costume-fx .credit strong { font-size: var(--fs-2xl); color: #ffd21f; -webkit-text-stroke: .25rem var(--ink); paint-order: stroke fill; }
-.costume-fx .credit small { font-size: var(--fs-s); letter-spacing: .06em; }
-.costume-fx .credit .arrow { width: 2rem; height: 4.5rem; background: #5ce05a; clip-path: polygon(50% 0, 100% 42%, 68% 42%, 68% 100%, 32% 100%, 32% 42%, 0 42%); filter: drop-shadow(.1875rem .1875rem 0 var(--ink)); }
-.costume-fx .credit.bad .arrow { background: #ff8a1f; rotate: 180deg; filter: drop-shadow(-.1875rem -.1875rem 0 var(--ink)); }
-.costume-fx .credit.bad { animation: fx-slide 2s ease-out both, fx-shake .12s linear .35s 5 alternate; }
-/* Burak's knock-out, where the car was hit */
-.costume-fx .ko { display: flex; align-items: center; gap: .25rem; font-size: var(--fs-3xl); translate: -50% -50%; animation: fx-pop .8s ease-out both; }
-.costume-fx .ko b, .costume-fx .round { color: #ffd21f; -webkit-text-stroke: .3125rem var(--ink); paint-order: stroke fill; }
-.costume-fx .round { left: 50%; top: 24%; translate: -50% 0; animation: fx-pop .9s ease-out both; }
-.compact .costume-fx .credit { top: 30%; bottom: auto; zoom: .7; }
+/* Börta's credit poster stands on the right, above the chat: gold frame, red plate, the face and stars breaking out of it */
+.costume-fx .credit { right: calc(var(--edge) + .5rem); bottom: 9.5rem; rotate: -3deg; animation: fx-stamp 2.2s ease-out both; }
+.costume-fx .credit .plate { position: relative; isolation: isolate; display: flex; align-items: center; gap: .75rem; min-width: 15rem; padding: .75rem 3.5rem .75rem 1rem; color: #fff; background: #ffd21f; clip-path: polygon(1rem 0, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%, 0 1rem); }
+.costume-fx .credit .plate::before { content: ''; position: absolute; inset: .25rem; z-index: -2; background: #d8202a; clip-path: inherit; }
+.costume-fx .credit .rays { position: absolute; inset: .25rem; z-index: -1; background: repeating-conic-gradient(from 8deg at 68% 55%, rgba(255, 210, 31, .26) 0 9deg, transparent 9deg 24deg); clip-path: inherit; }
+.costume-fx .credit span { flex: 1; display: grid; justify-items: center; gap: .125rem; }
+.costume-fx .credit em { font-size: var(--fs-l); font-style: normal; color: #ffd21f; -webkit-text-stroke: .25rem var(--ink); paint-order: stroke fill; }
+.costume-fx .credit strong { font-size: var(--fs-3xl); line-height: .9; color: #fff; -webkit-text-stroke: .375rem var(--ink); paint-order: stroke fill; filter: drop-shadow(.1875rem .1875rem 0 var(--ink)); }
+.costume-fx .credit small { padding: 1px .5rem 2px; font-size: var(--fs-s); letter-spacing: .06em; color: var(--paper); background: var(--ink); }
+.costume-fx .credit svg.arrow { width: 3rem; height: 4.75rem; color: #52e04f; }
+.costume-fx .credit > svg:not(.star) { position: absolute; right: -1rem; top: 50%; width: 5rem; height: 5rem; translate: 0 -55%; rotate: 9deg; }
+.costume-fx .credit svg.star { position: absolute; width: 2rem; height: 2rem; left: -.875rem; top: -1rem; rotate: -14deg; }
+.costume-fx .credit svg.star ~ svg.star { width: 1.125rem; height: 1.125rem; left: 1.375rem; top: -1.125rem; rotate: 12deg; }
+.costume-fx .credit svg.star:last-child { left: auto; right: 3.5rem; top: auto; bottom: -.625rem; }
+/* A loss: the plate goes dark, the arrow turns over and the card shakes */
+.costume-fx .credit.bad { animation: fx-stamp 2.2s ease-out both, fx-shake .12s linear .3s 6 alternate; }
+.costume-fx .credit.bad .plate { background: var(--paper); }
+.costume-fx .credit.bad .plate::before { background: #7d0d14; }
+.costume-fx .credit.bad .rays { background: repeating-conic-gradient(from 8deg at 68% 55%, rgba(0, 0, 0, .34) 0 9deg, transparent 9deg 24deg); }
+.costume-fx .credit.bad .plate { padding-right: 4.75rem; }
+.costume-fx .credit.bad strong { color: #ffd21f; font-size: var(--fs-2xl); }
+.costume-fx .credit.bad svg.arrow { color: #ff8a1f; rotate: 180deg; }
+.costume-fx .credit.bad svg.star { display: none; }
+/* Burak: one knock-out lockup over the wrecked car, burst behind, face in it and the letters across its chin */
+.costume-fx .ko { display: grid; justify-items: center; align-items: center; font-size: var(--fs-3xl); translate: -50% -55%; animation: fx-pop .9s ease-out both; }
+.costume-fx .ko > * { grid-area: 1 / 1; }
+.costume-fx .ko svg.burst { width: 3.3em; height: 2.65em; }
+.costume-fx .ko svg:not(.burst) { width: 1.6em; height: 1.6em; translate: 0 -.3em; }
+.costume-fx .ko b { align-self: end; margin-bottom: -.1em; font-size: 1.25em; font-style: italic; }
+.costume-fx .ko b, .costume-fx .round b { color: #ffd21f; -webkit-text-stroke: .375rem var(--ink); paint-order: stroke fill; filter: drop-shadow(.25rem .25rem 0 #d5202a); }
+/* The round card of a fight night: red corner, blue corner */
+.costume-fx .round { left: 50%; top: 24%; translate: -50% 0; padding: .25rem 2.75rem .375rem; background: linear-gradient(105deg, #d5202a 0 1.5rem, var(--paper) 1.5rem 1.75rem, var(--ink) 1.75rem calc(100% - 1.75rem), var(--paper) calc(100% - 1.75rem) calc(100% - 1.5rem), #1668c7 calc(100% - 1.5rem)); clip-path: polygon(.875rem 0, 100% 0, calc(100% - .875rem) 100%, 0 100%); animation: fx-pop 1.1s ease-out both; }
+.costume-fx .round b { font-size: var(--fs-2xl); font-style: italic; }
+.compact .costume-fx .credit { top: 27%; bottom: auto; right: calc(var(--edge) + 1rem); zoom: .62; }
+.compact .costume-fx :is(.ko, .round) { font-size: 2.25rem; }
+.compact .costume-fx .round b { font-size: var(--fs-l); }
+@media (prefers-reduced-motion: reduce) { .costume-fx .credit.bad { animation: fx-stamp 2.2s ease-out both; } }
 @keyframes fx-pop { 0% { transform: scale(.4) rotate(-10deg); opacity: 0; } 25% { transform: scale(1.2) rotate(-6deg); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(1) rotate(-6deg); opacity: 0; } }
 @keyframes fx-shake { from { translate: -.25rem 0; } to { translate: .25rem 0; } }
-@keyframes fx-slide { 0% { transform: translateX(120%); } 15%, 80% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes fx-stamp { 0% { transform: scale(1.7); opacity: 0; } 9% { transform: scale(.94); opacity: 1; } 14%, 82% { transform: none; opacity: 1; } 100% { transform: translateX(1.5rem); opacity: 0; } }
 
 /* The skin's card in ÖZELLEŞTİR: earned, so it shows how far along it is instead of a price */
 .item-card.costume { grid-column: 1 / -1; }
