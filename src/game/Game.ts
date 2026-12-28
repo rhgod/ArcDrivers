@@ -1630,8 +1630,9 @@ export class Game {
   isFirstDrive(): boolean {
     if (this.leaderboard.getBest()) return false;
     try {
-      // The season 3 table is left behind by players from before this mark existed
-      if (localStorage.getItem(PLAYED_STORAGE_KEY) || localStorage.getItem('arcdrivers.leaderboard.v4')) return false;
+      // Older tables are left behind by players of earlier seasons
+      if (localStorage.getItem(PLAYED_STORAGE_KEY) || localStorage.getItem('arcdrivers.leaderboard.v5')
+        || localStorage.getItem('arcdrivers.leaderboard.v4')) return false;
       localStorage.setItem(PLAYED_STORAGE_KEY, '1');
     } catch { /* ignore */ }
     return true;
