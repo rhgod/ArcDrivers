@@ -77,6 +77,9 @@ const SCORE_WRITE_SECONDS = 0.03;
 const RIVAL_ROWS = 100; // The most the table gives at once
 const MILESTONE_TOAST_MS = 1800;
 const ENDING_TAP_DELAY_MS = 600;
+// The speed gauge is a row of blocks; it is full well past the speed a long run reaches
+const GAUGE_STEPS = 14;
+const GAUGE_FULL_KMH = 500;
 const TIME_UP_MS = 1300;
 const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
   wrong_pin: 'Bu isim alınmış ve PIN tutmuyor. Seninse tekrar dene, değilse başka isim seç.',
@@ -243,6 +246,8 @@ export class Game {
   comboPoolEl: HTMLElement;
   comboFillEl: HTMLElement;
   speedEl: HTMLElement;
+  speedGaugeEl: HTMLElement;
+  lastGaugeStep = -1;
   powerHudEl: HTMLElement;
   powerFrameEl: HTMLElement;
   powerNameEl: HTMLElement;
@@ -449,6 +454,7 @@ export class Game {
       if (event.target === this.comboEl) this.comboEl.className = 'combo';
     });
     this.speedEl = getElement('#speed');
+    this.speedGaugeEl = getElement('#speed-gauge-fill');
     this.powerHudEl = getElement('#powerup-hud');
     this.powerFrameEl = getElement('#power-frame');
     this.powerNameEl = getElement('#powerup-name');
@@ -2604,6 +2610,11 @@ export class Game {
       if (speedText !== this.lastSpeedText) {
         this.lastSpeedText = speedText;
         this.speedEl.textContent = speedText;
+      }
+      const gaugeStep = Math.min(GAUGE_STEPS, Math.round(speed * KMH_PER_SPEED / GAUGE_FULL_KMH * GAUGE_STEPS));
+      if (gaugeStep !== this.lastGaugeStep) {
+        this.lastGaugeStep = gaugeStep;
+        this.speedGaugeEl.style.clipPath = `inset(0 ${(100 - gaugeStep / GAUGE_STEPS * 100).toFixed(2)}% 0 0)`;
       }
     } else if (this.menu) {
       this.updateMenu(rawDt);

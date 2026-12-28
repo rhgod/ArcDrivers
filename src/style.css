@@ -271,8 +271,16 @@ button { cursor: pointer; }
 .hud-score strong { font: 900 var(--fs-3xl)/.95 var(--display); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .hud-unit { margin-left: .3125rem; font: 900 var(--fs-m)/1 var(--display); }
 .hud-center-wrap { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
-.hud-center { display: flex; align-items: baseline; gap: .375rem; padding: .3125rem 1.75rem .375rem; background: var(--ink); clip-path: polygon(6% 0, 100% 6%, 94% 100%, 0 94%); font: 800 var(--fs-s)/1 var(--display); }
-.hud-center strong { min-width: 3.875rem; text-align: center; font: 900 var(--fs-2xl)/1 var(--display); color: var(--paper); font-variant-numeric: tabular-nums; }
+.hud-center { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: baseline; column-gap: .5rem; min-width: 12.5rem; padding: .5rem 1.5rem .4375rem 1.25rem; background: var(--ink); clip-path: polygon(0 8%, 100% 0, 93% 100%, 2% 94%); font: 900 var(--fs-m)/1 var(--display); }
+.hud-center strong { min-width: 5.25rem; text-align: right; font: 900 var(--fs-3xl)/.95 var(--display); color: var(--paper); font-variant-numeric: tabular-nums; }
+.hud-center > span { padding: 1px .375rem 2px; color: var(--on-stage); background: var(--stage); }
+/* A rising wedge of slanted blocks: the driver's colour, red at the top end */
+.speed-gauge { grid-column: 1 / -1; height: 1.25rem; margin-bottom: .1875rem; background: rgba(246, 244, 238, .16); clip-path: polygon(0 70%, 100% 0, 100% 100%, 0 100%); -webkit-mask: repeating-linear-gradient(105deg, #000 0 .5625rem, transparent .5625rem .75rem); mask: repeating-linear-gradient(105deg, #000 0 .5625rem, transparent .5625rem .75rem); }
+.speed-gauge div { height: 100%; background: linear-gradient(90deg, var(--stage) 72%, #ff1f3d 72%); clip-path: inset(0 100% 0 0); }
+/* With a mouse and keyboard the counter sits in the bottom left corner, which leaves the middle to the road and the
+   chat. Touch screens keep it in the middle: the steering buttons own the corners, as Alper's camera does. */
+#game-root:not(.compact, .touch, .recording) .hud-center-wrap { left: 0; transform: rotate(-3deg); }
+#game-root:not(.compact, .touch, .recording) .chat { bottom: .875rem; }
 .powerup-hud { position: absolute; left: 50%; top: 0; translate: -50% 0; min-width: 15.625rem; padding: .4375rem 1.5rem .5625rem; color: var(--on-stage); background: var(--stage); clip-path: polygon(2% 0, 100% 8%, 97% 100%, 0 92%); transition: opacity .15s, transform .25s cubic-bezier(.2, 1.6, .4, 1); }
 .powerup-hud.hidden { opacity: 0; transform: scale(1.4) rotate(-4deg); pointer-events: none; }
 .powerup-hud span { display: block; text-align: center; font: 900 var(--fs-m)/1.1 var(--display); white-space: nowrap; }
@@ -362,7 +370,7 @@ button { cursor: pointer; }
 
 /* Driving talk reads like a game chat above the speed counter, newest at the bottom. It lies over the road and the
    patrol car behind, so it is mostly see-through and the letters carry their own dark edge. */
-.chat { position: absolute; left: 50%; bottom: 3.875rem; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: .1875rem; width: min(40rem, calc(100vw - 1.75rem)); }
+.chat { position: absolute; left: 50%; bottom: 6.75rem; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: .1875rem; width: min(40rem, calc(100vw - 1.75rem)); }
 .chat[hidden], .chat-line img[hidden] { display: none; }
 .chat-line { max-width: 100%; padding: .125rem .5rem .1875rem .25rem; color: var(--paper); background: rgba(10, 10, 12, .42); border-radius: .25rem; font: 800 var(--fs-m)/1.3 var(--display); text-align: center; text-shadow: 0 0 2px var(--ink), 0 0 3px var(--ink), 0 1px 3px var(--ink); overflow-wrap: anywhere; transition: opacity .3s; animation: chat-in .18s ease-out; }
 .chat-line:not(:last-child) { opacity: .8; }
