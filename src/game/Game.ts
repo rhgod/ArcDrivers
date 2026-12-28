@@ -5,6 +5,7 @@ import { animatePickup, createPickup } from '../models/PickupModels.ts';
 import { COSTUMES, dressed } from './Costumes.ts';
 import type { Goal } from './Costumes.ts';
 import { CostumeFx } from './CostumeFx.ts';
+import { createFanBus, warmUpRivals } from '../models/FanModels.ts';
 import { FOODS } from '../models/SkinModels.ts';
 import { isClear } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
@@ -404,7 +405,7 @@ export class Game {
       onSmash: (pos) => {
         this.audio.drift();
         this.landTrick('smash');
-        this.costumeFx.smash(this.screenPoint(pos));
+        if (this.powerUp === 'burak') this.costumeFx.smash(this.screenPoint(pos));
         this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.9, 0)), count: 14, color: 0xffb347, speed: 6, size: 0.14, life: 0.55, gravity: 3 });
       },
       onCrush: (pos) => {
@@ -420,7 +421,7 @@ export class Game {
     this.obstacles = new Obstacles(this.world.scene, {
       getRoadBlocks,
       onHit: (pos, label) => this.handleObstacleHit(pos, label),
-      onShout: (soldier, line) => this.bubbles.show(soldier, 'ASKER', line, 3200, {
+      onShout: (soldier, line) => this.bubbles.show(soldier, this.obstacles.rivals ? 'TARAFTAR' : 'ASKER', line, 3200, {
         role: 'traffic',
         variant: 'reaction',
         voice: 'male',
@@ -522,6 +523,7 @@ export class Game {
       world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
     }
     models.add(...allPanicFaces(), ...this.effects.warmUpModels(), createPoliceOfficer());
+    models.add(createFanBus(), ...warmUpRivals());
     models.add(this.coins.model(), createTank(), createPoliceCar(), createSoldier(), createGhost(CHARACTERS[0], CHARACTERS[0].name).group);
     world.renderer.initTexture(world.getBackdrop([POLICE_COLOR], true));
     models.traverse((part) => { part.frustumCulled = false; });
@@ -1468,6 +1470,7 @@ export class Game {
     this.traffic.clear();
     this.obstacles.clear();
     this.obstacles.soldiersEnabled = char.id === 'umut';
+    this.obstacles.rivals = this.wears('umut');
     this.clearPickups();
     this.coins.clear();
     this.clearTrails();
@@ -1531,8 +1534,9 @@ export class Game {
       this.effects.smoke(flashPos, { count: 5, color: 0xd9d2bd, size: 1.7, life: 0.8, velocity: 1.6 });
       this.effects.confetti(flashPos, 22);
       this.audio.tankBlast();
-      this.audio.setVehicleType('tank');
-      this.swapPlayerVehicle(createTank({ withUmut: true, outfit: this.wears('umut') }), true);
+      const bus = this.wears('umut');
+      if (!bus) this.audio.setVehicleType('tank'); // The coach keeps an engine's voice
+      this.swapPlayerVehicle(bus ? createFanBus() : createTank({ withUmut: true }), true);
     }
     if (!this.player) return;
     // Ease-out-back: overshoots a little, then settles at full size
@@ -1583,12 +1587,14 @@ export class Game {
 
     if (this.powerHudEl) {
       this.powerHudEl.style.setProperty('--power-accent', char.stageColor);
-      this.powerNameEl.textContent = `${char.name} • ${POWERUP_LABELS[char.id]}`;
+      const label = char.id === 'umut' && this.wears('umut') ? 'OTOBÜS MODU — EZ GEÇ!' : POWERUP_LABELS[char.id];
+      this.powerNameEl.textContent = `${char.name} • ${label}`;
       this.powerHudEl.classList.remove('hidden');
     }
     this.powerFrameEl.style.setProperty('--power-accent', char.stageColor);
     this.powerFrameEl.classList.remove('expiring');
     this.powerFrameEl.classList.add('active');
+    this.costumeFx.power();
     this.powerGrace = POWERUP_GRACE_SECONDS;
     this.graceRing.material.color.set(char.stageColor);
   }
@@ -1853,7 +1859,6 @@ export class Game {
     this.countProgress('combo', this.combo);
     if (kind === 'scare' || kind === 'smash') this.earnCostume(kind);
     else if (kind === 'crush' || kind === 'crushObstacle') this.earnCostume('crush');
-    this.costumeFx.combo(this.combo);
     const gained = points * this.combo;
     this.comboPool += gained;
     // Speed follows the driving, not the pay: Alper's richer near misses must not make Alper faster
@@ -1886,7 +1891,7 @@ export class Game {
     this.audio.comboBank(this.combo);
     this.comboPoolEl.textContent = `+${(this.comboPool + bonus).toLocaleString('tr-TR')}`;
     this.closeCombo('banked');
-    if (this.player) this.costumeFx.comboEnd(true, this.player.position);
+    if (this.player) this.costumeFx.banked(this.player.position);
     if (bonus) this.comboEl.classList.add('bonus'); // Lingers, so the sticker points can be read
     // Lands together with the flying combo
     this.scoreEl.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 320, delay: bonus ? 1300 : 620, easing: 'ease-out' });
@@ -1898,7 +1903,6 @@ export class Game {
     this.comboPoolEl.textContent = `−${this.comboPool.toLocaleString('tr-TR')}`;
     this.audio.comboBurn();
     this.closeCombo('burned');
-    if (this.player) this.costumeFx.comboEnd(false, this.player.position);
   }
 
   closeCombo(outcome: 'banked' | 'burned'): void {
@@ -1933,7 +1937,6 @@ export class Game {
     const side = Math.sign(position.x - (this.player?.position.x ?? 0)) || 1;
     this.audio.whoosh(closeness, side);
     this.nearMissWind.blow(position, userData.halfLength ?? 2.35, side, (this.combo - 1) / (MAX_COMBO - 1));
-    this.costumeFx.nearMiss(this.screenPoint(position), this.combo);
     const mood = rollMood();
     if (mood) this.moodStickers.add(mood, this.screenPoint(position), side, this.comboPoolEl);
     // Only now and then, so the praise stays special
@@ -2576,8 +2579,6 @@ export class Game {
       if (this.runEnded()) return this.renderFrame(timestamp);
       this.updatePickups(simDt, speed);
       this.costumeFx.update(simDt, this.player.position, speed);
-      const scarves = this.player.userData.scarves as THREE.Group | undefined;
-      if (scarves) scarves.rotation.z = Math.sin(this.totalTime * 11) * 0.035;
       this.spawnPlanned();
       this.updateRace(rawDt);
       this.audio.update(speed * KMH_PER_SPEED, rawDt);

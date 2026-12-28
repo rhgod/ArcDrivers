@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { animateSoldier, createSoldier } from '../models/DriverModels.ts';
+import { createRival } from '../models/FanModels.ts';
 import { mergeStatic } from '../models/MergeStatic.ts';
 import { canPlace } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
@@ -157,6 +158,8 @@ export const OBSTACLE_SPAWN_Z = -112;
 export const HIT_REACH = 1.35;
 const HIT_WIDTH = 1.45;
 const SOLDIER_LINES = ['Umut! Celbin geldi!', 'Kaçma asker!', 'Vatan görevi seni bekler!', 'Postalların hazır Umut!'];
+const RIVAL_LINES = ['Umut! Kupa nerede?', 'Atkını ver!', 'Bu sene de olmaz!', 'Deplasmana hoş geldin!', 'Otobüsü durdurun!'];
+const RIVAL_LABEL = 'RAKİP TARAFTARA YAKALANDIN!';
 const SOLDIER_CHASE_SPEED = 3.6;
 const SOLDIER_COMMIT_DISTANCE = 28; // Stops tracking here, leaving the player room to dodge
 
@@ -195,6 +198,7 @@ export class Obstacles {
   onCrush?: ObstacleCallbacks['onCrush'];
   onShout?: ObstacleCallbacks['onShout'];
   soldiersEnabled: boolean;
+  rivals = false; // Umut's skin: supporters of the other clubs stand where the soldiers would
   planned: boolean; // In a race everything but the soldiers chasing a tank comes from the shared RoadPlan
   soldierTimer: number;
   items: ObstacleEntry[];
@@ -233,7 +237,7 @@ export class Obstacles {
       case 'cones': return createCones();
       case 'barrels': return createBarrels();
       case 'crate': return createCrate();
-      case 'soldier': return createSoldier();
+      case 'soldier': return this.rivals ? createRival() : createSoldier();
       default: return createManhole();
     }
   }
@@ -246,7 +250,7 @@ export class Obstacles {
       mesh,
       kind,
       lane,
-      label: OBSTACLE_LABELS[kind],
+      label: kind === 'soldier' && this.rivals ? RIVAL_LABEL : OBSTACLE_LABELS[kind],
       knocked: false,
       vx: 0,
       vy: 0,
@@ -352,7 +356,8 @@ export class Obstacles {
     animateSoldier(mesh, mesh.userData.time, dt > 0 ? step / (SOLDIER_CHASE_SPEED * dt) : 0);
     if (!item.shouted && distance < 70) {
       item.shouted = true;
-      this.onShout?.(mesh, SOLDIER_LINES[Math.floor(Math.random() * SOLDIER_LINES.length)]);
+      const lines = this.rivals ? RIVAL_LINES : SOLDIER_LINES;
+      this.onShout?.(mesh, lines[Math.floor(Math.random() * lines.length)]);
     }
   }
 
