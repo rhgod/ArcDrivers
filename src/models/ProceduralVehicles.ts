@@ -3,6 +3,7 @@ import { mergeStatic } from './MergeStatic.ts';
 import type { Skin } from '../game/Catalog.ts';
 import { sharedCylinder, sharedLambert, sharedPlane, sharedTorus } from './SharedGeometry.ts';
 import { createDriver, createTrafficDriver } from './DriverModels.ts';
+import { dressVehicle } from './SkinModels.ts';
 import { alloyWheel, archBand, carShell, chamfered, disc, greenhouse, panel, rod, slab } from './VehicleParts.ts';
 import type { Cabin, Point, RimStyle } from './VehicleParts.ts';
 import type { CharacterId } from '../game/Characters.ts';
@@ -199,6 +200,7 @@ function addHollowCabinAndDriver(root: THREE.Group, {
   bodyMat,
   sunroof = false,
   driverId = null,
+  outfit = false,
   trafficGender = null,
   hatchback = true,
   interiorOnly = false,
@@ -216,6 +218,7 @@ function addHollowCabinAndDriver(root: THREE.Group, {
   driverId?: CharacterId | null;
   trafficGender?: 'male' | 'female' | null;
   hatchback?: boolean;
+  outfit?: boolean;
   interiorOnly?: boolean; // The drivers' cars bring their own greenhouse
 }): void {
   const cw = width - 0.24;
@@ -244,7 +247,7 @@ function addHollowCabinAndDriver(root: THREE.Group, {
 
   let driver: THREE.Group | null = null;
   if (driverId) {
-    driver = createDriver(driverId, { pose: 'car' });
+    driver = createDriver(driverId, { pose: 'car', outfit });
     driver.position.set(0.35, beltY - 0.21, -0.04);
     root.add(driver);
   } else if (trafficGender) {
@@ -433,7 +436,7 @@ function addHeroBody(root: THREE.Group, variant: keyof typeof HERO_CARS, bodyMat
  *  - 'polo'   : Navy 2016 VW Polo (sharp German hatch wedge, horizontal chrome grille + VW badge, open glass sunroof!)
  *  - 'fiesta' : Grey Ford Fiesta (sporty wedge hood, trapezoidal chrome Aston-style grille, roof spoiler!)
  */
-export function createHeroCar(variant = 'c3', { withDriver = true, skin }: { withDriver?: boolean; skin?: Skin } = {}): THREE.Group {
+export function createHeroCar(variant = 'c3', { withDriver = true, skin, outfit = false }: { withDriver?: boolean; skin?: Skin; outfit?: boolean } = {}): THREE.Group {
   const root = new THREE.Group();
   const key = variant === 'c3' || variant === 'polo' ? variant : 'fiesta';
   const shape = HERO_CARS[key];
@@ -592,7 +595,7 @@ export function createHeroCar(variant = 'c3', { withDriver = true, skin }: { wit
   addHollowCabinAndDriver(root, {
     width, beltY, topY,
     frontZ: front[0], backZ: rear[0], roofFrontZ: front[1], roofBackZ: rear[1],
-    roofMat, bodyMat, driverId: withDriver ? shape.driver : null, interiorOnly: true,
+    roofMat, bodyMat, driverId: withDriver ? shape.driver : null, outfit, interiorOnly: true,
   });
   const windows = greenhouse(root, key, { ...shape.cabin, halfWidth: half - 0.12, lean: 0.14, beltY }, {
     body: bodyMat,
@@ -625,15 +628,16 @@ export function createHeroCar(variant = 'c3', { withDriver = true, skin }: { wit
   }
   root.userData.wheels = wheels;
   root.userData.model = variant;
-  mergeStatic(root, `hero:${variant}:${withDriver}:${skin?.body ?? ''}:${skin?.trim ?? ''}`, [root.userData.driver, root.userData.steeringWheel, ...root.userData.windows, ...wheels]);
+  mergeStatic(root, `hero:${variant}:${withDriver}:${outfit}:${skin?.body ?? ''}:${skin?.trim ?? ''}`, [root.userData.driver, root.userData.steeringWheel, ...root.userData.windows, ...wheels]);
   return root;
 }
 
 /** Alper's KTM Duke 390 — unmistakable orange-black streetfighter bike! */
-export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDriver = true }: {
+export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDriver = true, outfit = false }: {
   primary?: THREE.ColorRepresentation;
   secondary?: THREE.ColorRepresentation;
   withDriver?: boolean;
+  outfit?: boolean;
 } = {}): THREE.Group {
   const root = new THREE.Group();
   const orange = lambert(primary);
@@ -772,7 +776,7 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
 
   let driver = null;
   if (withDriver) {
-    driver = createDriver('alper', { pose: 'bike' });
+    driver = createDriver('alper', { pose: 'bike', outfit });
     driver.position.set(0, 1.0, -0.08);
     root.add(driver);
     // Shins and boots down to the pegs
@@ -784,7 +788,7 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
   root.userData.frontWheel = frontWheel;
   root.userData.rearWheel = rearWheel;
   root.userData.driver = driver;
-  mergeStatic(root, `bike:${primary}:${secondary}:${withDriver}`, [frontWheel, rearWheel, driver]);
+  mergeStatic(root, `bike:${primary}:${secondary}:${withDriver}:${outfit}`, [frontWheel, rearWheel, driver]);
   return root;
 }
 
@@ -927,13 +931,19 @@ export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): TH
   return root;
 }
 
-export function createCharacterVehicle(characterId: CharacterId, { withDriver = true, skin }: { withDriver?: boolean; skin?: Skin } = {}): THREE.Group {
+export function createCharacterVehicle(characterId: CharacterId, { withDriver = true, skin, outfit = false }: { withDriver?: boolean; skin?: Skin; outfit?: boolean } = {}): THREE.Group {
+  const vehicle = buildCharacterVehicle(characterId, withDriver, skin, outfit);
+  if (outfit) dressVehicle(characterId, vehicle);
+  return vehicle;
+}
+
+function buildCharacterVehicle(characterId: CharacterId, withDriver: boolean, skin: Skin | undefined, outfit: boolean): THREE.Group {
   switch (characterId) {
-    case 'alper': return createBike({ withDriver, ...(skin && { primary: skin.body }) });
-    case 'borta': return createHeroCar('c3', { withDriver, skin });
-    case 'burak': return createHeroCar('polo', { withDriver, skin });
-    case 'umut': return createHeroCar('fiesta', { withDriver, skin });
-    default: return createBike({ withDriver });
+    case 'alper': return createBike({ withDriver, outfit, ...(skin && { primary: skin.body }) });
+    case 'borta': return createHeroCar('c3', { withDriver, skin, outfit });
+    case 'burak': return createHeroCar('polo', { withDriver, skin, outfit });
+    case 'umut': return createHeroCar('fiesta', { withDriver, skin, outfit });
+    default: return createBike({ withDriver, outfit });
   }
 }
 

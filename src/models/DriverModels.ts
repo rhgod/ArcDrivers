@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeStatic } from './MergeStatic.ts';
 import { sharedIcosahedron, sharedLambert } from './SharedGeometry.ts';
 import type { CharacterId } from '../game/Characters.ts';
+import { SKIN_SPECS, createBelt, createCup, createFood, createLuckyCat, createScarf, dressDriver } from './SkinModels.ts';
+import type { Food } from './SkinModels.ts';
 
 const lambert = sharedLambert;
 
@@ -65,7 +67,20 @@ function createHead({ skinColor, hairColor, style = 'short', female = false, nec
   const mouth = box(cranium, female ? 0.046 : 0.052, female ? 0.013 : 0.01, 0.014, lipMat, 0, -0.056, 0.104);
 
   const hairStrands = [];
-  if (style === 'short') {
+  if (style === 'bun') {
+    // Hair drawn up: a smooth cap, a parting and two loose strands by the face
+    box(cranium, 0.236, 0.092, 0.238, hairMat, 0, 0.096, -0.014);
+    box(cranium, 0.218, 0.14, 0.085, hairMat, 0, 0.02, -0.09);
+    for (const side of [-1, 1]) {
+      box(cranium, 0.1, 0.05, 0.05, hairMat, side * 0.055, 0.094, 0.084, -0.2, side * 0.2, side * -0.28);
+      box(cranium, 0.022, 0.17, 0.03, hairMat, side * 0.11, -0.005, 0.055, 0, 0, side * 0.05);
+    }
+  } else if (style === 'capped') {
+    // Short hair under a hat: nothing on top or over the brow
+    box(cranium, 0.205, 0.135, 0.085, hairMat, 0, 0.01, -0.085);
+    for (const side of [-1, 1]) box(cranium, 0.03, 0.085, 0.12, hairMat, side * 0.105, 0.045, -0.03);
+    box(cranium, 0.222, 0.04, 0.2, hairMat, 0, 0.085, -0.022);
+  } else if (style === 'short') {
     // Alper & Umut: clean short black hair
     box(cranium, 0.228, 0.088, 0.23, hairMat, 0, 0.092, -0.012);
     box(cranium, 0.21, 0.135, 0.085, hairMat, 0, 0.01, -0.085);
@@ -155,9 +170,11 @@ function createProp(type: string, large = false): THREE.Group {
 /**
  * Lightweight, expressive low-poly 3D driver figures tailored to each character's exact physical traits.
  */
-export function createDriver(characterId: CharacterId = 'alper', { pose = 'car', tankHatch = false }: {
+export function createDriver(characterId: CharacterId = 'alper', { pose = 'car', tankHatch = false, outfit = false, food = 'pizza' }: {
   pose?: 'car' | 'standing' | 'bike';
   tankHatch?: boolean;
+  outfit?: boolean; // The driver's own skin (SkinModels.ts)
+  food?: Food; // What the cook holds
 } = {}): THREE.Group {
   const root = new THREE.Group();
   const specs = {
@@ -187,7 +204,9 @@ export function createDriver(characterId: CharacterId = 'alper', { pose = 'car',
     },
   };
 
-  const s = specs[characterId] ?? specs.alper;
+  const base = specs[characterId] ?? specs.alper;
+  const worn = outfit ? SKIN_SPECS[characterId] : null;
+  const s = worn ? { ...base, top: worn.top, accent: worn.accent, pants: worn.pants, style: worn.style } : base;
   const skinMat = lambert(s.skin);
   const topMat = lambert(s.top);
   const accentMat = lambert(s.accent);
@@ -202,7 +221,7 @@ export function createDriver(characterId: CharacterId = 'alper', { pose = 'car',
   if (!tankHatch) {
     box(root, s.waistW, 0.14, 0.24, pantsMat, 0, hipY, 0);
     if (isStanding) {
-      const shoeMat = lambert(characterId === 'borta' ? 0xf0e4dd : (characterId === 'alper' ? 0xf2f4f7 : 0x242830));
+      const shoeMat = lambert(worn ? worn.shoe : characterId === 'borta' ? 0xf0e4dd : (characterId === 'alper' ? 0xf2f4f7 : 0x242830));
       const legSpread = characterId === 'burak' ? 0.115 : (characterId === 'borta' ? 0.085 : 0.095);
       for (const side of [-1, 1]) {
         // Thigh
@@ -225,7 +244,9 @@ export function createDriver(characterId: CharacterId = 'alper', { pose = 'car',
   box(torsoPivot, s.waistW, s.torsoH * 0.48, s.chestD * 0.92, topMat, 0, s.torsoH * 0.24, 0);
   box(torsoPivot, s.shoulderW, s.torsoH * 0.56, s.chestD, topMat, 0, s.torsoH * 0.72, 0.01);
 
-  if (characterId === 'alper') {
+  if (outfit) {
+    // Dressed further down, once the arms exist
+  } else if (characterId === 'alper') {
     box(torsoPivot, 0.05, s.torsoH * 0.86, s.chestD + 0.02, accentMat, 0, s.torsoH * 0.52, 0.015);
   } else if (characterId === 'burak') {
     // Broad sculpted traps / white athletic shoulder stripes
@@ -261,7 +282,7 @@ export function createDriver(characterId: CharacterId = 'alper', { pose = 'car',
     elbow.position.set(0, -0.22, 0.01);
     shoulder.add(elbow);
 
-    const foreMat = (s.sleeveless || characterId === 'borta' || characterId === 'umut') ? skinMat : topMat;
+    const foreMat = (s.sleeveless || (!(outfit && characterId === 'borta') && (characterId === 'borta' || characterId === 'umut'))) ? skinMat : topMat;
     box(elbow, s.foreW, s.foreW, 0.24, foreMat, 0, 0, 0.11);
     const hand = box(elbow, s.foreW * 1.05, s.foreW * 0.95, 0.08, skinMat, 0, 0, 0.24);
     return { shoulder, elbow, hand };
@@ -300,24 +321,50 @@ export function createDriver(characterId: CharacterId = 'alper', { pose = 'car',
     rightArm.elbow.rotation.set(-0.35, 0.18, 0);
   }
 
-  const iqosProp = characterId === 'borta' ? createProp('iqos', isStanding) : null;
+  const iqosProp = characterId === 'borta' && !outfit ? createProp('iqos', isStanding) : null;
   if (iqosProp) { iqosProp.visible = isStanding; rightArm.hand.add(iqosProp); }
-  const dumbbellProp = characterId === 'burak' ? createProp('dumbbell', isStanding) : null;
+  const dumbbellProp = characterId === 'burak' && !outfit ? createProp('dumbbell', isStanding) : null;
   if (dumbbellProp) { dumbbellProp.visible = isStanding; rightArm.hand.add(dumbbellProp); }
-  const moneyProp = characterId === 'umut' ? createProp('money', isStanding) : null;
+  const moneyProp = characterId === 'umut' && !outfit ? createProp('money', isStanding) : null;
   if (moneyProp) { moneyProp.visible = isStanding; leftArm.hand.add(moneyProp); }
-  const goproProp = characterId === 'alper' ? createProp('gopro', isStanding) : null;
+  const goproProp = characterId === 'alper' && !outfit ? createProp('gopro', isStanding) : null;
   if (goproProp) { goproProp.visible = isStanding; rightArm.hand.add(goproProp); }
 
+  let skinProp: THREE.Group | null = null;
+  let scarfProp: THREE.Group | null = null;
+  if (outfit) {
+    dressDriver(characterId, {
+      torso: torsoPivot, head: headPivot, hips: root,
+      arms: [{ ...leftArm, side: 1 }, { ...rightArm, side: -1 }],
+      torsoH: s.torsoH, chestD: s.chestD, shoulderW: s.shoulderW, waistW: s.waistW, standing: isStanding,
+    });
+    skinProp = characterId === 'alper' ? createFood(food)
+      : characterId === 'borta' ? createLuckyCat() : characterId === 'burak' ? createBelt() : createCup();
+    skinProp.visible = isStanding;
+    // On the elbow, not the hand: the hand mesh is scaled and would shrink what it holds
+    if (characterId === 'burak') {
+      skinProp.position.set(0.11, s.torsoH * 0.68, s.chestD / 2 + 0.055);
+      skinProp.rotation.set(-0.08, 0.12, 1.12);
+      skinProp.scale.setScalar(1.05);
+      torsoPivot.add(skinProp);
+    } else {
+      rightArm.elbow.add(skinProp);
+    }
+    if (characterId === 'umut' && isStanding) {
+      scarfProp = createScarf();
+      torsoPivot.add(scarfProp);
+    }
+  }
+
   root.userData = {
-    characterId, pose, tankHatch, torsoPivot, headPivot,
+    skinProp, scarfProp, characterId, pose, tankHatch, torsoPivot, headPivot,
     leftArm, rightArm, hairStrands, mouth,
     iqosProp, dumbbellProp, moneyProp, goproProp,
   };
   // Everything animateDriver moves, scales or hides
-  mergeStatic(root, `driver:${characterId}:${pose}:${tankHatch}`, [
+  mergeStatic(root, `driver:${characterId}:${pose}:${tankHatch}:${outfit ? food : ''}`, [
     torsoPivot, headPivot, leftArm.shoulder, leftArm.elbow, rightArm.shoulder, rightArm.elbow, ...hairStrands, mouth,
-    iqosProp, dumbbellProp, moneyProp, goproProp,
+    iqosProp, dumbbellProp, moneyProp, goproProp, skinProp, scarfProp, skinProp?.userData.paw,
   ]);
   return root;
 }
@@ -470,6 +517,17 @@ export function animateDriver(driver: THREE.Group | null, time: number, {
   if (!driver?.userData?.torsoPivot) return;
   const { characterId, pose, torsoPivot, headPivot, leftArm, rightArm, hairStrands, mouth, iqosProp, dumbbellProp, moneyProp, goproProp } = driver.userData;
 
+  const { skinProp, scarfProp } = driver.userData;
+  if (skinProp) skinProp.visible = mode === 'showcase';
+  if (scarfProp) scarfProp.visible = mode === 'showcase';
+  if (skinProp && mode === 'showcase') {
+    const talk = speaking ? Math.sin(time * 22) * 0.06 : 0;
+    if (mouth) mouth.scale.y = speaking ? 0.014 + Math.abs(Math.sin(time * 20)) * 0.025 : 0.012;
+    for (const strand of hairStrands ?? []) strand.rotation.set(strand.userData.baseRotX, 0, strand.userData.baseRotZ);
+    poseSkin(driver, time, talk);
+    return;
+  }
+
   if (iqosProp) iqosProp.visible = mode === 'smoke' || mode === 'showcase';
   if (dumbbellProp) dumbbellProp.visible = mode === 'drift' || mode === 'showcase';
   if (moneyProp) moneyProp.visible = mode === 'tank' || mode === 'money' || mode === 'showcase';
@@ -588,6 +646,57 @@ export function animateDriver(driver: THREE.Group | null, time: number, {
     leftArm.elbow.rotation.set(-0.35, -0.18, 0);
     rightArm.shoulder.rotation.set(-0.88, 0.28 + steer * 0.2, -0.16);
     rightArm.elbow.rotation.set(-0.35, 0.18, 0);
+  }
+}
+
+type Arm = { shoulder: THREE.Group; elbow: THREE.Group };
+type Angles = [number, number, number];
+
+/** How each skin stands to show itself and what it holds. */
+function poseSkin(driver: THREE.Group, time: number, talk: number): void {
+  const { characterId, torsoPivot, headPivot, leftArm, rightArm, skinProp, scarfProp } = driver.userData;
+  const sway = Math.sin(time * 2.6);
+  const set = (arm: Arm, shoulder: Angles, elbow: Angles): void => {
+    arm.shoulder.rotation.set(...shoulder);
+    arm.elbow.rotation.set(...elbow);
+  };
+  torsoPivot.rotation.set(Math.sin(time * 2.1) * 0.02, Math.sin(time * 0.8) * 0.06, 0);
+  headPivot.rotation.set(talk, Math.sin(time * 1.1) * 0.12, 0);
+
+  if (characterId === 'burak') {
+    // Fists up, bouncing on the guard
+    set(leftArm, [-0.7 + sway * 0.05, 0, 0.22], [-0.75, -0.5, 0]);
+    set(rightArm, [-0.85 - sway * 0.05, 0, -0.2], [-0.7, 0.55, 0]);
+    return;
+  }
+  const hold: Record<string, [Angles, Angles, THREE.Vector3Tuple, number]> = {
+    // shoulder, elbow, where the object sits from the hand, its size
+    alper: [[0, 0, -0.52], [-0.45 + sway * 0.04, -0.15, 0], [-0.07, 0.08, 0.07], 1.15],
+    borta: [[0, 0, -0.55], [-0.35 + sway * 0.04, -0.2, 0], [-0.08, 0.13, 0.03], 1.15],
+    umut: [[0, 0, -0.75], [-0.6, -0.3, 0], [-0.08, 0.16, 0.02], 1.2],
+  };
+  const [shoulder, elbow, offset, size] = hold[characterId];
+  set(rightArm, shoulder, elbow);
+  if (characterId === 'umut') set(leftArm, [-2.6 + sway * 0.1, 0, 0.42], [1.15, 0, 0]);
+  else set(leftArm, [-0.1, 0, 0.26], [0.95, 0, 0]);
+
+  // Kept upright whatever the arm does
+  const chain = new THREE.Quaternion().setFromEuler(rightArm.shoulder.rotation)
+    .multiply(new THREE.Quaternion().setFromEuler(rightArm.elbow.rotation));
+  const upright = chain.clone().invert();
+  skinProp.quaternion.copy(upright).multiply(new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(characterId === 'alper' ? 0.7 : 0, 0, 0)));
+  skinProp.position.set(...offset).applyQuaternion(upright).add(new THREE.Vector3(0, 0, 0.24));
+  skinProp.scale.setScalar(size);
+  const paw = skinProp.userData.paw as THREE.Group | undefined;
+  if (paw) paw.rotation.x = Math.sin(time * 5) * 0.5;
+  if (scarfProp) {
+    // Held by one end in the raised fist, the rest flying over his head
+    torsoPivot.updateMatrixWorld(true);
+    const fist = torsoPivot.worldToLocal(leftArm.elbow.localToWorld(new THREE.Vector3(0, 0, 0.24)));
+    const angle = -0.12 + sway * 0.14;
+    scarfProp.position.set(fist.x - Math.cos(angle) * 0.33, fist.y - Math.sin(angle) * 0.33, fist.z);
+    scarfProp.rotation.set(0, 0, angle);
   }
 }
 
