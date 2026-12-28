@@ -34,8 +34,14 @@ class RequestError extends Error {
 const createRunId = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
+/** The first entry of every key, so a list sorted by score keeps each key's best. */
+const firstPer = (entries: ScoreEntry[], key: (entry: ScoreEntry) => string): ScoreEntry[] => {
+  const seen = new Set<string>();
+  return entries.filter((entry) => !seen.has(key(entry)) && seen.add(key(entry)));
+};
+
 /**
- * Every run is kept on this device, which also gives the personal best.
+ * Every player's best run with each driver is kept on this device, which also gives the personal best.
  * When Supabase is configured in `.env`, a name belongs to whoever claimed it with a PIN and runs are shared.
  * The PIN is never stored here: signing in returns a random token that stands for this browser.
  */
@@ -61,16 +67,17 @@ export class LeaderboardService {
     return this.getScores()[0]?.score ?? 0;
   }
 
-  /** This device's runs in the shape of the shared table. */
+  /** This device's runs in the shape of the shared table: one row per player, their best. */
   getLocalTable({ limit, character }: TableQuery, playerName: string): RankedEntry[] {
-    return this.getScores()
-      .filter((entry) => !character || entry.character === character)
+    const runs = this.getScores().filter((entry) => !character || entry.character === character);
+    return firstPer(runs, (entry) => entry.player)
       .slice(0, limit)
       .map((entry, index) => ({ ...entry, rank: index + 1, is_me: entry.player === playerName }));
   }
 
   saveLocal(entry: ScoreEntry): void {
-    const scores = [entry, ...this.getScores()].sort((a, b) => b.score - a.score).slice(0, 50);
+    const sorted = [entry, ...this.getScores()].sort((a, b) => b.score - a.score);
+    const scores = firstPer(sorted, (run) => `${run.player}\n${run.character}`).slice(0, 50);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(scores));
     } catch {
