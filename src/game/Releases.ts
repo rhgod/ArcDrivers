@@ -5,7 +5,7 @@ export const RELEASES = [
     title: 'Yeni puan dengesi',
     notes: [
       'Kombo artık skoru uçurmuyor: yol da puanın yarısı kadar ediyor (metre başına 1 puan) ve numaralar daha ölçülü ödüyor.',
-      'Canlı yayında ve driftte metreler daha çok puan; drift uzadı, tank kısaldı.',
+      'Canlı yayında, driftte ve Börta’nın gücünde metreler daha çok puan; drift uzadı, tank kısaldı.',
       'Harf notları, kombo puanı görevi ve Süre Avı rekoru yeni puana göre güncellendi.',
       'Yüksek hızdaki takılmalar azaltıldı, özellikle telefonda.',
     ],
