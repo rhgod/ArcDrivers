@@ -123,7 +123,7 @@ export class NearMissWind {
     const last = xs.length - 1;
     const widest = Math.max(0, ...halves);
     const long = last < 2 ? 0 : Math.hypot(xs[last] - xs[0], ys[last] - ys[0]);
-    if (to - from < 0.25 || long < widest * 7) return path.setAttribute('d', ''); // Anything stubbier looks like a crumb on the road
+    if (to - from < 0.25 || long <= widest * 7) return path.setAttribute('d', ''); // Anything stubbier looks like a crumb on the road
     let there = '';
     let back = '';
     for (let i = 0; i <= last; i++) {
