@@ -27,9 +27,7 @@ const EMOJI = {
   // A red glove coming through
   glove: svg('<g transform="translate(50 50) scale(1.3) translate(-44 -52)"><polygon points="30,30 58,22 74,36 74,56 58,66 34,66 24,52" fill="#d5202a"/><polygon points="34,44 52,42 56,54 40,58" fill="#a5141d"/><polygon points="24,52 34,66 22,80 8,66" fill="#f4f1ea"/></g>'),
 };
-// The card's own pieces: a thick arrow with a shaded side, a five-point star and the knock-out burst
-const ARROW = '<svg class="arrow" viewBox="0 0 64 100" stroke="#14161a" stroke-width="5" stroke-linejoin="miter"><polygon points="32,3 61,44 45,44 45,97 19,97 19,44 3,44" fill="currentColor"/><polygon points="32,3 61,44 45,44 45,97 33,97 33,6" fill="#000" opacity=".22" stroke="none"/></svg>';
-const STAR = '<svg class="star" viewBox="0 0 100 100"><polygon points="50,4 61,37 96,37 68,58 79,93 50,72 21,93 32,58 4,37 39,37" fill="#ffd21f" stroke="#14161a" stroke-width="7"/></svg>';
+// The burst behind a knock-out
 const BURST = '<svg class="burst" viewBox="0 0 200 160"><polygon points="100,2 116,34 150,8 146,44 194,34 164,66 198,86 160,98 184,134 138,122 138,156 112,130 92,158 78,126 44,150 52,116 6,124 36,94 2,74 42,64 14,30 58,44 56,10 86,36" fill="#fff" stroke="#14161a" stroke-width="5"/><polygon points="100,26 112,50 136,34 134,60 168,58 146,76 166,90 138,96 148,118 120,108 116,134 100,112 82,132 76,106 52,118 62,94 34,88 58,76 40,54 68,60 68,36 90,52" fill="#d5202a"/></svg>';
 const KO_FACES = [EMOJI.dizzy, EMOJI.beaten, EMOJI.glove];
 
@@ -95,10 +93,10 @@ export class CostumeFx {
     }
   }
 
-  /** The meme's poster: a red plate in a gold frame, rays and stars, a fat arrow, the number and a face that says how it went. */
+  /** The meme without its card: the face, what it cost or earned, and the verdict in Chinese. */
   private credit(good: boolean): void {
     this.layer.querySelector('.credit')?.remove();
-    this.pop(`credit ${good ? 'good' : 'bad'}`, `<div class="plate"><i class="rays"></i>${ARROW}<span><em>${good ? '太好了！' : '很不好！'}</em><strong>${good ? '+15' : '−30.000.000'}</strong><small>SOSYAL KREDİ</small></span></div>${good ? EMOJI.happy : EMOJI.shocked}${STAR}${STAR}${STAR}`);
+    this.pop(`credit ${good ? 'good' : 'bad'}`, `${good ? EMOJI.happy : EMOJI.shocked}<strong>${good ? '+15' : '−30.000.000'}</strong><em>${good ? '太好了！' : '很不好！'}</em>`);
   }
 
   power(): void {
