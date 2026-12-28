@@ -1,6 +1,18 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.19.0',
+    title: 'Kostümler',
+    notes: [
+      'Dört sürücüye özel kostüm geldi: Let Him Cook Alper, Börta China, Burak Şahinov ve Last Hope Umut.',
+      'Kostümler satılmıyor, kazanılıyor: hedefin ÖZELLEŞTİR’de görünüyor ve sayaç bu sürümle sıfırdan başlıyor.',
+      'Her kostümün kendi replikleri, yol objesi ve efektleri var; skoru ve hızı değiştirmiyor.',
+      'Sürüş konuşmaları artık sohbet mesajı gibi akıyor, polisle konuşma yarıda kesilmiyor.',
+      'Km sayacı yenilendi; bilgisayarda sol alta taşındı.',
+      'Bu cihazın skor tablosunda her oyuncunun yalnızca en iyi turu görünüyor.',
+    ],
+  },
+  {
     version: '0.18.0',
     title: 'Yeni puan dengesi',
     notes: [
