@@ -198,7 +198,7 @@ export const COSTUMES: Record<CharacterId, Costume> = {
   },
   umut: {
     name: 'LAST HOPE UMUT',
-    goal: { counter: 'crush', target: 480, text: 'Umut ile tankla toplam 480 kez ezip geç', unit: 'EZİŞ' },
+    goal: { counter: 'crush', target: 400, text: 'Umut ile tankla toplam 400 kez ezip geç', unit: 'EZİŞ' },
     lines: {
       item: 'Kupa',
       power: 'Maç otobüsüne dönüşür, araçları ezer',

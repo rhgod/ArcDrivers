@@ -1,6 +1,13 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.19.3',
+    title: 'Umut',
+    notes: [
+      'Umut’un kostümü artık tankla toplam 400 ezişte açılıyor.',
+    ],
+  },
+  {
     version: '0.19.2',
     title: 'Alper ve Börta',
     notes: [
