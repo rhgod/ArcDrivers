@@ -11,8 +11,6 @@ const RETURN_DURATION = 0.55; // Camera swing back behind the vehicle
 const TALK_START = 0.7; // The camera settles before anyone speaks
 const TALK_PAUSE = 1.25; // From the end of one line to the start of the next
 const TALK_GAP = 0.25; // The old bubble is gone before the other one answers
-const BRIEF_TALK_START = 0.3;
-const BRIEF_TAIL = 0.45;
 const HINT_HOLD = 2.4; // The first shot lasts long enough to read what the power does
 
 type PowerUpEvent = {
@@ -121,12 +119,11 @@ export class Cinematics {
   }
 
   /** The officer and the caught driver trade three lines, one at a time. */
-  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group, profile: Character, brief = false): Promise<void> {
+  startPoliceFine(target: THREE.Group, policeCar: THREE.Group, officer: THREE.Group, character: THREE.Group, profile: Character): Promise<void> {
     this.finish();
     const talk = profile.bustTalks[Math.floor(Math.random() * profile.bustTalks.length)];
-    let start = brief ? BRIEF_TALK_START : TALK_START;
-    // A repeat visit only gets the officer's opening line, so the next run is not far away
-    const lines = (brief ? talk.slice(0, 1) : talk).map((text, index) => {
+    let start = TALK_START;
+    const lines = talk.map((text, index) => {
       const line = { actor: index === 1 ? character : officer, text, start, typed: start + getLineDuration(text) };
       start = line.typed + TALK_PAUSE;
       return line;
@@ -139,7 +136,7 @@ export class Cinematics {
       character,
       lines,
       spoken: 0,
-      tail: brief ? BRIEF_TAIL : TALK_PAUSE,
+      tail: TALK_PAUSE,
       profile,
       elapsed: 0,
     };

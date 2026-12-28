@@ -191,7 +191,6 @@ export class Game {
   rivals: Rival[] = []; // Everyone else's best on the shared table, as last seen
   milestones: Milestone[] = []; // Still ahead in this run
   bestBeforeRun = 0;
-  seenFine = false; // The full roadside scene plays once per visit
   endedAt = 0;
   progress: Progress;
   lookTrailTimer = 0;
@@ -2141,8 +2140,7 @@ export class Game {
     getElement('#hud').classList.add('hidden');
     this.pauseButtonEl.hidden = true;
     this.skipButtonEl.hidden = false;
-    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!, this.persona(this.selectedCharacterId), this.seenFine);
-    this.seenFine = true;
+    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!, this.persona(this.selectedCharacterId));
     this.skipButtonEl.hidden = true;
     this.clearPolice();
     this.clearPoliceOfficer();

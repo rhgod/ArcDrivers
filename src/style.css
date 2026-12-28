@@ -360,18 +360,17 @@ button { cursor: pointer; }
   to { opacity: .5; transform: scale(.74); }
 }
 
-/* The radio: driving talk sits in a corner, off the road */
-.radio { position: absolute; left: .875rem; bottom: 1rem; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: .625rem; align-items: start; width: min(20.625rem, calc(100vw - 1.75rem)); padding: .5rem .75rem .5rem .5rem; color: var(--paper); background: var(--ink); border-left: .3125rem solid var(--bubble-accent); font: 800 var(--fs-m)/1.15 var(--display); overflow-wrap: anywhere; }
-.radio img { grid-row: 1 / span 2; width: 3.625rem; height: 3.625rem; background: var(--bubble-accent); }
-.radio strong { grid-column: 2; justify-self: start; padding: 1px .4375rem 2px; background: var(--bubble-accent); font: 900 var(--fs-xs)/1.1 var(--display); letter-spacing: .04em; }
-.radio span { grid-column: 2; min-height: 2.3em; margin-top: 3px; }
-.radio img[hidden] + strong, .radio img[hidden] ~ span { grid-column: 1 / -1; }
-.radio.reaction { --bubble-accent: #d90429 !important; }
-.radio.police { border-image: linear-gradient(#d90429 50%, #2490ff 50%) 1; }
-.radio.police strong { background: linear-gradient(90deg, #d90429 50%, #1668c7 50%); }
-.radio[hidden] { display: none; }
-.touch:not(.compact) .radio { bottom: 6rem; } /* Clear of the steering buttons */
-#game-root.recording.recording:not(.compact) .radio { bottom: 5.625rem; } /* Alper's camera labels */
+/* Driving talk reads like a game chat above the speed counter, newest at the bottom */
+.chat { position: absolute; left: 50%; bottom: 3.75rem; translate: -50% 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: min(26rem, calc(100vw - 1.75rem)); }
+.chat[hidden], .chat-line img[hidden] { display: none; }
+.chat-line { max-width: 100%; padding: .1875rem .625rem .1875rem .3125rem; color: var(--paper); background: rgba(10, 10, 12, .82); border-left: .25rem solid var(--bubble-accent); font: 800 var(--fs-m)/1.25 var(--display); overflow-wrap: anywhere; animation: chat-in .18s ease-out; }
+.chat-line:not(:last-child) { opacity: .7; }
+.chat-line img { width: 1.25rem; height: 1.25rem; margin-right: .375rem; vertical-align: -.3125rem; background: var(--bubble-accent); }
+.chat-line strong { margin-right: .375rem; padding: 1px .3125rem 2px; background: var(--bubble-accent); font: 900 var(--fs-xs)/1.1 var(--display); letter-spacing: .04em; }
+.chat-line.reaction { --bubble-accent: #d90429 !important; }
+.chat-line.police { border-image: linear-gradient(#d90429 50%, #2490ff 50%) 1; }
+.chat-line.police strong { background: linear-gradient(90deg, #d90429 50%, #1668c7 50%); }
+@keyframes chat-in { from { opacity: 0; transform: translateY(.5rem); } }
 
 /* Cinematics: slanted bars, a flat colour world and a face cut-in */
 .cinema-bars { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
@@ -635,8 +634,10 @@ button { cursor: pointer; }
 .compact.recording.recording .hud-score { top: 3.25rem; }
 .compact.recording.recording .race-hud { top: 5.875rem; }
 
-.compact .radio { left: 50%; bottom: 1.25rem; translate: -50% 0; display: block; width: max-content; max-width: calc(100% - 10.625rem); padding: .25rem .625rem .3125rem; font-size: var(--fs-s); text-align: center; border-left-width: .25rem; }
-.compact .radio :is(img, strong) { display: none; } /* The colour of the edge says who */
+/* Phones have no room for a history: one thin line with the newest words, the colour of the edge says who */
+.compact .chat { bottom: 1.25rem; align-items: center; width: max-content; max-width: calc(100% - 10.625rem); }
+.compact .chat-line { padding: .25rem .625rem .3125rem; font-size: var(--fs-s); line-height: 1.15; text-align: center; animation: none; }
+.compact .chat-line:not(:last-child), .compact .chat-line :is(img, strong) { display: none; }
 
 /* Compact menus (phones): each screen is one column under the top bar, or two when held sideways. The drivers stand
    in the .stage-space gap, which the camera follows. Speech bubbles have no room to stand here. */
@@ -872,12 +873,11 @@ button { cursor: pointer; }
 }
 
 /* Sentences are set in the text face: the condensed one is hard to read small. */
-.hero-copy, .pin-hint, .select-facts dd, .mode-note, .garage-missions li, .lb-empty, .board-empty, .release-dialog ul, .radio span, .shot-hint { font-family: var(--text); font-weight: 600; letter-spacing: 0; }
-.hero-copy, .pin-hint, .select-facts dd, .garage-missions li, .lb-empty, .board-empty, .radio span { font-size: var(--fs-s); }
+.hero-copy, .pin-hint, .select-facts dd, .mode-note, .garage-missions li, .lb-empty, .board-empty, .release-dialog ul, .chat-line span, .shot-hint { font-family: var(--text); font-weight: 600; letter-spacing: 0; }
+.hero-copy, .pin-hint, .select-facts dd, .garage-missions li, .lb-empty, .board-empty, .chat-line span { font-size: var(--fs-s); }
 .lb-empty, .release-dialog ul { line-height: 1.4; }
 .compact .mission-hud { font-size: .75rem; }
 .compact .mission-hud .coin-line { font-size: var(--fs-s); }
-.compact .radio { font-size: var(--fs-s); }
 /* One solid button per screen says what to do next; every other choice is dark */
 .secondary-button, .select-back { color: var(--paper); background: #2b2b33; }
 .secondary-button:hover, .secondary-button:focus-visible { color: var(--on-stage); background: var(--stage); }

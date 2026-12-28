@@ -11,6 +11,8 @@ const TAIL_LENGTH = 27; // The bubble's pointer hangs below its box
 const CROWN_HEIGHT = 0.38; // From the neck to the top of the hair
 const TRAFFIC_EDGE_LINGER = 3500;
 const VOWELS = /[aeıioöuü]/i;
+const CHAT_LINES = 3;
+const CHAT_LINGER = 3000; // A message stays in the chat this long after its line is over
 /** Windows with a shorter side than this get the compact HUD, and chatter leaves the road. */
 export const COMPACT_MAX_SIDE = 600;
 
@@ -21,6 +23,8 @@ type BubbleOptions = {
   voice?: string | null;
   nearby?: boolean;
 };
+
+type ChatRow = { entry: BubbleEntry; element: HTMLDivElement; line: HTMLSpanElement; text: string; until: number };
 
 type BubbleEntry = {
   object: THREE.Object3D;
@@ -44,6 +48,7 @@ type BubbleEntry = {
   lingerUntil: number;
   removing: boolean;
   size: { width: number; height: number } | null; // Measured again only after the text or the window changes
+  posted: boolean; // Already has its message in the chat
 };
 
 /** Seconds until a line has been fully typed out. */
@@ -74,13 +79,10 @@ export class SpeechBubbles {
   h: number;
 
   inShot = false; // Cinematic bars are covering the top and bottom
-  // Driving chatter is read off a fixed radio box, so it never covers the road; a thin line on small screens
-  readonly radioEl = document.createElement('div');
-  readonly radioFaceEl = document.createElement('img');
-  readonly radioNameEl = document.createElement('strong');
-  readonly radioTextEl = document.createElement('span');
+  // Driving chatter is read in a chat above the speed counter; phones only get its newest line
+  readonly chatEl = document.createElement('div');
+  rows: ChatRow[] = [];
   onAir: BubbleEntry | null = null;
-  radioText = ''; // What the radio box last showed
 
   constructor(layer: HTMLElement, camera: THREE.Camera, { speakAnimalese, portrait, onRadioOpen }: {
     speakAnimalese?: (text: string, voice: string) => void;
@@ -96,11 +98,9 @@ export class SpeechBubbles {
     this.projected = new THREE.Vector3();
     this.worldPosition = new THREE.Vector3();
     this.cameraPosition = new THREE.Vector3();
-    this.radioEl.className = 'radio';
-    this.radioFaceEl.alt = '';
-    this.radioEl.append(this.radioFaceEl, this.radioNameEl, this.radioTextEl);
-    this.radioEl.hidden = true;
-    this.layer.append(this.radioEl);
+    this.chatEl.className = 'chat';
+    this.chatEl.hidden = true;
+    this.layer.append(this.chatEl);
     this.w = window.innerWidth;
     this.h = window.innerHeight;
     window.addEventListener('resize', () => {
@@ -164,6 +164,7 @@ export class SpeechBubbles {
       lingerUntil: 0,
       removing: false,
       size: null,
+      posted: false,
     };
     this.entries.add(entry);
     return entry;
@@ -190,9 +191,10 @@ export class SpeechBubbles {
       entry.removeAt += ms;
       entry.lingerUntil += ms;
     }
+    for (const row of this.rows) row.until += ms;
   }
 
-  /** Cinematic and menu lines stay in bubbles; everything said while driving goes to the radio. */
+  /** Cinematic and menu lines stay in bubbles; everything said while driving goes to the chat. */
   usesRadio(entry: BubbleEntry): boolean {
     return !this.inShot && !entry.nearby;
   }
@@ -285,7 +287,7 @@ export class SpeechBubbles {
     }
   }
 
-  /** One line at a time: police and soldiers beat the player's own driver. */
+  /** One voice at a time: police and soldiers beat the player's own driver. */
   updateRadio(now: number): void {
     const rank = (entry: BubbleEntry): number => entry.variant === 'reaction' ? 1 : 0;
     let next = this.onAir && this.entries.has(this.onAir) && !this.onAir.removing ? this.onAir : null;
@@ -294,24 +296,50 @@ export class SpeechBubbles {
       if (!next || rank(entry) > rank(next)) next = entry;
     }
     if (next && !this.usesRadio(next)) next = null;
-    const opened = next !== null && next !== this.onAir;
     this.onAir = next;
-    // This runs every frame: the page is only written to when something changes, or it is restyled each time
-    if (this.radioEl.hidden === Boolean(next)) this.radioEl.hidden = !next;
-    if (!next) return;
-    if (opened) {
-      this.radioEl.classList.toggle('reaction', next.variant === 'reaction');
-      this.radioEl.style.setProperty('--bubble-accent', next.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
-      const name = next.element.querySelector('strong')!.textContent!;
-      const face = this.portrait(name);
-      this.radioNameEl.textContent = name;
-      this.radioFaceEl.hidden = !face;
-      if (face) this.radioFaceEl.src = face;
-      this.radioEl.classList.toggle('police', name === 'POLİS');
+    // Unlike the voice, the chat takes every line, also one said while another is still talking
+    for (const entry of this.entries) {
+      if (entry.posted || entry.removing || now >= entry.expires || !this.usesRadio(entry)) continue;
+      this.post(entry);
       this.onRadioOpen?.();
     }
-    const text = next.chars.slice(0, next.visibleChars).join('');
-    if (text !== this.radioText) this.radioTextEl.textContent = this.radioText = text;
+    // This runs every frame: the page is only written to when something changes, or it is restyled each time
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      const row = this.rows[i];
+      if (now >= row.until) {
+        row.element.remove();
+        this.rows.splice(i, 1);
+        continue;
+      }
+      // A speaker cut short by their next line still leaves a whole message behind
+      const text = row.entry.chars.slice(0, row.entry.removing ? row.entry.chars.length : row.entry.visibleChars).join('');
+      if (text !== row.text) row.line.textContent = row.text = text;
+    }
+    if (this.chatEl.hidden === Boolean(this.rows.length)) this.chatEl.hidden = !this.rows.length;
+  }
+
+  /** Adds a message under the earlier ones: who, then what they are typing. */
+  post(entry: BubbleEntry): void {
+    entry.posted = true;
+    const element = document.createElement('div');
+    element.className = `chat-line${entry.variant === 'reaction' ? ' reaction' : ''}`;
+    element.style.setProperty('--bubble-accent', entry.element.style.getPropertyValue('--bubble-accent') || 'var(--ink)');
+    const name = entry.element.querySelector('strong')!.textContent!;
+    element.classList.toggle('police', name === 'POLİS');
+    const face = this.portrait(name);
+    if (face) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = face;
+      element.append(img);
+    }
+    const title = document.createElement('strong');
+    title.textContent = name;
+    const line = document.createElement('span');
+    element.append(title, line);
+    this.chatEl.append(element);
+    this.rows.push({ entry, element, line, text: '', until: entry.expires + CHAT_LINGER });
+    if (this.rows.length > CHAT_LINES) this.rows.shift()!.element.remove();
   }
 
   pinAtEdge(entry: BubbleEntry, now: number, x = Number.NaN, y = Number.NaN): void {
@@ -406,6 +434,8 @@ export class SpeechBubbles {
     for (const entry of this.entries) entry.element.remove();
     this.entries.clear();
     this.onAir = null;
-    this.radioEl.hidden = true;
+    for (const row of this.rows) row.element.remove();
+    this.rows.length = 0;
+    this.chatEl.hidden = true;
   }
 }
