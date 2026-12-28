@@ -418,7 +418,8 @@ export class Game {
         this.landTrick('crush');
         this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.6, 0)), count: 18, color: 0xff8c3d, speed: 7, size: 0.16, life: 0.65, gravity: 3.5 });
       },
-      onScare: () => {
+      onScare: (pos) => {
+        this.costumeFx.passed(this.screenPoint(pos));
         if (this.invulnTimer <= 0 && this.powerGrace <= 0) this.landTrick('scare');
       },
     });
@@ -1943,6 +1944,7 @@ export class Game {
     const side = Math.sign(position.x - (this.player?.position.x ?? 0)) || 1;
     this.audio.whoosh(closeness, side);
     this.nearMissWind.blow(position, userData.halfLength ?? 2.35, side, (this.combo - 1) / (MAX_COMBO - 1));
+    this.costumeFx.passed(this.screenPoint(position));
     const mood = rollMood();
     if (mood) this.moodStickers.add(mood, this.screenPoint(position), side, this.comboPoolEl);
     // Only now and then, so the praise stays special
@@ -2040,13 +2042,13 @@ export class Game {
   }
 
   /** The first crash brings the police. Crashing again while they are behind ends the run. */
-  takeHit(message: string): void {
+  takeHit(message: string, at: THREE.Vector3): void {
     if (this.policeTimer > 0) {
       this.end();
       return;
     }
     this.invulnTimer = CRASH_GRACE_SECONDS;
-    this.costumeFx.hit();
+    this.costumeFx.hit(this.screenPoint(at));
     if (this.hunt) { // Time is what a crash costs here
       this.hunt.crash();
       if (this.hunt.remaining <= 0) void this.end();
@@ -2087,7 +2089,7 @@ export class Game {
       count: 14, color: 0xff8d3a, speed: 5.5, size: 0.13, life: 0.5, gravity: 2.8,
     });
 
-    this.takeHit(`${label} POLİS PEŞİNDE!`);
+    this.takeHit(`${label} POLİS PEŞİNDE!`, pos);
   }
 
   handleCrash(hitVehicle: THREE.Group | null): void {
@@ -2105,7 +2107,7 @@ export class Game {
       });
     }
 
-    this.takeHit('ÇARPTIN! POLİS PEŞİNDE!');
+    this.takeHit('ÇARPTIN! POLİS PEŞİNDE!', hitVehicle?.position ?? this.player!.position);
   }
 
   /** A timed run ends on the clock: no patrol car and no fine. */

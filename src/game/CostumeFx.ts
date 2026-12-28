@@ -37,6 +37,7 @@ export class CostumeFx {
   private layer: HTMLElement;
   private foods: THREE.Group[] | null = null;
   private wait = 0;
+  private due = false; // Börta has driven clean long enough: the next car she passes pays
   private round = 0; // Burak's power-ups this run, each one a round
 
   constructor(effects: Effects, root: HTMLElement) {
@@ -50,6 +51,7 @@ export class CostumeFx {
   start(driver: CharacterId | null): void {
     this.driver = driver;
     this.wait = 2;
+    this.due = false;
     this.round = 0;
     this.layer.replaceChildren();
   }
@@ -59,7 +61,7 @@ export class CostumeFx {
     tag.className = `fx ${className}`;
     tag.innerHTML = html; // Only ever this file's own markup
     if (at) {
-      tag.style.left = `${at.x}px`;
+      tag.style.left = `clamp(5rem, ${at.x}px, 100% - 5rem)`;
       tag.style.top = `${at.y}px`;
     }
     tag.addEventListener('animationend', (event) => { if (event.target === tag) tag.remove(); });
@@ -85,8 +87,7 @@ export class CostumeFx {
       // Out to the side and back past the camera, never ahead where the road is read
       this.effects.toss(food, new THREE.Vector3(side * (4 + Math.random() * 2), 3.2, speed * 0.2), 1);
     } else if (this.driver === 'borta') {
-      this.wait = CLEAN_SECONDS;
-      this.credit(true);
+      this.due = true;
     } else {
       this.wait = FAN_SECONDS;
       this.effects.confetti(position.clone().add(new THREE.Vector3(0, 1.8, 0.4)), 12, FAN_COLORS);
@@ -94,9 +95,9 @@ export class CostumeFx {
   }
 
   /** The meme without its card: the face, what it cost or earned, and the verdict in Chinese. */
-  private credit(good: boolean): void {
+  private credit(good: boolean, at: Point): void {
     this.layer.querySelector('.credit')?.remove();
-    this.pop(`credit ${good ? 'good' : 'bad'}`, `${good ? EMOJI.happy : EMOJI.shocked}<strong>${good ? '+15' : '−30.000.000'}</strong><em>${good ? '太好了！' : '很不好！'}</em>`);
+    this.pop(`credit ${good ? 'good' : 'bad'}`, `${good ? EMOJI.happy : EMOJI.shocked}<strong>${good ? '+15' : '−30.000.000'}</strong><em>${good ? '太好了！' : '很不好！'}</em>`, at);
   }
 
   power(): void {
@@ -113,9 +114,19 @@ export class CostumeFx {
     if (this.driver === 'umut') this.effects.confetti(position.clone().add(new THREE.Vector3(0, 2, 0)), 22, FAN_COLORS);
   }
 
-  hit(): void {
-    if (this.driver !== 'borta') return;
+  /** A car went by close, or fled. */
+  passed(at: Point): void {
+    if (this.driver !== 'borta' || !this.due) return;
+    this.due = false;
     this.wait = CLEAN_SECONDS;
-    this.credit(false);
+    this.credit(true, at);
+  }
+
+  /** She drove into something: it costs her beside what she hit. */
+  hit(at: Point): void {
+    if (this.driver !== 'borta') return;
+    this.due = false;
+    this.wait = CLEAN_SECONDS;
+    this.credit(false, at);
   }
 }
