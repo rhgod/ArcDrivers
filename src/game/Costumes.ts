@@ -1,0 +1,266 @@
+/**
+ * Each driver's own skin: what unlocks it and what the driver says in it. Unlocked by playing, never bought,
+ * and looks only. The models are in src/models/SkinModels.ts, the driving effects in CostumeFx.ts.
+ */
+import type { Character, CharacterId } from './Characters.ts';
+
+export type Goal = { counter: 'score' | 'scare' | 'smash' | 'crush'; target: number; text: string; unit: string };
+type Lines = Pick<Character, 'item' | 'powerLines' | 'selectLines' | 'mapLines' | 'startLines' | 'loseLines' | 'bustTalks' | 'ambientLines' | 'hitLines' | 'nearMissLines'>;
+export type Costume = { name: string; goal: Goal; lines: Lines };
+
+export const COSTUMES: Record<CharacterId, Costume> = {
+  alper: {
+    name: 'LET HIM COOK ALPER',
+    goal: { counter: 'score', target: 1_000_000, text: 'Alper ile toplam 1.000.000 puan', unit: 'PUAN' },
+    lines: {
+      item: 'Lezzet',
+      powerLines: ['Let him cook!', 'Mutfak yayında, tutun beni!', 'Şef geliyor, açılın!'],
+      selectLines: [
+        'Aç karnına teker kalkmaz.',
+        'Let him cook, kardeşim!',
+        'Menüde ne var? Gaz.',
+        'Önce yemek, sonra yine yemek.',
+        'Kepim tamam, karnım boş.',
+        'Beni seç, lahmacunlar benden. Belki.',
+      ],
+      mapLines: { night: 'Gece acıkması en tehlikelisi.', day: 'Öğle arası kaçamağı!' },
+      startLines: [
+        'Fırın ısındı, gaza basıyorum!',
+        'Siparişler yola çıktı!',
+        'Acıktım, o yüzden hızlıyım.',
+        'Paket soğumadan varalım!',
+      ],
+      loseLines: [
+        'Pizza soğudu, moralim de.',
+        'Karakolda yemek veriyorlar mı?',
+        'Son dilim kimde kaldı?',
+        'Ceza yerine baklava ikram etsem?',
+        'Aç aç ifade mi verilir?',
+      ],
+      bustTalks: [
+        ['Kasada ne var?', 'Delil değil memur bey, akşam yemeği!', 'O zaman delili ben yiyorum.'],
+        ['Bu hız ne?', 'Baklava bayatlamasın diye!', 'Ceza da taze, buyur.'],
+        ['Yola burger atılır mı?', 'Atmadım, ikram ettim.', 'Ben de sana makbuz ikram ediyorum.'],
+      ],
+      ambientLines: [
+        'Baklava mı, pizza mı? İkisi de.',
+        'Diyet yarın başlıyor. Yine.',
+        'Navigasyon, en yakın dönerci!',
+        'Fıstıklı olanı kimseye vermem.',
+        'Sos dökülmesin, her şey dökülebilir.',
+        'Bu viraj tam hamur açmalık.',
+        'Trafik açılsa da kebaba yetişsek.',
+        'Yemek seçmem, hepsini seçerim.',
+        'Tek teker, çift köfte!',
+        'Donutun ortası niye yok? Dolandırıcılık.',
+        'Annem sorarsa salata yedim.',
+        'Açlık yapma, gaz yap.',
+      ],
+      hitLines: [
+        'Hamburgerim! Turşular döküldü!',
+        'Pizza ters döndü!',
+        'Kaskı boş ver, baklava sağlam mı?',
+        'Bu çarpışma bana iki porsiyona patladı.',
+        'Sos her yerde!',
+      ],
+      nearMissLines: [
+        'Sosu sıyırdım, arabayı değil!',
+        'Kıl payı, kaşar payı!',
+        'O kadar yakındı ki kokusunu aldım.',
+        'Tam kıvamında!',
+        'Ellerine sağlık, yani bana!',
+      ],
+    },
+  },
+  borta: {
+    name: 'BÖRTA CHINA',
+    goal: { counter: 'scare', target: 1250, text: 'Börta ile toplam 1.250 aracı panikle kaçır', unit: 'ARAÇ' },
+    lines: {
+      item: 'Şans Kedisi',
+      powerLines: ['Disiplin zamanı!', 'Herkes sıraya geçsin!'],
+      selectLines: [
+        '99 puan mı? Diğer 1 puan nerede?',
+        'Geç kalmak disiplinsizliktir. Ben hariç.',
+        'Kedi selam veriyor, sen de ver.',
+        'Önce ödev, sonra gaz.',
+        'Sosyal kredim yüksek, sorun yok.',
+        'Beni seç, puanın artsın.',
+      ],
+      mapLines: { night: 'Gece de mesai var.', day: 'Güneş doğdu, hâlâ yatan var mı?' },
+      startLines: [
+        'Ödev bitti, kemer takılı, gidebiliriz.',
+        'Bugün hedef: kusursuz sürüş.',
+        'Kalk, çalış, sür!',
+        'Parti izliyor, düzgün gidiyoruz.',
+      ],
+      loseLines: [
+        'Bu, sicilime işlenmesin lütfen...',
+        'Anneme söylemeyin.',
+        'Sosyal kredim sıfırlandı mı?',
+        'Telafi ödevi verebilir misiniz?',
+      ],
+      bustTalks: [
+        ['Hanımefendi, bu ne hız?', 'Verimlilik memur bey!', 'Ceza da verimli olsun, peşin.'],
+        ['Kediyi neden sallıyorsunuz?', 'O beni sallıyor, şans getiriyor.', 'Bugün getirmemiş, imzalayın.'],
+        ['Puanınız düşecek.', 'Ne olur, başka her şeyi alın!', 'Peki, ehliyeti alıyorum.'],
+      ],
+      ambientLines: [
+        'Dinlenmek mi? Emekli olunca.',
+        'Bu şeritte ikincilik kabul edilmez.',
+        'Kuzenim bu yolu daha hızlı bitirdi.',
+        'Sıcak su iç, geçer.',
+        'Sinyal ver, ailen gurur duysun.',
+        'Ben yoruldum demem, verimsizim derim.',
+        'Kedi onayladı.',
+        'Bu sürüşe on üzerinden dokuz. Yetersiz.',
+        'Piyano dersine yetişmemiz lazım.',
+        'Gülmek serbest, hata yasak.',
+        'Trafik bile sıraya girmeli.',
+        'Bir puan daha, bir puan daha!',
+      ],
+      hitLines: [
+        'Sosyal kredim! Annem duymasın!',
+        'Bu hata yazılmasın!',
+        'Kediye bir şey oldu mu?',
+        'Utanç verici!',
+        'Tekrar çalışacağım, söz.',
+      ],
+      nearMissLines: [
+        'Kusursuz. Bir artı daha yazın.',
+        'Hesaplandı, onaylandı.',
+        'Disiplin budur.',
+        'On puan, on!',
+        'Kedi bile alkışladı.',
+      ],
+    },
+  },
+  burak: {
+    name: 'BURAK ŞAHİNOV',
+    goal: { counter: 'smash', target: 175, text: 'Burak ile drift atarken toplam 175 aracı yoldan çıkar', unit: 'ARAÇ' },
+    lines: {
+      item: 'Altın Kemer',
+      powerLines: ['Round bir! Yol benim kafesim!', 'Kafese hoş geldiniz!'],
+      selectLines: [
+        'Kemer bende. Emniyet kemeri de.',
+        'Umut, hazır mısın? Kaçma!',
+        'Alper, tartı seni bekliyor.',
+        'Gard al, yola çıkıyoruz.',
+        'Yenilgisiz Polo, sıfır mağlubiyet.',
+        'Beni seç, köşende ben varım.',
+      ],
+      mapLines: { night: 'Gece maçı, ana kart!', day: 'Sabah sparringi!' },
+      startLines: [
+        'Tartıya girdim, Polo da girdi.',
+        'Gong çaldı, gaza!',
+        'İlk round benim!',
+        'Ringe çıkıyoruz kardeşim!',
+      ],
+      loseLines: [
+        'Hakem erken durdurdu...',
+        'Rövanş istiyorum memur bey.',
+        'Kemeri vermem, ehliyeti alın.',
+        'Karar maçıydı, yedirtmem.',
+      ],
+      bustTalks: [
+        ['Kafes dışında dövüş yasak.', 'Dövüş değil memur bey, temas!', 'Bu da cezanın teması.'],
+        ['O kemer ne?', 'Orta sıklet dünya şampiyonluğu!', 'Trafikte sıfır galibiyet, imzala.'],
+        ['Araçtan in.', 'Dikkat edin, ellerim kayıtlı silah.', 'Kalemim de öyle, buyur.'],
+      ],
+      ambientLines: [
+        'Umut, in o arabadan, sparring lazım!',
+        'Alper, o tabağı bırak, sıkletin değişti!',
+        'Umut, şampiyonluk mu? Gel ben sana kemer göstereyim.',
+        'Alper’in kebabına tekme serbest.',
+        'Gard yukarıda, gaz dipte.',
+        'Kilo vermem lazım, hızla veriyorum.',
+        'Sol kroşe, sağ şerit!',
+        'Umut’u boğazdan değil, puandan yeneceğim.',
+        'Köşemden su istiyorum!',
+        'Kim demiş Polo hafif sıklet diye?',
+        'Rakip arıyorum, kamyon bile olur.',
+        'Zuahaha, pas vermek yok!',
+      ],
+      hitLines: [
+        'Sayma hakem, ayaktayım!',
+        'Low kick yedik!',
+        'Kaş açıldı, devam!',
+        'Bu faul, bu kesin faul!',
+        'Umut mu vurdu? Yakalarsam görür.',
+      ],
+      nearMissLines: [
+        'Gard sağlam, geçtik!',
+        'Sıyrıldım, klas hareket!',
+        'Yumruk havayı yedi!',
+        'Ayak oyunu kardeşim!',
+        'Hakem, gördün mü?',
+      ],
+    },
+  },
+  umut: {
+    name: 'LAST HOPE UMUT',
+    goal: { counter: 'crush', target: 1200, text: 'Umut ile tankla toplam 1.200 kez ezip geç', unit: 'EZİŞ' },
+    lines: {
+      item: 'Kupa',
+      powerLines: ['Bu sene bizim sene!', 'Sarı lacivert tank geliyor!'],
+      selectLines: [
+        'Kupa gelmeden tıraş olmam.',
+        'Bu sene o sene!',
+        'Atkım boynumda, umudum cebimde.',
+        'Askere değil, deplasmana gidiyorum.',
+        'Şampiyon olalım, askerliği bile yaparım. Yapmam.',
+        'Beni seç, şampiyonluk turu atalım.',
+      ],
+      mapLines: { night: 'Gece maçı atmosferi!', day: 'Maç saatine yetişelim!' },
+      startLines: [
+        'Atkı camda, gaz dipte!',
+        'Şampiyonluk turu başlıyor!',
+        'Bu sene inandım, gerçekten.',
+        'Kadıköy’e sür!',
+      ],
+      loseLines: [
+        'Seneye kesin...',
+        'Hakem yüzünden memur bey.',
+        'Kupayı bagaja koyun, ona dokunmayın.',
+        'Yine olmadı. Ama seneye var ya!',
+      ],
+      bustTalks: [
+        ['Camdan atkı sallanmaz.', 'Şampiyon olursak sallanır mı?', 'O zaman bakarız. Şimdilik imzala.'],
+        ['Kupayı nereden aldın?', 'Hayalimden memur bey.', 'Ceza gerçek ama.'],
+        ['Hangi takımlısınız, belli.', 'Siz hangisisiniz? Ona göre konuşalım.', 'Ceza yazan takım.'],
+      ],
+      ambientLines: [
+        'Son hafta, son umut!',
+        'Kupayı tavana koysak mı?',
+        'Bu sene kadro çok iyi, bak ciddiyim.',
+        'Transfer haberi geldi mi?',
+        'Ligde lideriz, kalbimde de.',
+        'Burak, kemerine güvenme, bende kupa var.',
+        'Alper, maça pizza getir.',
+        'Sarı lacivert akıyoruz!',
+        'Korna üç kere: şam-pi-yon!',
+        'Puan durumuna bakma, yola bak.',
+        'Celp kâğıdını kupanın altına koydum.',
+        'Bu yol Avrupa’ya gider.',
+      ],
+      hitLines: [
+        'Hakem! Bunu da mı görmedin?',
+        'Kupa sağlam mı?',
+        'VAR’a gidin!',
+        'Faul bu, penaltı bu!',
+        'Sakatlık yok, devam!',
+      ],
+      nearMissLines: [
+        'Çizgiden çıkardık!',
+        'Direkten döndü!',
+        'Ofsayttı o, ofsayt!',
+        'Tribün ayağa kalktı!',
+        'Doksanda kurtardık!',
+      ],
+    },
+  },
+};
+
+/** The driver as they talk and what they collect while wearing their skin. */
+export function dressed(char: Character): Character {
+  return { ...char, ...COSTUMES[char.id].lines };
+}

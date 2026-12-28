@@ -888,3 +888,21 @@ button { cursor: pointer; }
 .earned-row { width: fit-content; max-width: 100%; }
 .board-scroll { height: auto; max-height: min(25rem, 44vh); }
 .compact.recording.recording .powerup-hud { top: 3rem; } /* Under Alper's REC line */
+
+/* What a worn skin adds while driving: the edges and the cars it happens to, never a box over the lanes */
+.costume-fx { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.costume-fx .fx { position: absolute; white-space: nowrap; font: 900 var(--fs-xl)/1 var(--display); }
+.costume-fx .credit { right: var(--edge); bottom: 7rem; padding: .5rem .875rem; color: #fff; background: #b3121d; border: .1875rem solid #ffd21f; animation: fx-slide 1.8s ease-out both; }
+.costume-fx .credit.lost { background: var(--ink); border-color: #b3121d; }
+.costume-fx .punch, .costume-fx .ko { color: #ffd21f; -webkit-text-stroke: .3125rem var(--ink); paint-order: stroke fill; translate: -50% -50%; animation: fx-pop .6s ease-out both; }
+.costume-fx .ko { font-size: var(--fs-3xl); }
+.costume-fx .round { left: 50%; top: 24%; translate: -50% 0; color: #ffd21f; -webkit-text-stroke: .3125rem var(--ink); paint-order: stroke fill; animation: fx-pop .9s ease-out both; }
+.compact .costume-fx .credit { bottom: 9.5rem; font-size: var(--fs-m); }
+@keyframes fx-pop { 0% { transform: scale(.4) rotate(-10deg); opacity: 0; } 25% { transform: scale(1.2) rotate(-6deg); opacity: 1; } 75% { opacity: 1; } 100% { transform: scale(1) rotate(-6deg); opacity: 0; } }
+@keyframes fx-slide { 0% { transform: translateX(120%); } 15%, 80% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+
+/* The skin's card in ÖZELLEŞTİR: earned, so it shows how far along it is instead of a price */
+.item-card.costume { grid-column: 1 / -1; }
+.item-card.costume .item-look { grid-template-columns: 1fr; }
+.item-card.costume .item-look small { grid-column: 1; }
+.item-card.costume progress { width: 100%; height: .5rem; accent-color: var(--stage); }

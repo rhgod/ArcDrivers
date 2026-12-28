@@ -793,7 +793,7 @@ export function createBike({ primary = 0xff641f, secondary = 0x181d24, withDrive
 }
 
 /** Umut's Military Battle Tank with open hatch & Umut cheering outside! */
-export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): THREE.Group {
+export function createTank({ withUmut = true, outfit = false }: { withUmut?: boolean; outfit?: boolean } = {}): THREE.Group {
   const root = new THREE.Group();
   const olive = lambert(0x5f6d46);
   const oliveDark = lambert(0x414c30);
@@ -920,14 +920,14 @@ export function createTank({ withUmut = true }: { withUmut?: boolean } = {}): TH
 
   let driver: THREE.Group | null = null;
   if (withUmut) {
-    driver = createDriver('umut', { pose: 'car', tankHatch: true });
+    driver = createDriver('umut', { pose: 'car', tankHatch: true, outfit });
     driver.position.set(0, 0.42, -0.02);
     turret.add(driver);
   }
   root.add(turret);
   root.userData.turret = turret;
   root.userData.driver = driver;
-  mergeStatic(root, `tank:${withUmut}`, [turret, driver]);
+  mergeStatic(root, `tank:${withUmut}:${outfit}`, [turret, driver]);
   return root;
 }
 

@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { viewport } from './Viewport.ts';
 import { allPanicFaces } from '../models/PanicFace.ts';
 import { animatePickup, createPickup } from '../models/PickupModels.ts';
+import { COSTUMES, dressed } from './Costumes.ts';
+import type { Goal } from './Costumes.ts';
+import { CostumeFx } from './CostumeFx.ts';
+import { FOODS } from '../models/SkinModels.ts';
 import { isClear } from './RoadPath.ts';
 import type { RoadBlock } from './RoadPath.ts';
 import { World, type MapId } from './World.ts';
@@ -126,6 +130,7 @@ export class Game {
   canvas: HTMLCanvasElement;
   world: World;
   effects: Effects;
+  costumeFx: CostumeFx;
   audio: AudioManager;
   audioVolumes: Record<AudioCategory, number>;
   leaderboard: LeaderboardService;
@@ -176,6 +181,7 @@ export class Game {
   menuTalkTimer: number;
   menuLineIndex: number;
   crew: THREE.Group; // All four drivers, lined up on the title screen
+  crewDressed: boolean[] = [];
   cutInDriver: CharacterId | null;
   cutInTime: number;
   invulnTimer: number;
@@ -272,6 +278,7 @@ export class Game {
     this.canvas = getElement<HTMLCanvasElement>('#game-canvas');
     this.world = new World(this.canvas);
     this.effects = new Effects(this.world.scene);
+    this.costumeFx = new CostumeFx(this.effects, getElement('#game-root'));
     this.graceRing = new THREE.Mesh(GRACE_RING_GEOM, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
     this.graceRing.visible = false;
     this.world.scene.add(this.graceRing);
@@ -353,6 +360,7 @@ export class Game {
       driver.position.set((i - 1.5) * 0.98, 0, i % 2 ? 0.55 : 0.1);
       driver.rotation.y = (1.5 - i) * 0.14;
       this.crew.add(driver);
+      this.crewDressed.push(false);
     });
     this.crew.position.set(3.0, 0.05, 4.4);
     this.world.scene.add(this.crew);
@@ -397,6 +405,7 @@ export class Game {
       onSmash: (pos) => {
         this.audio.drift();
         this.landTrick('smash');
+        this.costumeFx.smash(this.screenPoint(pos));
         this.effects.burst({ position: pos.clone().add(new THREE.Vector3(0, 0.9, 0)), count: 14, color: 0xffb347, speed: 6, size: 0.14, life: 0.55, gravity: 3 });
       },
       onCrush: (pos) => {
@@ -510,6 +519,7 @@ export class Game {
     for (const kind of OBSTACLE_KINDS) models.add(this.obstacles.buildMesh(kind));
     for (const char of CHARACTERS) {
       models.add(createPickup(char));
+      for (const food of char.id === 'alper' ? FOODS : [FOODS[0]]) models.add(createPickup(char, { outfit: true, food }));
       world.renderer.initTexture(world.getBackdrop([char.stageColor], true));
     }
     models.add(...allPanicFaces(), ...this.effects.warmUpModels(), createPoliceOfficer());
@@ -654,18 +664,60 @@ export class Game {
   /** A driver's own vehicle in what they are wearing, or what is being tried on in the showroom. */
   createVehicle(id: CharacterId, withDriver = true): THREE.Group {
     const tried = this.menu === 'garage' && this.garage.selected?.kind === 'skin' ? this.garage.selected : undefined;
-    return createCharacterVehicle(id, { withDriver, skin: tried ?? this.progress.equipped(id, 'skin') });
+    return createCharacterVehicle(id, { withDriver, skin: tried ?? this.progress.equipped(id, 'skin'), outfit: this.wears(id) });
+  }
+
+  /** Whether a driver is shown in their skin: worn, or being tried on in the showroom. */
+  wears(id: CharacterId): boolean {
+    const trying = this.menu === 'garage' && this.garage.trying && id === this.garage.driver;
+    return trying || this.progress.wearsCostume(id);
+  }
+
+  /** The driver as they look and talk right now. */
+  persona(id: CharacterId): Character {
+    const char = getCharacter(id);
+    return this.wears(id) ? dressed(char) : char;
+  }
+
+  /** The line-up and the close-ups follow what each driver wears. */
+  dressCrew(): void {
+    CHARACTERS.forEach((char, i) => {
+      const outfit = this.wears(char.id);
+      this.previews.wear(char.id, outfit);
+      if (outfit === this.crewDressed[i]) return;
+      this.crewDressed[i] = outfit;
+      const old = this.crew.children[i];
+      const driver = createDriver(char.id, { pose: 'standing', outfit });
+      driver.position.copy(old.position);
+      driver.rotation.copy(old.rotation);
+      this.crew.remove(old);
+      this.crew.add(driver);
+      // Back into its own place: the line-up is read by index
+      this.crew.children.splice(i, 0, this.crew.children.pop()!);
+    });
+  }
+
+  /** Counts towards the driver's skin and says so the moment it opens. */
+  earnCostume(counter: Goal['counter'], amount = 1): boolean {
+    const opened = this.progress.earn(this.selectedCharacterId, counter, amount);
+    if (opened) {
+      this.progress.save();
+      this.showToast(`SKİN AÇILDI: ${COSTUMES[this.selectedCharacterId].name}!`, MILESTONE_TOAST_MS);
+    }
+    return opened;
   }
 
   openGarage(): void {
     this.garageReturn = this.menu === 'welcome' ? 'welcome' : 'select';
     this.garage.selected = null;
+    this.garage.trying = false;
     this.setMenu('garage');
     void this.selectCharacter(this.selectedCharacterId);
   }
 
   closeGarage(): void {
     this.garage.selected = null;
+    this.garage.trying = false;
     const home = this.garageReturn === 'welcome';
     this.returnToMenu(home ? 'welcome' : 'select');
     if (home) void this.selectCharacter(this.selectedCharacterId); // Takes off what was only tried on
@@ -708,8 +760,9 @@ export class Game {
   }
 
   async selectCharacter(id: CharacterId, { playVoice = false }: { playVoice?: boolean } = {}): Promise<void> {
-    const char = getCharacter(id);
-    this.selectedCharacterId = char.id;
+    this.selectedCharacterId = getCharacter(id).id;
+    this.dressCrew();
+    const char = this.persona(this.selectedCharacterId);
     this.room?.setCharacter(char.id);
     if (this.menu === 'room') {
       this.setStageColor(char.stageColor);
@@ -732,7 +785,7 @@ export class Game {
     this.showroomVehicle.position.set(char.id === 'alper' ? -0.4 : -0.5, 0, -0.5);
     this.showroomGroup.add(this.showroomVehicle);
 
-    this.showroomDriver = createDriver(char.id, { pose: 'standing' });
+    this.showroomDriver = createDriver(char.id, { pose: 'standing', outfit: this.wears(char.id) });
     this.showroomDriver.position.set(1.05, 0, 1.5);
     this.showroomDriver.rotation.y = -0.25;
     this.showroomGroup.add(this.showroomDriver);
@@ -885,13 +938,13 @@ export class Game {
   /** Menu chatter: the crew takes turns on the title screen, elsewhere the chosen driver talks. */
   talkInMenu(): void {
     const turn = this.menuLineIndex++;
-    let char = getCharacter(this.selectedCharacterId);
+    let char = this.persona(this.selectedCharacterId);
     if (this.menu === 'board') return; // A bubble would cover the table
     let speaker: THREE.Object3D | null = this.showroomDriver;
     let line = [char.powerLines[0], ...char.selectLines][turn % (char.selectLines.length + 1)];
     if (this.menu === 'welcome') {
       const index = (turn * 3) % CHARACTERS.length; // Hops around the line-up
-      char = CHARACTERS[index];
+      char = this.persona(CHARACTERS[index].id);
       speaker = this.crew.children[index];
       line = char.selectLines[Math.floor(turn / CHARACTERS.length) % char.selectLines.length];
     } else if (this.menu === 'map') {
@@ -1337,6 +1390,8 @@ export class Game {
   }
 
   returnToMenu(menu: 'select' | 'welcome' = 'select'): void {
+    if (this.state === 'playing') this.earnCostume('score', Math.floor(this.score));
+    this.costumeFx.start(null);
     this.progress.save(); // A run left from the pause menu keeps what it counted
     this.drawWallet();
     this.coins.clear();
@@ -1385,7 +1440,8 @@ export class Game {
     this.raceScreen.hudEl.hidden = !this.race;
     getElement('#restart-button span').textContent = this.race ? 'ODAYA DÖN' : 'TEKRAR DENE';
     this.audio.startGameplayAudio();
-    const char = getCharacter(this.selectedCharacterId);
+    const char = this.persona(this.selectedCharacterId);
+    this.costumeFx.start(this.wears(char.id) ? char.id : null);
     this.endPowerUp();
     this.clearPolice();
     this.clearPoliceOfficer();
@@ -1477,7 +1533,7 @@ export class Game {
       this.effects.confetti(flashPos, 22);
       this.audio.tankBlast();
       this.audio.setVehicleType('tank');
-      this.swapPlayerVehicle(createTank({ withUmut: true }), true);
+      this.swapPlayerVehicle(createTank({ withUmut: true, outfit: this.wears('umut') }), true);
     }
     if (!this.player) return;
     // Ease-out-back: overshoots a little, then settles at full size
@@ -1676,8 +1732,8 @@ export class Game {
 
   addPickup(lane: number, z = PICKUP_SPAWN_Z): void {
     // STRICTLY ONLY spawn the currently selected character's signature item!
-    const char = getCharacter(this.selectedCharacterId);
-    const mesh = createPickup(char);
+    const char = this.persona(this.selectedCharacterId);
+    const mesh = createPickup(char, { outfit: this.wears(char.id), food: FOODS[Math.floor(Math.random() * FOODS.length)] });
     mesh.position.set(LANE_X[lane], 0, z);
     this.world.scene.add(mesh);
     this.pickups.push({ mesh, char, lane });
@@ -1739,7 +1795,7 @@ export class Game {
 
   sayWhileDriving(lines: string[]): void {
     if (!this.player) return;
-    const char = getCharacter(this.selectedCharacterId);
+    const char = this.persona(this.selectedCharacterId);
     const line = this.pickLine(lines);
     this.speechTimer = 0;
     this.bubbles.dismiss(this.player);
@@ -1796,6 +1852,9 @@ export class Game {
     else if (kind === 'scare' || kind === 'smash') this.countProgress(kind);
     else if (kind === 'crush' || kind === 'crushObstacle') this.countProgress('crush');
     this.countProgress('combo', this.combo);
+    if (kind === 'scare' || kind === 'smash') this.earnCostume(kind);
+    else if (kind === 'crush' || kind === 'crushObstacle') this.earnCostume('crush');
+    this.costumeFx.combo(this.combo);
     const gained = points * this.combo;
     this.comboPool += gained;
     // Speed follows the driving, not the pay: Alper's richer near misses must not make Alper faster
@@ -1828,6 +1887,7 @@ export class Game {
     this.audio.comboBank(this.combo);
     this.comboPoolEl.textContent = `+${(this.comboPool + bonus).toLocaleString('tr-TR')}`;
     this.closeCombo('banked');
+    if (this.player) this.costumeFx.comboEnd(true, this.player.position);
     if (bonus) this.comboEl.classList.add('bonus'); // Lingers, so the sticker points can be read
     // Lands together with the flying combo
     this.scoreEl.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 320, delay: bonus ? 1300 : 620, easing: 'ease-out' });
@@ -1839,6 +1899,7 @@ export class Game {
     this.comboPoolEl.textContent = `−${this.comboPool.toLocaleString('tr-TR')}`;
     this.audio.comboBurn();
     this.closeCombo('burned');
+    if (this.player) this.costumeFx.comboEnd(false, this.player.position);
   }
 
   closeCombo(outcome: 'banked' | 'burned'): void {
@@ -1873,10 +1934,11 @@ export class Game {
     const side = Math.sign(position.x - (this.player?.position.x ?? 0)) || 1;
     this.audio.whoosh(closeness, side);
     this.nearMissWind.blow(position, userData.halfLength ?? 2.35, side, (this.combo - 1) / (MAX_COMBO - 1));
+    this.costumeFx.nearMiss(this.screenPoint(position), this.combo);
     const mood = rollMood();
     if (mood) this.moodStickers.add(mood, this.screenPoint(position), side, this.comboPoolEl);
     // Only now and then, so the praise stays special
-    if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(getCharacter(this.selectedCharacterId).nearMissLines);
+    if (!this.complainNext && this.speechTimer > 4 && Math.random() < 0.5) this.sayWhileDriving(this.persona(this.selectedCharacterId).nearMissLines);
   }
 
   showToast(message: string, duration = 1100): void {
@@ -1976,6 +2038,7 @@ export class Game {
       return;
     }
     this.invulnTimer = CRASH_GRACE_SECONDS;
+    this.costumeFx.hit();
     if (this.hunt) { // Time is what a crash costs here
       this.hunt.crash();
       if (this.hunt.remaining <= 0) void this.end();
@@ -2063,7 +2126,7 @@ export class Game {
     this.policeOfficer.rotation.y = -officerSide * Math.PI / 2;
     this.world.scene.add(this.policeOfficer);
     if (player.userData.driver) player.userData.driver.visible = false;
-    this.cinematicDriver = createDriver(this.selectedCharacterId, { pose: 'standing' });
+    this.cinematicDriver = createDriver(this.selectedCharacterId, { pose: 'standing', outfit: this.wears(this.selectedCharacterId) });
     this.cinematicDriver.position.set(
       player.position.x + officerSide * 1.65,
       0,
@@ -2078,7 +2141,7 @@ export class Game {
     getElement('#hud').classList.add('hidden');
     this.pauseButtonEl.hidden = true;
     this.skipButtonEl.hidden = false;
-    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!, getCharacter(this.selectedCharacterId), this.seenFine);
+    await this.cinematics.startPoliceFine(player, this.policeCar!, this.policeOfficer!, this.cinematicDriver!, this.persona(this.selectedCharacterId), this.seenFine);
     this.seenFine = true;
     this.skipButtonEl.hidden = true;
     this.clearPolice();
@@ -2128,8 +2191,10 @@ export class Game {
     getElement('#final-combo').textContent = this.bestCombo ? `x${this.bestCombo}` : '—';
     getElement('#final-near').textContent = String(this.nearMisses);
     this.bestBeforeRun = best;
+    const opened = this.earnCostume('score', result);
     this.progress.save();
     this.drawEarnings();
+    if (opened) getElement('#earned').textContent += ` • SKİN AÇILDI: ${COSTUMES[this.selectedCharacterId].name}`;
     this.drawResultNote(result);
     this.setMenu('over');
     this.updateBest();
@@ -2512,6 +2577,9 @@ export class Game {
       );
       if (this.runEnded()) return this.renderFrame(timestamp);
       this.updatePickups(simDt, speed);
+      this.costumeFx.update(simDt, this.player.position, speed);
+      const scarves = this.player.userData.scarves as THREE.Group | undefined;
+      if (scarves) scarves.rotation.z = Math.sin(this.totalTime * 11) * 0.035;
       this.spawnPlanned();
       this.updateRace(rawDt);
       this.audio.update(speed * KMH_PER_SPEED, rawDt);
@@ -2519,7 +2587,7 @@ export class Game {
       this.speechTimer += rawDt;
       if (this.speechTimer > SPEECH_INTERVAL && !this.cinematics.active && (!this.powerUp || this.complainNext)) {
         this.speechTimer = 0;
-        const char = getCharacter(this.selectedCharacterId);
+        const char = this.persona(this.selectedCharacterId);
         this.sayWhileDriving(this.complainNext ? char.hitLines : char.ambientLines);
         this.complainNext = false;
       }

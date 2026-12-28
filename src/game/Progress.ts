@@ -6,6 +6,8 @@
 import { ITEMS, REWARD_MISSIONS } from './Catalog.ts';
 import type { Item } from './Catalog.ts';
 import type { CharacterId } from './Characters.ts';
+import { COSTUMES } from './Costumes.ts';
+import type { Goal } from './Costumes.ts';
 
 const STORAGE_KEY = 'arcdrivers.progress.v2';
 const REWARDS = [120, 180, 250];
@@ -56,9 +58,13 @@ type Saved = {
   days: number;
   lastDay: string;
   paid: Partial<Record<CharacterId, string[]>>; // The day each mission slot last paid
+  totals: Partial<Record<CharacterId, number>>; // Towards each driver's skin, over all runs
+  dressed: Partial<Record<CharacterId, boolean>>; // Wearing it
 };
 
-const empty = (): Saved => ({ coins: 0, wallet: WALLET_SEASON, progress: {}, done: {}, owned: [], equipped: {}, days: 0, lastDay: '', paid: {} });
+const empty = (): Saved => ({ coins: 0, wallet: WALLET_SEASON, progress: {}, done: {}, owned: [], equipped: {}, days: 0, lastDay: '', paid: {}, totals: {}, dressed: {} });
+// The dev server's `?skins` opens every skin for trying out; nothing of it reaches the published game
+const allSkins = import.meta.env.DEV && new URLSearchParams(location.search).has('skins');
 const istanbulDay = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
 
 export class Progress {
@@ -114,6 +120,33 @@ export class Progress {
   pickUpCoin(): void {
     this.data.coins++;
     this.run.picked++;
+  }
+
+  costumeTotal(driver: CharacterId): number {
+    return Math.min(COSTUMES[driver].goal.target, Math.floor(this.data.totals[driver] ?? 0));
+  }
+
+  costumeOpen(driver: CharacterId): boolean {
+    return allSkins || this.costumeTotal(driver) >= COSTUMES[driver].goal.target;
+  }
+
+  wearsCostume(driver: CharacterId): boolean {
+    return Boolean(this.data.dressed[driver]) && this.costumeOpen(driver);
+  }
+
+  toggleCostume(driver: CharacterId): void {
+    if (!this.costumeOpen(driver)) return;
+    this.data.dressed[driver] = !this.data.dressed[driver];
+    this.save();
+  }
+
+  /** Adds towards the driver's skin; true when this is what opened it. Saved with the run. */
+  earn(driver: CharacterId, counter: Goal['counter'], amount = 1): boolean {
+    const { goal } = COSTUMES[driver];
+    if (goal.counter !== counter) return false;
+    const before = this.data.totals[driver] ?? 0;
+    this.data.totals[driver] = before + amount;
+    return before < goal.target && before + amount >= goal.target;
   }
 
   /** Counts something that happened to `driver` and returns the missions it finished. */

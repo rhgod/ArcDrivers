@@ -14,6 +14,13 @@ type PreviewEntry = {
   phase: number;
 };
 
+/** A skin's object and scarf would cover the face in a close-up. */
+function hideHeld(driver: THREE.Group): void {
+  for (const part of [driver.userData.skinProp, driver.userData.scarfProp] as (THREE.Object3D | null | undefined)[]) {
+    if (part) part.visible = false;
+  }
+}
+
 /** Live face close-ups for the roster strips on the character selection screen. */
 export class CharacterPreviews {
   width = 300;
@@ -78,6 +85,7 @@ export class CharacterPreviews {
         speaking: id === speakingId,
         wind: id === 'borta' ? 0.65 : 0.25,
       });
+      hideHeld(driver);
       this.camera.position.y = headHeight;
       this.renderer.render(scene, this.camera);
       ctx.clearRect(0, 0, this.width, this.height);
@@ -103,6 +111,21 @@ export class CharacterPreviews {
 
   faces = new Map<CharacterId, string>();
 
+  dressedAs = new Set<CharacterId>();
+
+  /** Puts a driver's skin on their close-ups, or takes it off. */
+  wear(id: CharacterId, outfit: boolean): void {
+    const entry = this.entries.find((candidate) => candidate.id === id);
+    if (!entry || outfit === this.dressedAs.has(id)) return;
+    if (outfit) this.dressedAs.add(id);
+    else this.dressedAs.delete(id);
+    entry.scene.remove(entry.driver);
+    entry.driver = createDriver(id, { pose: 'standing', outfit });
+    entry.scene.add(entry.driver);
+    this.faces.delete(id);
+    this.lastRenderAt = 0;
+  }
+
   /** A still head shot for the radio box, drawn once per driver. */
   face(id: CharacterId): string | null {
     const cached = this.faces.get(id);
@@ -111,9 +134,11 @@ export class CharacterPreviews {
     if (!entry || !this.renderer) return null;
     entry.driver.rotation.y = 0.3;
     animateDriver(entry.driver, 0, { mode: 'showcase', wind: 0.25 });
+    hideHeld(entry.driver);
     this.fit(128, 128);
     this.camera.aspect = 1;
-    this.camera.position.set(0, entry.headHeight, 1.2);
+    const hat = this.dressedAs.has(id); // Hats and buns need a step back
+    this.camera.position.set(0, entry.headHeight + (hat ? 0.05 : 0), hat ? 1.6 : 1.2);
     this.camera.updateProjectionMatrix();
     this.renderer.render(entry.scene, this.camera);
     const url = this.renderer.domElement.toDataURL();
@@ -135,6 +160,7 @@ export class CharacterPreviews {
     this.lastCutInAt = timeSec;
     entry.driver.rotation.y = 0.22 - Math.min(0.2, timeSec * 0.1);
     animateDriver(entry.driver, timeSec, { mode: 'showcase', speaking: true, wind: 0.9 });
+    hideHeld(entry.driver);
     this.fit(canvas.width, canvas.height);
     this.camera.aspect = canvas.width / canvas.height;
     this.camera.position.set(0, entry.headHeight + 0.01, 0.86);

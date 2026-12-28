@@ -26,6 +26,7 @@ type ParticleBase = {
 };
 type Particle = (ParticleBase & { kind: 'spark'; mesh: THREE.Mesh; startScale: number })
   | (ParticleBase & { kind: 'confetti'; mesh: THREE.Mesh; spinX: number; spinY: number })
+  | (ParticleBase & { kind: 'toss'; mesh: THREE.Object3D })
   | (ParticleBase & { kind: 'smoke'; mesh: THREE.Sprite; startScale: number });
 
 /**
@@ -98,11 +99,18 @@ export class Effects {
     }
   }
 
-  confetti(position: THREE.Vector3, count = 20): void {
+  /** Throws a ready-made object that tumbles until its time is up. Its geometry stays with the caller. */
+  toss(mesh: THREE.Object3D, velocity: THREE.Vector3, life: number): void {
+    this.enforceCap();
+    this.scene.add(mesh);
+    this.items.push({ mesh, velocity, life, maxLife: life, gravity: 7, kind: 'toss' });
+  }
+
+  confetti(position: THREE.Vector3, count = 20, colors: number[] = CONFETTI_COLORS): void {
     const actual = Math.min(count, 24);
     for (let i = 0; i < actual; i++) {
       this.enforceCap();
-      const mat = this.getBasicMat(CONFETTI_COLORS[i % CONFETTI_COLORS.length], true);
+      const mat = this.getBasicMat(colors[i % colors.length], true);
       const mesh = new THREE.Mesh(CONFETTI_GEOM, mat);
       mesh.position.copy(position);
       const velocity = new THREE.Vector3(
@@ -179,6 +187,9 @@ export class Effects {
       const ratio = item.life / item.maxLife;
       if (item.kind === 'spark') {
         item.mesh.scale.setScalar(item.startScale * Math.max(0.05, ratio));
+      } else if (item.kind === 'toss') {
+        item.mesh.rotation.x += 5 * dt;
+        item.mesh.rotation.y += 4 * dt;
       } else if (item.kind === 'confetti') {
         item.mesh.rotation.x += item.spinX * dt;
         item.mesh.rotation.y += item.spinY * dt;

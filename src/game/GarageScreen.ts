@@ -3,6 +3,7 @@ import { amount, CURRENCY, ITEMS, REWARD_MISSIONS } from './Catalog.ts';
 import type { Item } from './Catalog.ts';
 import { CHARACTERS } from './Characters.ts';
 import type { CharacterId } from './Characters.ts';
+import { COSTUMES } from './Costumes.ts';
 import type { Progress } from './Progress.ts';
 
 const query = <T extends HTMLElement = HTMLElement>(selector: string): T => document.querySelector<T>(selector)!;
@@ -19,6 +20,7 @@ export class GarageScreen {
   progress: Progress;
   driver: CharacterId = 'alper';
   selected: Item | null = null; // Tried on, not necessarily owned
+  trying = false; // The skin is tried on
   /** A driver was picked, or an item tried on, bought or put on. */
   onChange: () => void;
   onDriver: (driver: CharacterId) => void;
@@ -38,7 +40,10 @@ export class GarageScreen {
   }
 
   draw(driver: CharacterId): void {
-    if (driver !== this.driver) this.selected = null;
+    if (driver !== this.driver) {
+      this.selected = null;
+      this.trying = false;
+    }
     this.driver = driver;
     const { progress } = this;
     for (const button of document.querySelectorAll<HTMLElement>('#garage-drivers button')) {
@@ -52,7 +57,40 @@ export class GarageScreen {
       row.append(node('span', '', mission.text), node('small', '', mission.paid ? 'BUGÜN ✓' : `${mission.progress}/${mission.target}`), node('strong', '', `+${mission.reward} ${CURRENCY}`));
       return row;
     }));
-    query('#garage-items').replaceChildren(...ITEMS[driver].map((item) => this.card(item)));
+    query('#garage-items').replaceChildren(this.costumeCard(), ...ITEMS[driver].map((item) => this.card(item)));
+  }
+
+  costumeCard(): HTMLElement {
+    const { progress, driver } = this;
+    const { name, goal } = COSTUMES[driver];
+    const open = progress.costumeOpen(driver);
+    const worn = progress.wearsCostume(driver);
+    const card = node('div', `item-card costume${this.trying ? ' tried' : ''}${worn ? ' worn' : ''}`);
+    const look = node('button', 'item-look');
+    look.type = 'button';
+    look.append(node('span', '', name), node('small', '', open ? 'SKİN' : goal.text));
+    look.addEventListener('click', () => {
+      this.trying = true;
+      this.selected = null;
+      this.onChange();
+    });
+    card.append(look);
+    if (!open) {
+      const bar = node('progress', '');
+      bar.max = goal.target;
+      bar.value = progress.costumeTotal(driver);
+      card.append(bar);
+    }
+    const action = node('button', 'item-action', open ? (worn ? 'ÇIKAR' : 'GİY') : `${amount(progress.costumeTotal(driver))} / ${amount(goal.target)} ${goal.unit}`);
+    action.type = 'button';
+    action.disabled = !open;
+    action.addEventListener('click', () => {
+      progress.toggleCostume(driver);
+      this.trying = false;
+      this.onChange();
+    });
+    card.append(action);
+    return card;
   }
 
   card(item: Item): HTMLElement {
@@ -68,6 +106,7 @@ export class GarageScreen {
     look.append(swatch, node('span', '', item.name), node('small', '', item.kind === 'skin' ? 'KAPLAMA' : 'İZ'));
     look.addEventListener('click', () => {
       this.selected = item;
+      this.trying = false;
       this.onChange();
     });
 

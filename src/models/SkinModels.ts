@@ -1,6 +1,7 @@
 /** The four drivers' own skins: what they wear and what they hold in place of their usual item. Looks only. */
 import * as THREE from 'three';
 import { sharedCylinder, sharedIcosahedron, sharedLambert, sharedTorus, sharedCone } from './SharedGeometry.ts';
+import { mergeStatic } from './MergeStatic.ts';
 import type { CharacterId } from '../game/Characters.ts';
 
 const lambert = sharedLambert;
@@ -190,12 +191,15 @@ export function dressVehicle(id: CharacterId, vehicle: THREE.Group): void {
     pizza.scale.setScalar(1.1);
     put(g, pizza, [0, 0.02, -0.225], [-Math.PI / 2, 0, 0]);
     put(vehicle, g, [0, 1.32, -0.82]);
+    mergeStatic(g, 'dress:alper');
   } else if (id === 'umut') {
     // A scarf streaming out of each window
     for (const side of [-1, 1]) {
       for (let i = 0; i < 6; i++) box(g, [0.15, 0.32, 0.05], i % 2 ? NAVY : YELLOW, [side * (0.82 + i * 0.13), -0.27 + Math.sin(i * 1.3) * 0.05, 0.25 - i * 0.05], [0, side * 0.35, side * 0.08]);
     }
     put(vehicle, g, [0, new THREE.Box3().setFromObject(vehicle).max.y, -0.35]);
+    mergeStatic(g, 'dress:umut');
+    vehicle.userData.scarves = g;
   }
 }
 

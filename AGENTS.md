@@ -14,6 +14,7 @@ File names in `src/game/` mostly say what they hold. Not obvious:
 - `Progress.ts`: wallet and missions; `Catalog.ts`, `GarageScreen.ts`: shop (ÖZELLEŞTİR). `ShareCard.ts`: score poster.
 - `TimeHunt.ts`: second mode "Süre Avı"; scores stay on the device. Measure all four drivers before changing its seconds.
 - Shared scores: `Leaderboard*.ts` and `supabase/`.
+- Skins (one per driver): `Costumes.ts` (goal, lines), `CostumeFx.ts`, `models/SkinModels.ts`. Earned by totals in `Progress.ts`, never sold; looks only. Dev server `?skins` opens all.
 - `src/models/`: procedural models (`SharedGeometry.ts`, `MergeStatic.ts` are performance helpers; `ModelLoader.ts` is unused).
 - `src/audio/`: `AudioManager.ts` (mix, limiter, voice, effects), `Music.ts` (original generated tune), `Engine.ts` (CC0 real-car loops `engine-*.wav`; no synthesis or noise layers, Evrim rejected both).
 - `src/style.css`, `index.html`: overlays and markup.
