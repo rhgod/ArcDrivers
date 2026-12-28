@@ -130,7 +130,7 @@ export const CHARACTERS: Character[] = [
     colorHex: 0x8a9299,
     bodyLabel: 'Kadın • Uzun koyu kahve saç',
     stageColor: '#e23d94',
-    power: 'Trafiğin yarısına yakını kaçar',
+    power: 'Trafiğin yarısına yakını kaçar, yol fazla puan',
     selectLines: [
       'Acele yok, önce camı aralayalım.',
       'Ben gelince yol açılıyor. Tesadüf mü?',
@@ -160,7 +160,7 @@ export const CHARACTERS: Character[] = [
       ['Hanımefendi, neden ters şeritte gidiyorsunuz?', 'Ben değil, diğer herkes ters şeritteydi.', '...'],
     ],
     shotTitle: 'PANİK!',
-    shotHint: 'Araçların bir kısmı kaçar, engeller sana zarar vermez!',
+    shotHint: 'Araçların bir kısmı kaçar, engeller zarar vermez, yol fazla puan!',
     ambientLines: [
       'Camı biraz aralayalım.',
       'Bu gece müzik de harika.',
