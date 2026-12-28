@@ -4,6 +4,7 @@ export const RELEASES = [
     version: '0.18.0',
     title: 'Yeni puan dengesi',
     notes: [
+      'Sezon 5 başladı: skor tablosu sıfırdan açıldı, ismin ve PIN’in aynı.',
       'Kombo artık skoru uçurmuyor: yol da puanın yarısı kadar ediyor (metre başına 1 puan) ve numaralar daha ölçülü ödüyor.',
       'Canlı yayında, driftte ve Börta’nın gücünde metreler daha çok puan; drift uzadı, tank kısaldı.',
       'Harf notları, kombo puanı görevi ve Süre Avı rekoru yeni puana göre güncellendi.',
