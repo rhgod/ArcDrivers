@@ -52,7 +52,7 @@ File names in `src/game/` mostly say what they hold. Not obvious:
 - Names are claimed with a PIN. The browser calls only the functions in `supabase/season2*.sql`, `season3.sql`, `season4.sql`, `season5.sql`, never tables.
 - `.env` is committed on purpose (public URL and publishable key); never add a secret key.
 - Offline scores stay on the device; unsent runs are retried, `p_run_id` prevents duplicates.
-- The game sends season 5 (`SEASON`); run `season5.sql` on the live database just before publishing it, and delete this sentence once run. `submit_run` drops other seasons.
+- Season 5 is live (`SEASON`); `submit_run` drops other seasons. Season 4 runs are kept in `season4_runs`.
 - The Supabase connector's "ArcDrivers" project is the live database: ask before changing schema or player data, and add schema changes to `supabase/` as SQL.
 - Test scores must not reach it: stub `game.leaderboard.submitShared` and `saveLocal`.
 

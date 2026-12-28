@@ -79,7 +79,7 @@ const ENTER_ERRORS: Record<Exclude<EnterStatus, 'ok'>, string> = {
   bad_name: 'Bu isim kullanılamıyor. Başka bir isim yaz.',
   bad_pin: 'PIN 4 rakam olmalı.',
 };
-const GRADES: [string, number][] = [['S', 50000], ['A', 25000], ['B', 10000], ['C', 0]];
+const GRADES: [string, number][] = [['S', 100000], ['A', 35000], ['B', 10000], ['C', 0]];
 // A crash brings the police; another one before they give up ends the run
 const POLICE_CHASE_DURATION = 12;
 const CRASH_GRACE_SECONDS = 1.65;
