@@ -31,7 +31,7 @@ class RequestError extends Error {
 }
 
 /** `crypto.randomUUID` is missing when the dev server is opened over plain HTTP from another device. */
-const createRunId = (): string =>
+export const createRunId = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 /** The first entry of every key, so a list sorted by score keeps each key's best. */
@@ -115,6 +115,15 @@ export class LeaderboardService {
       p_limit: limit, p_character: character, p_week: week, p_token: this.session?.token ?? null,
       p_today: today,
     });
+  }
+
+  /** Stores this browser's share of the player's progress and returns their other browsers' shares. */
+  async syncProgress(device: string, data: unknown): Promise<unknown[] | null> {
+    if (!this.session) return null;
+    const { token } = this.session;
+    const { status, others } = await this.call('sync_progress', { p_token: token, p_device: device, p_data: data });
+    // Another player may have signed in while this was on its way
+    return status === 'ok' && this.session?.token === token ? others : null;
   }
 
   /** Keeps the run until the server confirms it. Returns false when this browser is no longer signed in. */

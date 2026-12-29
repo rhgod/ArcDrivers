@@ -1,6 +1,15 @@
 /** What players are told is new, newest first. The first entry's version is the one on the tag. */
 export const RELEASES = [
   {
+    version: '0.20.0',
+    title: 'İlerlemen seninle',
+    notes: [
+      'Altınların, görevlerin, aldıkların ve kostümlerin artık ismine kayıtlı: başka cihazda aynı isim ve PIN’le gir, hepsi orada.',
+      'Eski ilerlemeni taşımak için oyunu daha önce oynadığın tarayıcıda bir kez aç.',
+      'İki cihazda ayrı ayrı kazandıkların toplanıyor.',
+    ],
+  },
+  {
     version: '0.19.3',
     title: 'Umut',
     notes: [

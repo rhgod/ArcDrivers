@@ -309,11 +309,12 @@ export class Game {
     });
 
     this.selectedCharacterId = this.loadSavedCharacter();
-    this.progress = new Progress();
+    this.progress = new Progress(this.leaderboard.session?.name ?? null);
     this.coins = new Coins(this.world.scene, LANE_X);
     this.garage = new GarageScreen(this.progress, {
       onDriver: (id) => void this.selectCharacter(id),
       onChange: () => void this.selectCharacter(this.selectedCharacterId),
+      onSaved: () => void this.syncProgress(),
     });
     this.playerName = this.leaderboard.session?.name ?? this.loadSavedPlayerName();
     this.player = null;
@@ -509,6 +510,7 @@ export class Game {
     this.selectCharacter(this.selectedCharacterId, { playVoice: false });
     this.selectMap(this.loadMap());
     this.setMenu('welcome');
+    void this.syncProgress();
     this.warmUp();
 
     this.animate = this.animate.bind(this);
@@ -738,6 +740,25 @@ export class Game {
 
   drawWallet(): void {
     for (const element of document.querySelectorAll('.wallet')) element.textContent = `${amount(this.progress.data.coins)} ${CURRENCY}`;
+  }
+
+  /** Shares the signed-in player's progress with their other browsers and takes over what they did there. */
+  async syncProgress(): Promise<void> {
+    const { progress, leaderboard } = this;
+    if (!leaderboard.isShared || leaderboard.session?.name !== progress.player) return;
+    try {
+      const shares = await leaderboard.syncProgress(progress.device, progress.share());
+      // Nothing changes under a drive; the next sync brings it
+      if (!shares || !this.menu || this.starting) return;
+      const worn = () => JSON.stringify(CHARACTERS.map(({ id }) =>
+        [progress.equipped(id, 'skin')?.id, progress.equipped(id, 'trail')?.id, progress.wearsCostume(id)]));
+      const before = worn();
+      progress.receive(shares);
+      if (worn() !== before || this.menu === 'garage') void this.selectCharacter(this.selectedCharacterId);
+      else this.drawWallet();
+    } catch (error) {
+      console.warn('Progress not synced yet:', error); // Kept on this device and sent with the next one
+    }
   }
 
   /** What the run that just ended put in the wallet. */
@@ -1010,7 +1031,10 @@ export class Game {
   }
 
   bindUI(): void {
-    window.addEventListener('online', () => void this.renderLeaderboard()); // Also sends runs that are waiting
+    window.addEventListener('online', () => {
+      void this.renderLeaderboard(); // Also sends runs that are waiting
+      void this.syncProgress();
+    });
     getElement('#nickname-form').addEventListener('submit', (event) => {
       event.preventDefault();
       void this.enterGame();
@@ -1076,8 +1100,9 @@ export class Game {
       if (document.hidden) {
         this.setPaused(true);
         this.audio.suspend();
-      } else if (!this.paused) {
-        this.audio.resume();
+      } else {
+        if (!this.paused) this.audio.resume();
+        if (this.menu) void this.syncProgress(); // They may have played on another device meanwhile
       }
     });
     getElement('#left-control').addEventListener('click', () => this.changeLane(-1));
@@ -1162,7 +1187,11 @@ export class Game {
   }
 
   switchPlayer(): void {
+    this.progress.save();
     this.leaderboard.setSession(null);
+    this.progress.open(null);
+    this.drawWallet();
+    this.dressCrew();
     this.playerName = '';
     this.updatePlayerCard();
     this.nicknameInputEl.focus();
@@ -1212,6 +1241,9 @@ export class Game {
       const { status, created } = await this.leaderboard.enter(name, pin);
       if (status === 'ok') {
         if (created) this.showToast('İSİM SENİN! PIN\'İNİ UNUTMA');
+        this.progress.save();
+        this.progress.open(this.leaderboard.session!.name);
+        void this.syncProgress();
         return this.leaderboard.session!.name;
       }
       this.showEnterError(ENTER_ERRORS[status], status === 'bad_name' ? this.nicknameInputEl : this.pinInputEl);
@@ -1401,6 +1433,7 @@ export class Game {
     if (this.state === 'playing') this.earnCostume('score', Math.floor(this.score));
     this.costumeFx.start(null);
     this.progress.save(); // A run left from the pause menu keeps what it counted
+    void this.syncProgress();
     this.drawWallet();
     this.coins.clear();
     this.audio.stopGameplayAudio();
@@ -2207,6 +2240,7 @@ export class Game {
     this.drawResultNote(result);
     this.setMenu('over');
     this.updateBest();
+    void this.syncProgress();
     if (this.race) this.drawRaceResult();
     else this.renderLeaderboard(this.hunt ? undefined : entry);
   }

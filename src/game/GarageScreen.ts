@@ -24,11 +24,14 @@ export class GarageScreen {
   /** A driver was picked, or an item tried on, bought or put on. */
   onChange: () => void;
   onDriver: (driver: CharacterId) => void;
+  /** Something was bought, put on or taken off. */
+  onSaved: () => void;
 
-  constructor(progress: Progress, { onDriver, onChange }: { onDriver: (driver: CharacterId) => void; onChange: () => void }) {
+  constructor(progress: Progress, { onDriver, onChange, onSaved }: Pick<GarageScreen, 'onDriver' | 'onChange' | 'onSaved'>) {
     this.progress = progress;
     this.onDriver = onDriver;
     this.onChange = onChange;
+    this.onSaved = onSaved;
     for (const char of CHARACTERS) {
       const button = node('button', '', char.name);
       button.type = 'button';
@@ -88,6 +91,7 @@ export class GarageScreen {
       progress.toggleCostume(driver);
       this.trying = false;
       this.onChange();
+      this.onSaved();
     });
     card.append(action);
     return card;
@@ -118,6 +122,7 @@ export class GarageScreen {
         progress.toggle(driver, item);
         this.selected = null;
         this.onChange();
+        this.onSaved();
       });
     } else if (item.price === null) {
       action.textContent = `GÖREV ÖDÜLÜ ${Math.min(progress.finishedCount(driver), REWARD_MISSIONS)}/${REWARD_MISSIONS}`;
@@ -131,6 +136,7 @@ export class GarageScreen {
         progress.toggle(driver, item); // A new purchase goes straight on
         this.selected = null;
         this.onChange();
+        this.onSaved();
       });
     }
     card.append(look, action);

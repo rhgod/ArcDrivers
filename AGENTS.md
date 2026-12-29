@@ -11,7 +11,7 @@ Live: https://rhgod.github.io/ArcDrivers/ — every push to `main` publishes it.
 
 File names in `src/game/` mostly say what they hold. Not obvious:
 - `Traffic.ts`, `Obstacles.ts`, `RoadPath.ts`: spawning, collisions, guaranteed open route. `RoadPlan.ts`, `Race*.ts`: live races.
-- `Progress.ts`: wallet and missions; `Catalog.ts`, `GarageScreen.ts`: shop (ÖZELLEŞTİR). `ShareCard.ts`: score poster.
+- `Progress.ts`: wallet, missions and skins (saved per player, see Leaderboard); `Catalog.ts`, `GarageScreen.ts`: shop (ÖZELLEŞTİR). `ShareCard.ts`: score poster.
 - `TimeHunt.ts`: second mode "Süre Avı"; scores stay on the device. Measure all four drivers before changing its seconds.
 - Shared scores: `Leaderboard*.ts` and `supabase/`.
 - Skins (one per driver): `Costumes.ts` (goal, lines), `CostumeFx.ts`, `models/SkinModels.ts`. Earned by totals in `Progress.ts`, never sold; looks only. Dev server `?skins` opens all.
@@ -50,7 +50,8 @@ File names in `src/game/` mostly say what they hold. Not obvious:
 
 ## Leaderboard
 
-- Names are claimed with a PIN. The browser calls only the functions in `supabase/season2*.sql`, `season3.sql`, `season4.sql`, `season5.sql`, never tables.
+- Names are claimed with a PIN. The browser calls only the functions in `supabase/season2*.sql`, `season3.sql`, `season4.sql`, `season5.sql`, `progress.sql`, never tables.
+- Wallet, missions, purchases and skins follow the name to every browser: each stores only its own share (`Progress.share`) and adds the others', so a new amount in `Saved` must be handled in `combine`. Nothing is applied while driving.
 - `.env` is committed on purpose (public URL and publishable key); never add a secret key.
 - Offline scores stay on the device; unsent runs are retried, `p_run_id` prevents duplicates.
 - Season 5 is live (`SEASON`); `submit_run` drops other seasons. Season 4 runs are kept in `season4_runs`.
